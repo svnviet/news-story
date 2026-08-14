@@ -1,0 +1,14 @@
+# Category style overlay -- wording only, never structure. Engaging,
+# quote-priority framing.
+sections:
+  key_details:
+    max_items: 3
+    templates:
+      - "Điều khiến khán giả chú ý là, {fact_narration}"
+      - "Bên cạnh đó, {fact_narration}"
+      - "Thêm một chi tiết thú vị, {fact_narration}"
+  explanation:
+    max_items: 2
+    templates:
+      - "Theo {source_name}, {fact_narration}"
+      - "{source_name} chia sẻ thêm, {fact_narration}"

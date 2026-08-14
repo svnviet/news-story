@@ -1,0 +1,14 @@
+# Category style overlay -- wording only, never structure. Attribution kept
+# explicit for intelligence/accusations/official statements between states.
+sections:
+  key_details:
+    max_items: 3
+    templates:
+      - "Theo nguồn tin liên quan, {fact_narration}"
+      - "Đáng chú ý, {fact_narration}"
+      - "Ngoài ra, {fact_narration}"
+  explanation:
+    max_items: 2
+    templates:
+      - "Theo {source_name}, {fact_narration}"
+      - "{source_name} dẫn lời quan chức cho biết thêm, {fact_narration}"

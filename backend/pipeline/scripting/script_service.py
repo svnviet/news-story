@@ -17,13 +17,13 @@ class ScriptService:
         self.duration = ScriptDurationValidator()
         self.content_context = ContentContextBuilder()
 
-    def generate(self, fact_sheet: dict, source_items: list[dict], template_id="short-news-v1", force=False):
+    def generate(self, fact_sheet: dict, source_items: list[dict], template_id="short-news", force=False):
         existing = None
         if self.repository and not force:
             existing = self.repository.find_draft(fact_sheet["_id"], fact_sheet["revision"])
             if existing and existing.get("generation_context"):
                 return existing
-        selected_template = self.select_template(fact_sheet) if template_id == "short-news-v1" else template_id
+        selected_template = self.select_template(fact_sheet) if template_id == "short-news" else template_id
         meaningful_facts = fact_sheet.get("confirmed_facts", []) + fact_sheet.get("single_source_facts", [])
         if not meaningful_facts:
             return self._insufficient_project(fact_sheet, selected_template)

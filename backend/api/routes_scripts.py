@@ -16,7 +16,7 @@ def create_script_router(pipeline) -> APIRouter:
         return MongoJSONResponse(script)
 
     @router.post("/scripts/{project_id}/regenerate")
-    def regenerate(project_id: str, template_id: str = "short-news-v1"):
+    def regenerate(project_id: str, template_id: str = "short-news"):
         old = pipeline.scripts.repository.get(project_id)
         if not old:
             raise HTTPException(404, "Script not found")

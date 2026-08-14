@@ -1,0 +1,14 @@
+# Category style overlay -- wording only, never structure. Energetic,
+# result-first framing.
+sections:
+  key_details:
+    max_items: 3
+    templates:
+      - "Diễn biến đáng chú ý, {fact_narration}"
+      - "Không dừng lại ở đó, {fact_narration}"
+      - "Thêm một điểm nhấn, {fact_narration}"
+  explanation:
+    max_items: 2
+    templates:
+      - "Theo {source_name}, {fact_narration}"
+      - "{source_name} thông tin thêm, {fact_narration}"

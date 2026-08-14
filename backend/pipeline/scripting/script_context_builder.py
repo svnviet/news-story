@@ -12,13 +12,31 @@ class ScriptContextBuilder:
         source_names = {str(s["source_item_id"]): s["source_id"] for s in fact_sheet.get("source_summary", [])}
         event = fact_sheet["event"]
         source_ids = list(dict.fromkeys(s["source_id"] for s in fact_sheet.get("source_summary", [])))
+        confirmed = fact_sheet.get("confirmed_facts", [])
+        single = fact_sheet.get("single_source_facts", [])
+        # short-news-v2 only: main_event/key_details/explanation, derived
+        # purely from data already on every fact -- confirmed vs
+        # single-source, and confirmed's existing independent_source_count
+        # sort order from fact_sheet_service.py (most-corroborated first).
+        # Deliberately NOT a `role` classification field on the fact itself;
+        # `confirmed`/`single` below are untouched (still the full original
+        # lists) so short-news-v1 rendering is unaffected.
+        if confirmed:
+            main_event, key_details, explanation = confirmed[0], confirmed[1:], single
+        elif single:
+            main_event, key_details, explanation = single[0], [], single[1:]
+        else:
+            main_event, key_details, explanation = None, [], []
         return {
             "event_title": event["title"],
             "event_time": self.time_formatter.format(event.get("started_at")),
             "independent_source_count": len(source_ids),
             "primary_source_name": source_ids[0] if source_ids else "nguồn tin",
-            "confirmed": fact_sheet.get("confirmed_facts", []),
-            "single": fact_sheet.get("single_source_facts", []),
+            "confirmed": confirmed,
+            "single": single,
+            "main_event": main_event,
+            "key_details": key_details,
+            "explanation": explanation,
             "conflicts": [c for c in fact_sheet.get("conflicting_facts", []) if self._valid_conflict(c)],
             "unknowns": [u for u in fact_sheet.get("unknowns", []) if self.quality.is_meaningful_unknown(u.get("question", ""))],
             "timeline": fact_sheet.get("timeline", []),

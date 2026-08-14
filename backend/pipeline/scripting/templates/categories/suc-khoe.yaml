@@ -1,0 +1,14 @@
+# Category style overlay -- wording only, never structure. Medical/expert
+# sourcing kept explicit; wording avoids implying correlation is causation.
+sections:
+  key_details:
+    max_items: 3
+    templates:
+      - "Theo dữ liệu y tế được công bố, {fact_narration}"
+      - "Đáng chú ý, {fact_narration}"
+      - "Ngoài ra, {fact_narration}"
+  explanation:
+    max_items: 2
+    templates:
+      - "Theo {source_name}, {fact_narration}"
+      - "Chuyên gia từ {source_name} cho biết thêm, {fact_narration}"

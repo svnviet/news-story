@@ -21,7 +21,7 @@ def create_fact_sheet_router(pipeline) -> APIRouter:
         return MongoJSONResponse(sheet)
 
     @router.post("/fact-sheets/{fact_sheet_id}/generate-script")
-    def generate(fact_sheet_id: str, template_id: str = "short-news-v1"):
+    def generate(fact_sheet_id: str, template_id: str = "short-news"):
         sheet = pipeline.facts.repository.get(fact_sheet_id)
         if not sheet:
             raise HTTPException(404, "Fact sheet not found")

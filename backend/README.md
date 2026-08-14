@@ -1,49 +1,101 @@
-# Story Intelligence MVP
+# Story Intelligence Backend
 
-Rule-based intelligence pipelines include the legacy RSS clustering flow and the
-typed evidence → entity → grounded fact → relationship → `StoryPlan` flow. The
-typed `story_intelligence` service ends at `StoryPlan`; it does not own Writer,
-LLM, TTS, video or publishing behavior.
+Turns normalized source items handed off by `news-collection`'s sync pipeline
+into story clusters, verified facts, and draft YouTube Shorts scripts.
+Clustering and fact identification are automatic (durable job queues);
+scripts are generated on demand through the HTTP API.
 
-Downstream narration and provider selection are outside this package and outside
-the current implementation scope.
-
-Kiến trúc Intelligence mở rộng, data contracts và roadmap triển khai được mô tả
-tại [`docs/intelligence`](../docs/intelligence/README.md).
+The service ends at a validated script draft. It does not own TTS, video
+rendering, or publishing — that lives downstream in `news-vimo-ai` /
+`yb-integration`, reached via `pipeline/video/`.
 
 ## Setup
 
 ```bash
 pip install -r requirements.txt
-python -m story_intelligence.setup_indexes
-pytest story_intelligence/tests
+python setup_indexes.py
+pytest
 ```
 
-Use the existing database client:
+Use the shared database client:
 
 ```python
-from settings.db import client
-from story_intelligence import StoryPipeline
+from settings.db import get_db
+from services.story_pipeline import StoryPipeline
 
-result = await StoryPipeline(client["vn-news"]).process_new_item(source_item_id)
+pipeline = StoryPipeline(get_db("core"))
+result = await pipeline.process_new_item(source_item_id)
 ```
 
-For FastAPI, include `story_intelligence.api.create_router(pipeline)` in an application. The existing website is Flask, so this module deliberately does not alter `app.py`.
+Run the HTTP API (the only way anything outside this repo is allowed to
+reach it):
 
-The MVP extracts facts from titles and RSS summaries only. Vietnamese entity recognition and structured rewriting are deterministic heuristics; editorial review remains necessary for ambiguous language, aliases, and nuanced contradictions.
-
-## Structured fact boundary
-
-```python
-from story_intelligence.story_assembly import assemble_story
-
-story_plan = assemble_story(grounded_facts, fact_relationships)
+```bash
+uvicorn api.app:app --host 127.0.0.1 --port 8001
 ```
 
-The entry point is deterministic and side-effect free: no database, network,
-current-time, Writer or TTS dependency. It selects safely grounded facts and
-preserves evidence, provenance, uncertainty, exclusions and contradictions for a
-later LLM. Contract details are documented in
-[`docs/intelligence/story-assembly.md`](../docs/intelligence/story-assembly.md).
+Run the durable-queue drain (clustering → verification → context/fact-sheet
+stages) on a schedule:
 
-Sample data for three events across `vnexpress`, `nld`, and `tuoitre` is in `tests/fixtures/source_items_seed.json` and can be loaded with `mongoimport --jsonArray` after choosing the target database explicitly.
+```bash
+python pipeline_worker.py
+```
+
+Vietnamese entity/fact extraction is LLM-backed (`pipeline/facts/`, one
+structured Anthropic call per cluster) behind a deterministic
+anti-hallucination grounding gate — every citation must be a verbatim quote
+from the source evidence or it's dropped. Editorial review still matters for
+ambiguous language and nuanced contradictions.
+
+## Script templates
+
+`pipeline/scripting/` renders a fact sheet into a YouTube Shorts script
+(`ScriptService` → `ScriptRenderer`). Sections follow narrative logic, not
+source status.
+
+**Target structure** (the design this is built toward):
+
+```text
+Hook → Main event → Key details → Explanation → Status
+```
+
+Category is only ever meant to change *content priority, narrative order,
+and tone* within that shared structure — never the structure itself.
+
+**Implemented today** (a subset of the target):
+
+```text
+hook → main_event → key_details → explanation → timeline
+     → conflicting/unknown → closing
+```
+
+`main_event`/`key_details`/`explanation` are derived from data already on
+each fact (confirmed vs. single-source, already ranked by
+`independent_source_count`) — there is no separate `role` classification
+step and no extra LLM call for this.
+
+Templates live in `pipeline/scripting/templates/`:
+
+- `short-news.yaml` — the base template. Defines every section, including
+  sensible defaults for `key_details`/`explanation`, so it works standalone
+  even with no category match.
+- `categories/{category_id}.yaml` — style overlays, one per
+  `news-collection`'s `NewsCategory` enum (`thoi-su`, `phap-luat`,
+  `the-thao`, `kinh-doanh`, `giai-tri`, `the-gioi`, `suc-khoe`, `y-kien`,
+  `tam-su`). `category_id` comes from a different service
+  (`news-collection`'s classifier) and is frequently wrong or missing, so a
+  missing/unmatched overlay silently falls back to the base template rather
+  than erroring.
+
+**Known gap vs. the target above:** overlays today only override wording
+(`key_details`/`explanation` phrasing) — not content priority (which facts
+get included/dropped first) or narrative order, both of which the target
+design assigns to category too. Also not yet built: a `current_status`
+(a.k.a. `Status`) section (no non-fabricated signal for it without a real
+certainty classification step — see `script_renderer.py`'s docstring),
+`next_action`, `event_time` narration, and cross-item de-duplication for
+`explanation`.
+
+Sample data for three events across `vnexpress`, `nld`, and `tuoitre` is in
+`tests/fixtures/source_items_seed.json` and can be loaded with `mongoimport
+--jsonArray` after choosing the target database explicitly.

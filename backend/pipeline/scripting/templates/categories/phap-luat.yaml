@@ -1,0 +1,16 @@
+# Category style overlay -- wording only, never structure. Cautious, high
+# attribution strictness: every claim explicitly traced to an authority/
+# source, avoid definitive language for anything still under
+# investigation/procedure.
+sections:
+  key_details:
+    max_items: 3
+    templates:
+      - "Theo cơ quan chức năng, {fact_narration}"
+      - "Cũng theo thông tin được công bố, {fact_narration}"
+      - "Ngoài ra, cơ quan điều tra cho biết, {fact_narration}"
+  explanation:
+    max_items: 2
+    templates:
+      - "Theo {source_name}, {fact_narration}"
+      - "{source_name} dẫn nguồn tin cho biết thêm, {fact_narration}"

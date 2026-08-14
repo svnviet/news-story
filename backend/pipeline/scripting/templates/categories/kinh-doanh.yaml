@@ -1,0 +1,14 @@
+# Category style overlay -- wording only, never structure. Concise,
+# number-priority framing.
+sections:
+  key_details:
+    max_items: 3
+    templates:
+      - "Về con số cụ thể, {fact_narration}"
+      - "Đáng chú ý, {fact_narration}"
+      - "Ngoài ra, {fact_narration}"
+  explanation:
+    max_items: 2
+    templates:
+      - "Theo {source_name}, {fact_narration}"
+      - "Số liệu từ {source_name} cho thấy, {fact_narration}"

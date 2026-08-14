@@ -23,17 +23,23 @@ def sheet():
 
 def test_renderer_keeps_citation_mapping():
     content, citations = ScriptRenderer(ScriptTemplateLoader()).render(sheet())
-    assert "tuyến X" in content["full_script"]
-    assert citations == [{"script_segment": "confirmed_information_1", "fact_id": "f1", "source_item_ids": ["i1"]}]
+    assert "Tuyến X" in content["full_script"]
+    # A single confirmed fact becomes main_event (the most-corroborated fact),
+    # not a "confirmed_information" list -- that section shape no longer
+    # exists (short-news-v1 removed).
+    assert citations == [{"script_segment": "main_event_1", "fact_id": "f1", "source_item_ids": ["i1"]}]
 
 
-def test_time_is_natural_and_hook_reflects_independent_sources():
+def test_hook_is_the_bare_event_title_with_no_source_count_framing():
+    """short-news no longer opens with "N nguồn đang đưa tin" -- that framing
+    has no narrative value (see script_renderer.py's design note). There is
+    also no dedicated `context` section for event_time -- known gap, not
+    covered by this template yet."""
     data = sheet()
     data["event"]["started_at"] = datetime(2026, 7, 20, 2, 37, 28, tzinfo=timezone.utc)
     data["source_summary"].append({"source_item_id": "i2", "source_id": "dantri"})
     content, _ = ScriptRenderer(ScriptTemplateLoader()).render(data)
-    assert "sáng 20/7" in content["context"]
-    assert "hai nguồn tin" in content["hook"].lower()
+    assert content["hook"] == "Sự kiện X."
     assert "2026-07-20" not in content["full_script"]
 
 
@@ -78,7 +84,7 @@ def test_renderer_trims_extra_facts_to_seventy_second_limit():
     content, citations = ScriptRenderer(ScriptTemplateLoader()).render(data)
     result = ScriptDurationValidator().validate(content["full_script"])
     assert result["estimated_duration_seconds"] <= 70
-    assert len(citations) == len(content["confirmed_information"])
+    assert len(citations) == len(content["main_event"]) + len(content["key_details"])
 
 
 def test_vietnamese_time_periods():
@@ -173,6 +179,9 @@ def test_renderer_uses_event_as_hook_and_varies_fact_transitions():
 
     content, _ = ScriptRenderer(ScriptTemplateLoader()).render(data)
 
-    assert content["hook"].startswith("Sự kiện X.")
-    assert content["confirmed_information"][0].startswith("Trước hết")
-    assert content["confirmed_information"][1].startswith("Đáng chú ý")
+    assert content["hook"] == "Sự kiện X."
+    # First confirmed fact -> main_event (no connector phrase, template is
+    # bare "{fact_narration}"); the rest -> key_details, which does vary
+    # connector phrasing.
+    assert content["main_event"][0] == "Tuyến X hạn chế phương tiện."
+    assert content["key_details"][0].startswith("Đáng chú ý")
