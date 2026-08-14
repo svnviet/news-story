@@ -16,12 +16,24 @@ class Config:
     # one database everything uses today; every caller currently hardcodes
     # "vn-news" rather than using DB_NAME (which defaults to the placeholder
     # "<DB_USER>"), so that's the fallback here too, not DB_NAME verbatim.
+    # ML_DB_NAME: a separate logical database (same deployment/credentials as
+    # "core") purely for future ML training data (clustering_training_pairs,
+    # see repositories/clustering_feedback_repository.py) -- physically
+    # isolated from operational collections, never read by any clustering
+    # decision today.
+    ML_DB_NAME = os.environ.get("ML_DB_NAME", default="vn-news-story-ml")
     DB_TARGETS = {
         "core": {
             "user": DB_USER,
             "password": DB_PASSWORD,
             "host": DB_HOST,
             "name": DB_NAME if DB_NAME not in ("", "<DB_USER>") else "vn-news",
+        },
+        "ml": {
+            "user": DB_USER,
+            "password": DB_PASSWORD,
+            "host": DB_HOST,
+            "name": ML_DB_NAME,
         },
     }
     # STORY_API_TOKEN empty means no auth check -- fine for local dev, must

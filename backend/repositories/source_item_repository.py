@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 
 from bson import ObjectId
@@ -64,3 +65,25 @@ class SourceItemRepository:
 
     def count_unclustered(self, memberships):
         return self.collection.count_documents({"_id": {"$nin": self._resolved_ids(memberships)}})
+
+    def search(self, memberships, text, exclude_cluster_id=None, limit=20):
+        """Title search for the "add news to cluster" picker. Annotates each
+        hit with its current active cluster_id (if any) so the UI can warn
+        before re-moving an item that's already elsewhere, instead of moving
+        it blind."""
+        limit = max(1, min(limit, 50))
+        query = {"title_raw": {"$regex": re.escape(text), "$options": "i"}} if text else {}
+        items = list(self.collection.find(query).sort("published_at", -1).limit(limit * 3))
+        active_by_item = {
+            m["source_item_id"]: m["cluster_id"] for m in memberships.collection.find({"active": True}, {"source_item_id": 1, "cluster_id": 1})
+        }
+        results = []
+        for item in items:
+            current_cluster_id = active_by_item.get(item["_id"])
+            if exclude_cluster_id and current_cluster_id == exclude_cluster_id:
+                continue
+            item["current_cluster_id"] = current_cluster_id
+            results.append(item)
+            if len(results) >= limit:
+                break
+        return results

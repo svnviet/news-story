@@ -24,7 +24,9 @@ from .similarity_calculator import SimilarityCalculator
 
 
 class ClusterService:
-    def __init__(self, sources, clusters, memberships, content_types=None, syndication=None, trend_service=None, images=None):
+    def __init__(
+        self, sources, clusters, memberships, content_types=None, syndication=None, trend_service=None, images=None, clustering_feedback=None
+    ):
         self.sources, self.clusters, self.memberships = sources, clusters, memberships
         self.normalizer, self.similarity = VietnameseNormalizer(), SimilarityCalculator()
         self.keyword_extractor = VietnameseKeywordExtractor(top_n=8)
@@ -35,6 +37,11 @@ class ClusterService:
         self.syndication = syndication or SyndicationDetector()
         self.trend_service = trend_service or TrendService(clusters, memberships, TrendCalculator())
         self.images = images or ClusterImageCollector(db, ClusterImageRepository(db))
+        # Optional: when set, manual add/remove membership actions log a
+        # labeled pair per remaining cluster member to a separate ML-training
+        # database (repositories/clustering_feedback_repository.py). None by
+        # default so existing callers/tests that don't pass one are unaffected.
+        self.clustering_feedback = clustering_feedback
 
     def enrich(self, raw: dict) -> SourceItem:
         payload = dict(raw)
@@ -365,9 +372,34 @@ class ClusterService:
     def move_item_between_clusters(self, item_id, target_cluster_id):
         old = self.memberships.get_active_for_item(item_id)
         self.memberships.move(item_id, target_cluster_id)
+        self._record_membership_feedback(target_cluster_id, item_id, label=True, action="manual-add")
         if old:
             self.recalculate_cluster_metadata(old["cluster_id"])
         return self.recalculate_cluster_metadata(target_cluster_id)
+
+    def remove_item_from_cluster(self, item_id, reason="manual-removed"):
+        old = self.memberships.get_active_for_item(item_id)
+        if not old:
+            raise SourceItemNotFound(str(item_id))
+        self._record_membership_feedback(old["cluster_id"], item_id, label=False, action="manual-remove")
+        self.memberships.remove(item_id, reason)
+        return self.recalculate_cluster_metadata(old["cluster_id"])
+
+    def _record_membership_feedback(self, cluster_id, item_id, label, action):
+        """Log a labeled pair per remaining cluster member for future ML
+        training (§ clustering_feedback_repository.py) -- purely additive,
+        never reads back or influences AUTO_MERGE_THRESHOLD/CLUSTER_COHESION_THRESHOLD.
+        No-op when no repository was injected (default)."""
+        if not self.clustering_feedback:
+            return
+        item_id = str(item_id)
+        members = [m for m in self.memberships.list_for_cluster(cluster_id, include_items=True) if str(m["source_item_id"]) != item_id]
+        item_raw = self.sources.get(item_id)
+        if not members or not item_raw:
+            return
+        enriched_item = self.enrich(item_raw)
+        pair_results = [(member["source_item_id"], self.similarity.calculate(enriched_item, self.enrich(member))) for member in members]
+        self.clustering_feedback.record_pairs(cluster_id, item_id, pair_results, label, action)
 
     def merge_clusters(self, source_cluster_id, target_cluster_id):
         if source_cluster_id == target_cluster_id:

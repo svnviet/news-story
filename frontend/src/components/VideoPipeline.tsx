@@ -133,7 +133,7 @@ export default function VideoPipeline({ clusterId, videoJob, canCreate, onChange
   return (
     <>
       <LayerCard
-        step={5}
+        step={6}
         title="StoryPlan Preview"
         badgeLabel={hasPreview ? 'READY' : 'NOT BUILT'}
         badgeTone={hasPreview ? 'green' : 'gray'}
@@ -152,13 +152,13 @@ export default function VideoPipeline({ clusterId, videoJob, canCreate, onChange
       </LayerCard>
 
       <LayerCard
-        step={6}
+        step={7}
         title="Video Generation"
         badgeLabel={videoDone ? 'READY' : videoInProgress ? 'GENERATING' : videoBroke ? 'FAILED' : 'PENDING'}
         badgeTone={videoDone ? 'green' : videoInProgress ? 'blue' : videoBroke ? 'red' : 'gray'}
       >
         {!hasPreview ? (
-          <p className="text-xs text-gray-400">Cần build StoryPlan trước (bước 7).</p>
+          <p className="text-xs text-gray-400">Cần build StoryPlan trước (bước 6).</p>
         ) : status === undefined || status === 'DRAFT' ? (
           <ActionButton label="Tạo video" pendingLabel="Đang gửi…" onRun={() => createVideo(clusterId).then(onChanged)} />
         ) : videoInProgress ? (
@@ -194,7 +194,7 @@ export default function VideoPipeline({ clusterId, videoJob, canCreate, onChange
       </LayerCard>
 
       <LayerCard
-        step={7}
+        step={8}
         title="YouTube Upload"
         badgeLabel={status === 'PUBLISHED' ? 'PUBLISHED' : status === 'UPLOADING' ? 'UPLOADING' : status === 'UPLOAD_FAILED' ? 'FAILED' : 'PENDING'}
         badgeTone={status === 'PUBLISHED' ? 'green' : status === 'UPLOADING' ? 'blue' : status === 'UPLOAD_FAILED' ? 'red' : 'gray'}
@@ -218,7 +218,7 @@ export default function VideoPipeline({ clusterId, videoJob, canCreate, onChange
             </a>
           </p>
         ) : (
-          <p className="text-xs text-gray-400">Cần video sẵn sàng trước (bước 8).</p>
+          <p className="text-xs text-gray-400">Cần video sẵn sàng trước (bước 7).</p>
         )}
       </LayerCard>
     </>

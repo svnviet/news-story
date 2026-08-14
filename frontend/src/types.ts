@@ -67,6 +67,26 @@ export interface ScriptProject {
   validation: ScriptValidation
 }
 
+export interface VerificationResult {
+  passed: boolean
+  review_required: boolean
+  member_count: number
+  pair_count: number
+  average_pair_similarity: number
+  minimum_pair_similarity: number
+  unsupported_source_item_ids: string[]
+  contradictions_observed?: string[]
+  reason_codes: string[]
+}
+
+export interface SourceItemSearchResult {
+  _id: string
+  title_raw: string
+  source_id: string
+  published_at?: string | null
+  current_cluster_id?: string | null
+}
+
 export interface ImageAsset {
   image_url: string
   description?: string
@@ -118,6 +138,7 @@ export interface ClusterDetail {
   fact_sheet: FactSheet | null
   script: ScriptProject | null
   video_job: VideoJob | null
+  verification: VerificationResult
 }
 
 export interface DashboardStats {

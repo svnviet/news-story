@@ -6,6 +6,7 @@ from pipeline.clustering.cluster_service import ClusterService
 from pipeline.facts.fact_sheet_service import FactSheetService
 from repositories import (
     ClusterRepository,
+    ClusteringFeedbackRepository,
     FactSheetRepository,
     MembershipRepository,
     ScriptRepository,
@@ -13,13 +14,17 @@ from repositories import (
     VideoJobRepository,
 )
 from pipeline.scripting.script_service import ScriptService
+from settings.db import get_db
 
 
 class StoryPipeline:
     def __init__(self, db, facts_service=None):
         self.db = db
         self.sources, self.clusters, self.memberships = SourceItemRepository(db), ClusterRepository(db), MembershipRepository(db)
-        self.cluster_service = ClusterService(self.sources, self.clusters, self.memberships)
+        # Separate ML-training database (settings/__init__.py::Config.DB_TARGETS["ml"]) --
+        # never the operational one. See ClusteringFeedbackRepository's docstring.
+        self.clustering_feedback = ClusteringFeedbackRepository(get_db("ml"))
+        self.cluster_service = ClusterService(self.sources, self.clusters, self.memberships, clustering_feedback=self.clustering_feedback)
         self.facts = facts_service or FactSheetService(FactSheetRepository(db))
         self.scripts = ScriptService(ScriptRepository(db))
         self.video_jobs = VideoJobRepository(db)

@@ -52,6 +52,14 @@ class MembershipRepository:
             }
         )
 
+    def remove(self, item_id, reason="manual-removed"):
+        now = datetime.now(timezone.utc)
+        old = self.get_active_for_item(mongo_id(item_id))
+        if not old:
+            return None
+        self.collection.update_one({"_id": old["_id"]}, {"$set": {"active": False, "removed_at": now, "removal_reason": reason}})
+        return old
+
     def merge(self, source, target):
         operations = [UpdateOne({"_id": m["_id"]}, {"$set": {"cluster_id": target}}) for m in self.list_for_cluster(source)]
         if operations:

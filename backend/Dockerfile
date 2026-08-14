@@ -14,4 +14,4 @@ COPY . .
 
 EXPOSE 8001
 
-CMD ["uvicorn", "story_intelligence.api.app:app", "--host", "0.0.0.0", "--port", "8001"]
+CMD ["uvicorn", "api.app:app", "--host", "0.0.0.0", "--port", "8001"]

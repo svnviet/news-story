@@ -108,6 +108,7 @@ class DashboardService:
             else None
         )
         video_job = self.pipeline.video_jobs.get(cluster_id)
+        verification = self.pipeline.cluster_service.evaluate_cluster(cluster_id)
         return {
             "cluster": cluster,
             "memberships": memberships,
@@ -115,4 +116,5 @@ class DashboardService:
             "fact_sheet": legacy_fact_sheet,
             "script": legacy_script,
             "video_job": video_job,
+            "verification": verification,
         }

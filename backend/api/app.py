@@ -19,6 +19,7 @@ from services.story_pipeline import StoryPipeline
 from . import create_router
 from .responses import MongoJSONResponse
 from .routes_dashboard import create_dashboard_router
+from .routes_verification import create_verification_router
 from .routes_video import create_video_router
 
 config = Config()
@@ -31,6 +32,7 @@ def verify_token(x_story_api_token: str = Header(default="")):
 
 db = get_db("core")
 pipeline = StoryPipeline(db)
+pipeline.clustering_feedback.ensure_indexes()
 
 app = FastAPI(title="story_intelligence", default_response_class=MongoJSONResponse)
 app.add_middleware(
@@ -52,6 +54,7 @@ def handle_not_found(request: Request, exc: StoryIntelligenceError):
 
 app.include_router(create_router(pipeline), dependencies=[Depends(verify_token)])
 app.include_router(create_dashboard_router(pipeline), dependencies=[Depends(verify_token)])
+app.include_router(create_verification_router(pipeline), dependencies=[Depends(verify_token)])
 app.include_router(create_video_router(pipeline, db), dependencies=[Depends(verify_token)])
 
 

@@ -58,7 +58,7 @@ export default function ClusterDetail() {
     )
   }
 
-  const { cluster, memberships, images, fact_sheet, script, video_job } = state.data
+  const { cluster, memberships, images, fact_sheet, script, video_job, verification } = state.data
   const canCreateVideo = Boolean(fact_sheet)
 
   return (
@@ -89,6 +89,16 @@ export default function ClusterDetail() {
 
         <LayerCard
           step={2}
+          title="Verification"
+          badgeLabel={verification.review_required ? 'CẦN REVIEW' : 'OK'}
+          badgeTone={verification.review_required ? 'red' : 'green'}
+          subtext={`Cohesion ${verification.average_pair_similarity.toFixed(2)} · ${verification.member_count} bài`}
+          code="pipeline/verification/worker.py · VerificationWorker"
+          to={`/clusters/${cluster.cluster_id}/layer/verification`}
+        />
+
+        <LayerCard
+          step={3}
           title="Fact Sheet"
           badgeLabel={fact_sheet ? fact_sheet.status.toUpperCase() : 'NOT GENERATED'}
           badgeTone={fact_sheet ? 'blue' : 'gray'}
@@ -103,7 +113,7 @@ export default function ClusterDetail() {
         </LayerCard>
 
         <LayerCard
-          step={3}
+          step={4}
           title="Script"
           badgeLabel={script ? script.status.toUpperCase() : 'NOT GENERATED'}
           badgeTone={script ? SCRIPT_TONE[script.status] ?? 'amber' : 'gray'}
@@ -129,7 +139,7 @@ export default function ClusterDetail() {
         </LayerCard>
 
         <LayerCard
-          step={4}
+          step={5}
           title="Ảnh"
           badgeLabel={`${images.length} ảnh`}
           badgeTone={images.length > 0 ? 'green' : 'gray'}

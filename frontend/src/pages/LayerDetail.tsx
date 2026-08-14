@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ApiError, getClusterDetail } from '../api'
+import { ApiError, getClusterDetail, recalculateVerification, removeMembership } from '../api'
 import type { ClusterDetail as ClusterDetailData } from '../types'
 import StatusBadge from '../components/StatusBadge'
+import ActionButton from '../components/ActionButton'
+import SourceItemPicker from '../components/SourceItemPicker'
 
 type LoadState =
   | { kind: 'loading' }
@@ -10,8 +12,9 @@ type LoadState =
   | { kind: 'ready'; data: ClusterDetailData }
 
 const LAYER_TITLES: Record<string, string> = {
-  'fact-sheet': '2. Fact Sheet — LLM-backed fact extraction',
-  script: '3. Script — Kịch bản & validation',
+  verification: '2. Verification — Kiểm tra độ gắn kết cluster & trend',
+  'fact-sheet': '3. Fact Sheet — LLM-backed fact extraction',
+  script: '4. Script — Kịch bản & validation',
 }
 
 interface ScriptCitation {
@@ -27,6 +30,14 @@ interface CodeUnit {
 }
 
 const CODE_LAYERS: Record<string, { units: CodeUnit[]; note: string }> = {
+  verification: {
+    units: [
+      { path: 'pipeline/verification/worker.py', symbol: 'VerificationWorker', role: 'Layer 4: kiểm tra cluster + tính trend, chạy giữa Clustering và Fact Sheet' },
+      { path: 'pipeline/clustering/cluster_service.py', symbol: 'ClusterService.evaluate_cluster()', role: 'tính cohesion theo cặp, phát hiện thành viên không được hỗ trợ' },
+      { path: 'repositories/clustering_feedback_repository.py', symbol: 'ClusteringFeedbackRepository', role: 'ghi nhãn add/remove thủ công vào database ML riêng (vn-news-story-ml) — chỉ lưu trữ, không dùng để tự chỉnh ngưỡng' },
+    ],
+    note: 'Thêm/xoá bài viết ở đây là quyết định thủ công cao nhất — không chỉnh AUTO_MERGE_THRESHOLD/CLUSTER_COHESION_THRESHOLD.',
+  },
   'fact-sheet': {
     units: [
       { path: 'facts/fact_sheet_service.py', symbol: 'FactSheetService', role: 'điều phối sinh fact sheet, kiểm tra content_hash để tránh gọi lại LLM' },
@@ -69,12 +80,19 @@ export default function LayerDetail() {
   const { clusterId = '', layer = '' } = useParams()
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
 
+  const load = useCallback(
+    (silent = false) => {
+      if (!silent) setState({ kind: 'loading' })
+      return getClusterDetail(clusterId)
+        .then((data) => setState({ kind: 'ready', data }))
+        .catch((err: unknown) => setState({ kind: 'error', message: err instanceof ApiError ? err.message : 'Không tải được dữ liệu.' }))
+    },
+    [clusterId],
+  )
+
   useEffect(() => {
-    setState({ kind: 'loading' })
-    getClusterDetail(clusterId)
-      .then((data) => setState({ kind: 'ready', data }))
-      .catch((err: unknown) => setState({ kind: 'error', message: err instanceof ApiError ? err.message : 'Không tải được dữ liệu.' }))
-  }, [clusterId])
+    load()
+  }, [load])
 
   if (state.kind === 'loading') {
     return <main className="mx-auto max-w-5xl px-4 py-6"><p className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">Đang tải…</p></main>
@@ -88,13 +106,77 @@ export default function LayerDetail() {
     )
   }
 
-  const { cluster, fact_sheet, script } = state.data
+  const { cluster, memberships, fact_sheet, script, verification } = state.data
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-6">
       <Link to={`/clusters/${clusterId}`} className="text-sm text-gray-500 hover:text-red-600">← {cluster.canonical_title}</Link>
       <h1 className="mt-2 text-2xl font-bold text-gray-900">{LAYER_TITLES[layer] ?? `Layer: ${layer}`}</h1>
       <CodeLayerPanel layer={layer} />
+
+      {layer === 'verification' && (
+        <>
+          <section className="mt-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <StatusBadge label={verification.review_required ? 'CẦN REVIEW' : 'OK'} tone={verification.review_required ? 'red' : 'green'} />
+                <span className="text-gray-500">
+                  {verification.member_count} bài · {verification.pair_count} cặp · avg {verification.average_pair_similarity.toFixed(2)} · min{' '}
+                  {verification.minimum_pair_similarity.toFixed(2)}
+                </span>
+              </div>
+              <ActionButton
+                className="w-40"
+                label="Chạy lại kiểm tra"
+                pendingLabel="Đang kiểm tra…"
+                onRun={() => recalculateVerification(cluster.cluster_id).then(() => load(true))}
+              />
+            </div>
+            {verification.reason_codes.length > 0 && (
+              <div className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-800">
+                Lý do cần review: {verification.reason_codes.join(', ')}
+              </div>
+            )}
+          </section>
+
+          <section className="mt-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+            <h2 className="font-bold text-gray-900">Bài viết trong cluster ({memberships.length})</h2>
+            <div className="mt-3 divide-y divide-gray-100">
+              {memberships.map((item) => {
+                const unsupported = item.source_item_id && verification.unsupported_source_item_ids.includes(item.source_item_id)
+                return (
+                  <div key={item.source_item_id ?? item.canonical_url} className="flex flex-col gap-2 py-3 md:flex-row md:items-center md:justify-between">
+                    <div className="min-w-0">
+                      <a href={item.canonical_url} target="_blank" rel="noopener noreferrer" className="font-medium hover:text-red-600">
+                        {item.title_raw}
+                      </a>
+                      <p className="mt-1 text-xs text-gray-500">
+                        {item.source_id} · similarity {item.similarity_score.toFixed(2)}
+                        {unsupported && <span className="ml-2 text-red-600">· không được hỗ trợ bởi bài nào khác</span>}
+                      </p>
+                    </div>
+                    <ActionButton
+                      className="w-32 shrink-0"
+                      variant="secondary"
+                      label="Xoá khỏi cluster"
+                      pendingLabel="Đang xoá…"
+                      onRun={() => removeMembership(cluster.cluster_id, item.source_item_id ?? '').then(() => load(true))}
+                    />
+                  </div>
+                )
+              })}
+              {memberships.length === 0 && <p className="py-6 text-sm text-gray-400">Chưa có bài viết nào.</p>}
+            </div>
+          </section>
+
+          <section className="mt-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+            <h2 className="font-bold text-gray-900">Thêm bài viết vào cluster</h2>
+            <div className="mt-3">
+              <SourceItemPicker clusterId={cluster.cluster_id} onAdded={() => load(true)} />
+            </div>
+          </section>
+        </>
+      )}
 
       {layer === 'fact-sheet' && (
         <>

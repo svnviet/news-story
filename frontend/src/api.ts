@@ -1,4 +1,4 @@
-import type { ClusterDetail, DashboardResponse, VideoJob, YoutubeChannel } from './types'
+import type { ClusterDetail, DashboardResponse, SourceItemSearchResult, VerificationResult, VideoJob, YoutubeChannel } from './types'
 
 // Calls story_intelligence's FastAPI service directly from the browser (CORS
 // enabled server-side in story_intelligence/api/app.py). See .env.example.
@@ -102,6 +102,29 @@ export function uploadYoutube(clusterId: string, channelId?: string): Promise<un
     method: 'POST',
     body: JSON.stringify({ channel_id: channelId || null }),
   })
+}
+
+export function recalculateVerification(clusterId: string): Promise<VerificationResult> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/verification/recalculate`, { method: 'POST' })
+}
+
+export function searchSourceItems(query: string, excludeClusterId: string): Promise<SourceItemSearchResult[]> {
+  const params = new URLSearchParams({ q: query, exclude_cluster_id: excludeClusterId })
+  return request(`/story-intelligence/source-items/search?${params.toString()}`)
+}
+
+export function addMembership(clusterId: string, sourceItemId: string): Promise<unknown> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/memberships`, {
+    method: 'POST',
+    body: JSON.stringify({ source_item_id: sourceItemId }),
+  })
+}
+
+export function removeMembership(clusterId: string, sourceItemId: string): Promise<unknown> {
+  return request(
+    `/story-intelligence/clusters/${encodeURIComponent(clusterId)}/memberships/${encodeURIComponent(sourceItemId)}`,
+    { method: 'DELETE' },
+  )
 }
 
 export function generateFactSheet(clusterId: string): Promise<unknown> {

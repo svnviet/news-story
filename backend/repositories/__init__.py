@@ -1,4 +1,5 @@
 from .cluster_repository import ClusterRepository
+from .clustering_feedback_repository import ClusteringFeedbackRepository
 from .fact_sheet_repository import FactSheetRepository
 from .image_repository import ClusterImageRepository
 from .membership_repository import MembershipRepository
