@@ -140,6 +140,15 @@ class ScriptPlanner:
         # it's appended after trimming and can push the plan past
         # max_seconds. Prefers a conflict (higher-priority uncertainty) over
         # an unknown.
+        # NOTE: deliberately NOT ctx["has_uncertainty"] -- that flag is
+        # computed from the *raw* fact_sheet.conflicting_facts/unknowns
+        # (script_context_builder.py), before _valid_conflict()/
+        # is_meaningful_unknown() filtering. A fact sheet can have raw
+        # unknowns/conflicts that all get filtered out, leaving
+        # conflict_items/unknown_items empty -- status must agree with what
+        # actually survived filtering, or it claims uncertainty a nonexistent
+        # closing item can't back up.
+        has_reviewable_uncertainty = bool(conflict_items or unknown_items)
         closing_source = conflict_items[0] if conflict_items else (unknown_items[0] if unknown_items else None)
         closing_items = [dict(closing_source)] if closing_source else []
 
@@ -169,7 +178,7 @@ class ScriptPlanner:
 
         if not main_event_items:
             status = "INSUFFICIENT"
-        elif ctx["has_uncertainty"]:
+        elif has_reviewable_uncertainty:
             status = "NEEDS_REVIEW"
         else:
             status = "READY_FOR_WRITER"

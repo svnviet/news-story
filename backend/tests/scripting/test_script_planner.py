@@ -120,6 +120,27 @@ def test_status_needs_review_when_uncertainty_present():
     assert closing["items"][0]["fact_id"] == conflicting["items"][0]["fact_id"]
 
 
+def test_status_is_not_needs_review_when_raw_uncertainty_gets_filtered_to_nothing():
+    """A conflict that fails _valid_conflict() (here: unrecognized field) is
+    real raw data on the fact sheet, but not a reviewable one -- status must
+    agree with what actually survived filtering, not the raw presence of
+    conflicting_facts/unknowns, or it claims NEEDS_REVIEW with no closing
+    item to back it up (the bug this test guards against)."""
+    data = sheet(
+        conflicting_facts=[
+            {
+                "field": "not_a_recognized_field",
+                "values": [{"value": "a", "source_item_ids": ["i1"]}, {"value": "b", "source_item_ids": ["i2"]}],
+                "independent_source_count": 2,
+            }
+        ]
+    )
+    plan = ScriptPlanner().build(data)
+    assert plan["status"] == "READY_FOR_WRITER"
+    assert not any(s["section"] == "closing" for s in plan["sections"])
+    assert not any(s["section"] == "conflicting_information" for s in plan["sections"])
+
+
 def test_closing_falls_back_to_unknown_when_no_conflict():
     data = sheet(unknowns=[{"question": "liệu con số cuối cùng là bao nhiêu?", "source_item_id": "i1"}])
     plan = ScriptPlanner().build(data)
