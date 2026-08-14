@@ -1,14 +1,12 @@
-# Category style overlay -- wording only, never structure. Energetic,
+# Category style overlay -- instruction only, never structure. Energetic,
 # result-first framing.
+category_id: the-thao
 sections:
   key_details:
-    max_items: 3
-    templates:
-      - "Diễn biến đáng chú ý, {fact_narration}"
-      - "Không dừng lại ở đó, {fact_narration}"
-      - "Thêm một điểm nhấn, {fact_narration}"
+    instruction: >
+      Ưu tiên kết quả, khoảnh khắc quyết định và thành tích nổi bật. Giữ
+      đúng tỷ số, thời điểm, tên cầu thủ.
   explanation:
-    max_items: 2
-    templates:
-      - "Theo {source_name}, {fact_narration}"
-      - "{source_name} thông tin thêm, {fact_narration}"
+    instruction: >
+      Nêu ý nghĩa của kết quả (vị trí/trạng thái giải đấu) nếu có, giữ
+      attribution cho phát biểu của HLV/cầu thủ.

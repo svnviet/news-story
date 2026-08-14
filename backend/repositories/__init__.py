@@ -3,7 +3,7 @@ from .clustering_feedback_repository import ClusteringFeedbackRepository
 from .fact_sheet_repository import FactSheetRepository
 from .image_repository import ClusterImageRepository
 from .membership_repository import MembershipRepository
-from .script_repository import ScriptRepository
+from .script_plan_repository import ScriptPlanRepository
 from .source_item_repository import SourceItemRepository
 from .video_job_repository import VideoJobRepository
 
@@ -13,7 +13,7 @@ def ensure_indexes(db):
         ClusterRepository(db),
         MembershipRepository(db),
         FactSheetRepository(db),
-        ScriptRepository(db),
+        ScriptPlanRepository(db),
         ClusterImageRepository(db),
         VideoJobRepository(db),
     ):

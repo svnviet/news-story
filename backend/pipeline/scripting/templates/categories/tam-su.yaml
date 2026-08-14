@@ -1,15 +1,13 @@
-# Category style overlay -- wording only, never structure. Personal-story/
-# advice-column framing: warmer, narrative tone; still attributed, not
-# presented as hard news fact.
+# Category style overlay -- instruction only, never structure. Personal-
+# story/advice-column framing: warmer, narrative tone; still attributed,
+# not presented as hard news fact.
+category_id: tam-su
 sections:
   key_details:
-    max_items: 3
-    templates:
-      - "Câu chuyện được chia sẻ cho biết, {fact_narration}"
-      - "Bên cạnh đó, {fact_narration}"
-      - "Thêm một chi tiết, {fact_narration}"
+    instruction: >
+      Ưu tiên diễn biến câu chuyện theo trình tự dễ theo dõi, giữ giọng kể
+      gần gũi.
   explanation:
-    max_items: 2
-    templates:
-      - "Theo {source_name}, {fact_narration}"
-      - "{source_name} chia sẻ thêm, {fact_narration}"
+    instruction: >
+      Giữ attribution cho người chia sẻ câu chuyện, không khái quát thành
+      kết luận chung.

@@ -1,16 +1,12 @@
-# Category style overlay -- wording only, never structure. Cautious, high
-# attribution strictness: every claim explicitly traced to an authority/
-# source, avoid definitive language for anything still under
-# investigation/procedure.
+# Category style overlay -- instruction only, never structure. Cautious,
+# high attribution strictness.
+category_id: phap-luat
 sections:
   key_details:
-    max_items: 3
-    templates:
-      - "Theo cơ quan chức năng, {fact_narration}"
-      - "Cũng theo thông tin được công bố, {fact_narration}"
-      - "Ngoài ra, cơ quan điều tra cho biết, {fact_narration}"
+    instruction: >
+      Giữ đúng trạng thái tố tụng (bị điều tra/bị khởi tố/bị bắt/bị truy tố/
+      bị xét xử/bị kết án) -- không biến cáo buộc thành kết luận có tội.
   explanation:
-    max_items: 2
-    templates:
-      - "Theo {source_name}, {fact_narration}"
-      - "{source_name} dẫn nguồn tin cho biết thêm, {fact_narration}"
+    instruction: >
+      Giữ attribution rõ ràng cho mọi cáo buộc/chứng cứ; không tự suy diễn
+      động cơ hay kết luận vượt quá thông tin đã xác nhận.

@@ -1,15 +1,13 @@
-# Category style overlay -- wording only, never structure. Opinion/commentary
-# framing: content is explicitly someone's viewpoint, not a settled fact --
-# keep attribution to the person/column voicing it front and center.
+# Category style overlay -- instruction only, never structure. Opinion/
+# commentary framing: content is explicitly someone's viewpoint, not a
+# settled fact.
+category_id: y-kien
 sections:
   key_details:
-    max_items: 3
-    templates:
-      - "Theo quan điểm được nêu ra, {fact_narration}"
-      - "Đáng chú ý, {fact_narration}"
-      - "Ngoài ra, {fact_narration}"
+    instruction: >
+      Trình bày rõ đây là quan điểm/nhận định, không phải kết luận đã được
+      xác nhận.
   explanation:
-    max_items: 2
-    templates:
-      - "Theo {source_name}, {fact_narration}"
-      - "{source_name} nêu quan điểm thêm rằng, {fact_narration}"
+    instruction: >
+      Giữ attribution cho người/chuyên mục nêu quan điểm rõ ràng trong suốt
+      nội dung.

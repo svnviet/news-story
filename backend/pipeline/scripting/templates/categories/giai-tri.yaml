@@ -1,14 +1,12 @@
-# Category style overlay -- wording only, never structure. Engaging,
+# Category style overlay -- instruction only, never structure. Engaging,
 # quote-priority framing.
+category_id: giai-tri
 sections:
   key_details:
-    max_items: 3
-    templates:
-      - "Điều khiến khán giả chú ý là, {fact_narration}"
-      - "Bên cạnh đó, {fact_narration}"
-      - "Thêm một chi tiết thú vị, {fact_narration}"
+    instruction: >
+      Ưu tiên chi tiết đáng chú ý và phản ứng công chúng. Phân biệt rõ tin
+      đồn với thông tin đã xác nhận chính thức.
   explanation:
-    max_items: 2
-    templates:
-      - "Theo {source_name}, {fact_narration}"
-      - "{source_name} chia sẻ thêm, {fact_narration}"
+    instruction: >
+      Giữ attribution cho phát biểu của nghệ sĩ/đơn vị liên quan, không
+      biến nguồn tin không chính thức thành khẳng định.

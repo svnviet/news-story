@@ -48,9 +48,9 @@ class DashboardService:
             {"cluster_id": 1, "revision": 1, "status": 1},
         ).sort([("cluster_id", 1), ("revision", -1)]):
             latest_facts.setdefault(fact_sheet["cluster_id"], fact_sheet)
-        scripts_by_fact_sheet = {
-            script["fact_sheet_id"]: script
-            for script in self.db.script_projects.find(
+        plans_by_fact_sheet = {
+            plan["fact_sheet_id"]: plan
+            for plan in self.db.script_plans.find(
                 {"fact_sheet_id": {"$in": [sheet["_id"] for sheet in latest_facts.values()]}},
                 {"fact_sheet_id": 1, "fact_sheet_revision": 1, "status": 1},
             )
@@ -58,15 +58,15 @@ class DashboardService:
         for cluster in clusters:
             cluster["source_ids"] = sorted(cluster.get("source_ids", []))
             fact_sheet = latest_facts.get(cluster["cluster_id"])
-            script = scripts_by_fact_sheet.get(fact_sheet["_id"]) if fact_sheet else None
+            plan = plans_by_fact_sheet.get(fact_sheet["_id"]) if fact_sheet else None
             cluster["script_status"] = (
-                script.get("status")
-                if script
-                else "insufficient_data" if fact_sheet and fact_sheet.get("status") == "insufficient_data" else "not_generated"
+                plan.get("status")
+                if plan
+                else "INSUFFICIENT" if fact_sheet and fact_sheet.get("status") == "insufficient_data" else "not_generated"
             )
         script_counts = {
             value: sum(cluster["script_status"] == value for cluster in clusters)
-            for value in ("draft", "needs_rewrite", "insufficient_data", "not_generated")
+            for value in ("READY_FOR_WRITER", "NEEDS_REVIEW", "INSUFFICIENT", "not_generated")
         }
         if script_status:
             clusters = [cluster for cluster in clusters if cluster["script_status"] == script_status]
@@ -81,9 +81,9 @@ class DashboardService:
             "trending": self.db.story_clusters.count_documents({"trend.level": {"$in": ["trending", "hot", "breaking"]}}),
             "review": self.db.cluster_memberships.count_documents({"active": True, "assignment_status": "review_required"}),
             "category_review": self.db.source_items.count_documents({"category_review_required": True}),
-            "script_draft": script_counts["draft"],
-            "script_review": script_counts["needs_rewrite"],
-            "script_insufficient": script_counts["insufficient_data"],
+            "script_ready": script_counts["READY_FOR_WRITER"],
+            "script_needs_review": script_counts["NEEDS_REVIEW"],
+            "script_insufficient": script_counts["INSUFFICIENT"],
         }
         categories = sorted(value for value in self.db.story_clusters.distinct("category_id") if value)
         return {
@@ -102,11 +102,7 @@ class DashboardService:
         memberships = self.pipeline.memberships.list_for_cluster(cluster_id, include_items=True)
         legacy_fact_sheet = self.pipeline.facts.repository.get_latest(cluster_id)
         images = self.pipeline.cluster_service.images.list_for_cluster(cluster_id)
-        legacy_script = (
-            self.db.script_projects.find_one({"fact_sheet_id": legacy_fact_sheet["_id"]}, sort=[("created_at", -1)])
-            if legacy_fact_sheet
-            else None
-        )
+        script_plan = self.pipeline.script_plans.get_latest_for_cluster(cluster_id)
         video_job = self.pipeline.video_jobs.get(cluster_id)
         verification = self.pipeline.cluster_service.evaluate_cluster(cluster_id)
         return {
@@ -114,7 +110,7 @@ class DashboardService:
             "memberships": memberships,
             "images": images,
             "fact_sheet": legacy_fact_sheet,
-            "script": legacy_script,
+            "script_plan": script_plan,
             "video_job": video_job,
             "verification": verification,
         }

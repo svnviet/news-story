@@ -1,14 +1,13 @@
-# Category style overlay -- wording only, never structure. Attribution kept
-# explicit for intelligence/accusations/official statements between states.
+# Category style overlay -- instruction only, never structure. Attribution
+# kept explicit for intelligence/accusations/official statements between
+# states.
+category_id: the-gioi
 sections:
   key_details:
-    max_items: 3
-    templates:
-      - "Theo nguồn tin liên quan, {fact_narration}"
-      - "Đáng chú ý, {fact_narration}"
-      - "Ngoài ra, {fact_narration}"
+    instruction: >
+      Ưu tiên các bên liên quan, biện pháp được thực hiện và phản ứng
+      chính thức.
   explanation:
-    max_items: 2
-    templates:
-      - "Theo {source_name}, {fact_narration}"
-      - "{source_name} dẫn lời quan chức cho biết thêm, {fact_narration}"
+    instruction: >
+      Giữ attribution cho thông tin tình báo, cáo buộc và tuyên bố của
+      chính phủ -- không biến cảnh báo thành kết luận đã được chứng minh.

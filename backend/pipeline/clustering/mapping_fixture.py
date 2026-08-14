@@ -16,9 +16,8 @@ RESET_COLLECTIONS = (
     "cluster_memberships",
     "verification_jobs",
     "context_jobs",
-    "script_jobs",
     "fact_sheets",
-    "script_projects",
+    "script_plans",
     "media_jobs",
     "media_projects",
     # Not sync_runs -- that's core's crawl-run history, not story-owned;

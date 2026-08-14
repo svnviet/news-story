@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ApiError, generateFactSheet, generateScript, getClusterDetail, regenerateScript, validateScript } from '../api'
+import { ApiError, generateFactSheet, generateScriptPlan, getClusterDetail } from '../api'
 import type { ClusterDetail as ClusterDetailData } from '../types'
 import LayerCard from '../components/LayerCard'
 import ActionButton from '../components/ActionButton'
@@ -12,13 +12,10 @@ type LoadState =
   | { kind: 'error'; message: string }
   | { kind: 'ready'; data: ClusterDetailData }
 
-const SCRIPT_TONE: Record<string, 'green' | 'amber' | 'red' | 'blue'> = {
-  approved: 'green',
-  rendered: 'green',
-  needs_rewrite: 'red',
-  insufficient_data: 'red',
-  draft: 'amber',
-  needs_review: 'amber',
+const SCRIPT_PLAN_TONE: Record<string, 'green' | 'amber' | 'red' | 'blue'> = {
+  READY_FOR_WRITER: 'green',
+  NEEDS_REVIEW: 'amber',
+  INSUFFICIENT: 'red',
 }
 
 export default function ClusterDetail() {
@@ -58,7 +55,7 @@ export default function ClusterDetail() {
     )
   }
 
-  const { cluster, memberships, images, fact_sheet, script, video_job, verification } = state.data
+  const { cluster, memberships, images, fact_sheet, script_plan, video_job, verification } = state.data
   const canCreateVideo = Boolean(fact_sheet)
 
   return (
@@ -114,25 +111,18 @@ export default function ClusterDetail() {
 
         <LayerCard
           step={4}
-          title="Script"
-          badgeLabel={script ? script.status.toUpperCase() : 'NOT GENERATED'}
-          badgeTone={script ? SCRIPT_TONE[script.status] ?? 'amber' : 'gray'}
-          code="scripting/script_service.py · ScriptService"
-          to={script ? `/clusters/${cluster.cluster_id}/layer/script` : undefined}
+          title="Script Plan"
+          badgeLabel={script_plan ? script_plan.status : 'NOT GENERATED'}
+          badgeTone={script_plan ? SCRIPT_PLAN_TONE[script_plan.status] ?? 'amber' : 'gray'}
+          code="scripting/script_planner.py · ScriptPlanner"
+          to={script_plan ? `/clusters/${cluster.cluster_id}/layer/script-plan` : undefined}
         >
-          {script ? (
-            <div className="flex gap-1">
-              <ActionButton className="flex-1" label="Tạo lại" pendingLabel="Đang tạo…" onRun={() => regenerateScript(script.project_id).then(() => load(true))} />
-              <ActionButton
-                className="flex-1"
-                variant="secondary"
-                label="Kiểm tra"
-                pendingLabel="Đang kiểm tra…"
-                onRun={() => validateScript(script.project_id).then(() => load(true))}
-              />
-            </div>
-          ) : fact_sheet ? (
-            <ActionButton label="Tạo kịch bản" pendingLabel="Đang tạo…" onRun={() => generateScript(fact_sheet._id).then(() => load(true))} />
+          {fact_sheet ? (
+            <ActionButton
+              label={script_plan ? 'Tạo lại' : 'Tạo Script Plan'}
+              pendingLabel="Đang tạo…"
+              onRun={() => generateScriptPlan(cluster.cluster_id).then(() => load(true))}
+            />
           ) : (
             <p className="text-xs text-gray-400">Cần Fact Sheet trước.</p>
           )}
@@ -200,72 +190,42 @@ export default function ClusterDetail() {
         </div>
       </section>
 
-      <section className="mt-4 grid gap-4 lg:grid-cols-2">
-        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <h2 className="font-bold">Fact sheet</h2>
-            {fact_sheet && <span className="text-xs text-gray-500">Revision {fact_sheet.revision} · {fact_sheet.status}</span>}
-          </div>
-          {fact_sheet ? (
-            <>
-              <h3 className="mt-4 text-xs font-semibold uppercase text-green-700">Đã xác nhận</h3>
-              {fact_sheet.confirmed_facts.length > 0 ? (
-                fact_sheet.confirmed_facts.map((fact) => (
-                  <div key={fact.fact_id} className="mt-2 rounded-lg bg-green-50 p-3 text-sm">
-                    <p>{fact.sentence}</p>
-                    <p className="mt-1 text-xs text-green-700">{fact.independent_source_count ?? 0} nguồn · {fact.fact_id}</p>
-                  </div>
-                ))
-              ) : (
-                <p className="mt-2 text-sm text-gray-400">Chưa có.</p>
-              )}
-              <h3 className="mt-4 text-xs font-semibold uppercase text-amber-700">Một nguồn</h3>
-              {fact_sheet.single_source_facts.length > 0 ? (
-                fact_sheet.single_source_facts.map((fact) => (
-                  <div key={fact.fact_id} className="mt-2 rounded-lg bg-amber-50 p-3 text-sm">
-                    <p>{fact.sentence}</p>
-                    <p className="mt-1 text-xs text-amber-700">{fact.fact_id}</p>
-                  </div>
-                ))
-              ) : (
-                <p className="mt-2 text-sm text-gray-400">Chưa có.</p>
-              )}
-              {fact_sheet.conflicting_facts.map((conflict, index) => (
-                <div key={index} className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-800">Mâu thuẫn: {conflict.field}</div>
-              ))}
-            </>
-          ) : (
-            <p className="mt-4 text-sm text-gray-500">Chưa tạo fact sheet.</p>
-          )}
+      <section className="mt-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+        <div className="flex items-center justify-between">
+          <h2 className="font-bold">Fact sheet</h2>
+          {fact_sheet && <span className="text-xs text-gray-500">Revision {fact_sheet.revision} · {fact_sheet.status}</span>}
         </div>
-
-        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <h2 className="font-bold">Kịch bản nháp</h2>
-            {script && (
-              <span className={`rounded-full px-2 py-1 text-xs ${script.validation.passed ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>
-                {script.status}
-              </span>
-            )}
-          </div>
-          {script ? (
-            script.status === 'insufficient_data' ? (
-              <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-                Chưa đủ dữ kiện có nghĩa để tạo kịch bản. Hệ thống sẽ chờ thêm nguồn hoặc fact được xác nhận.
-              </div>
-            ) : (
-              <>
-                <div className="mt-4 whitespace-pre-line rounded-lg bg-gray-50 p-4 text-sm leading-6">{script.content.full_script}</div>
-                <div className="mt-3 text-xs text-gray-500">
-                  Originality: {script.validation.passed ? 'passed' : script.validation.reason} · Similarity{' '}
-                  {(script.validation.max_similarity ?? 0).toFixed(2)} · {script.citations.length} citations
+        {fact_sheet ? (
+          <>
+            <h3 className="mt-4 text-xs font-semibold uppercase text-green-700">Đã xác nhận</h3>
+            {fact_sheet.confirmed_facts.length > 0 ? (
+              fact_sheet.confirmed_facts.map((fact) => (
+                <div key={fact.fact_id} className="mt-2 rounded-lg bg-green-50 p-3 text-sm">
+                  <p>{fact.sentence}</p>
+                  <p className="mt-1 text-xs text-green-700">{fact.independent_source_count ?? 0} nguồn · {fact.fact_id}</p>
                 </div>
-              </>
-            )
-          ) : (
-            <p className="mt-4 text-sm text-gray-500">Chưa có kịch bản. Dùng nút ở thẻ "3. Script" phía trên để tạo.</p>
-          )}
-        </div>
+              ))
+            ) : (
+              <p className="mt-2 text-sm text-gray-400">Chưa có.</p>
+            )}
+            <h3 className="mt-4 text-xs font-semibold uppercase text-amber-700">Một nguồn</h3>
+            {fact_sheet.single_source_facts.length > 0 ? (
+              fact_sheet.single_source_facts.map((fact) => (
+                <div key={fact.fact_id} className="mt-2 rounded-lg bg-amber-50 p-3 text-sm">
+                  <p>{fact.sentence}</p>
+                  <p className="mt-1 text-xs text-amber-700">{fact.fact_id}</p>
+                </div>
+              ))
+            ) : (
+              <p className="mt-2 text-sm text-gray-400">Chưa có.</p>
+            )}
+            {fact_sheet.conflicting_facts.map((conflict, index) => (
+              <div key={index} className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-800">Mâu thuẫn: {conflict.field}</div>
+            ))}
+          </>
+        ) : (
+          <p className="mt-4 text-sm text-gray-500">Chưa tạo fact sheet.</p>
+        )}
       </section>
     </main>
   )

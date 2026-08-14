@@ -45,8 +45,8 @@ class ContextWorker(MongoJobWorker):
                     counters["insufficient_data"] += 1
                     continue
                 # No script_jobs enqueue here: that queue had zero consumers
-                # (script generation is on-demand via scripting.ScriptService,
-                # not a durable-queue stage) -- see planning/facts-llm-migration.md.
+                # (script plan generation is on-demand via
+                # scripting.ScriptPlanner, not a durable-queue stage).
                 self.finish(job, "completed", result=result)
                 counters["completed"] += 1
             except Exception as exc:

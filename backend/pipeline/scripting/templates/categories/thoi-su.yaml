@@ -1,16 +1,12 @@
-# Category style overlay -- wording only, never structure. Neutral/context
-# priority: closest to short-news-v2's own base wording (thoi-su is the
-# default/catch-all category), kept explicit here rather than implied so a
-# future edit to the base doesn't silently change thoi-su's tone too.
+# Category style overlay -- instruction only, never structure. Neutral/
+# context priority (thoi-su is the default/catch-all category).
+category_id: thoi-su
 sections:
   key_details:
-    max_items: 3
-    templates:
-      - "Đáng chú ý, {fact_narration}"
-      - "Bên cạnh đó, {fact_narration}"
-      - "Ngoài ra, {fact_narration}"
+    instruction: >
+      Ưu tiên phạm vi tác động, đối tượng liên quan và phản hồi của cơ quan
+      chức năng.
   explanation:
-    max_items: 2
-    templates:
-      - "Theo {source_name}, {fact_narration}"
-      - "Nguồn {source_name} cho biết thêm, {fact_narration}"
+    instruction: >
+      Giữ bối cảnh trung lập, không suy diễn nguyên nhân ngoài những gì
+      nguồn đã nêu.

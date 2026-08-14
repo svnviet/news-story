@@ -1,10 +1,9 @@
 """Drain every downstream Story Intelligence queue in dependency order.
 
-story_intelligence.generation (ScriptWorker) has been removed -- see
-story_intelligence/README.md, which already scoped Writer/LLM/TTS/media out
-of this package. Scripts are generated on demand via
-pipeline.scripting.ScriptService, exposed through
-story_intelligence/api's fact-sheet/script endpoints, not a queue stage here.
+Writer/LLM/TTS/media generation is scoped out of this package (see
+README.md). Script Plans are built on demand via
+pipeline.scripting.ScriptPlanner, exposed through api/routes_script_plans.py,
+not a queue stage here.
 """
 
 import argparse

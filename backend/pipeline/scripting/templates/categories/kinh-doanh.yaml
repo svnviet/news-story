@@ -1,14 +1,12 @@
-# Category style overlay -- wording only, never structure. Concise,
+# Category style overlay -- instruction only, never structure. Concise,
 # number-priority framing.
+category_id: kinh-doanh
 sections:
   key_details:
-    max_items: 3
-    templates:
-      - "Về con số cụ thể, {fact_narration}"
-      - "Đáng chú ý, {fact_narration}"
-      - "Ngoài ra, {fact_narration}"
+    instruction: >
+      Ưu tiên số liệu, tỷ lệ, quy mô và so sánh. Phân biệt rõ dự báo với
+      kết quả đã xảy ra.
   explanation:
-    max_items: 2
-    templates:
-      - "Theo {source_name}, {fact_narration}"
-      - "Số liệu từ {source_name} cho thấy, {fact_narration}"
+    instruction: >
+      Nêu tác động thực tế tới doanh nghiệp/thị trường/người dùng, giữ
+      attribution cho số liệu được trích dẫn.

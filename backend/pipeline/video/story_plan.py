@@ -1,13 +1,14 @@
-"""Map a story_intelligence cluster + its already-rendered script into
-news-vimo-ai's StoryPlan contract (packages/contracts/src/video.contracts.ts
-in the Vimo-ai repo) -- the input vimo-ai's SCRIPT_GENERATION stage consumes.
+"""Map a story_intelligence cluster + its Script Plan into news-vimo-ai's
+StoryPlan contract (packages/contracts/src/video.contracts.ts in the
+Vimo-ai repo) -- the input vimo-ai's own SCRIPT_GENERATION LLM stage
+consumes. news-story's pipeline stops here: it does not write final
+Vietnamese prose itself (see pipeline/scripting/script_planner.py) --
+vimo-ai's SCRIPT_GENERATION stage is the only place that happens.
 
-The script (pipeline/scripting/ -- ScriptService) is generated first;
-StoryPlan.facts are built from its rendered, category-styled narration
-(main_event/key_details/explanation), not derived independently from the raw
-fact sheet. Two pipelines used to read the same fact sheet in parallel and
-produce unrelated outputs -- vimo-ai's own SCRIPT_GENERATION stage never saw
-any of this repo's category tone/wording. Now it does.
+The Script Plan (pipeline/scripting/script_planner.py -- ScriptPlanner) is
+generated first; StoryPlan.facts are built directly from its selected
+items (sentence_raw/fact_id/source_ids already resolved per item, no
+citations-by-segment lookup needed).
 
 Deliberately does not import from sync/ (story_intelligence/CLAUDE.md
 forbids it except for VietnameseKeywordExtractor) -- duplicates the small
@@ -36,41 +37,42 @@ def _estimated_target_duration_seconds(facts, target_wpm=TARGET_WPM):
     return max(20, min(60, seconds))
 
 
-def build_story_plan(db, cluster, script):
-    """cluster: story_clusters document. script: a script_projects document
-    (ScriptService.generate() output) -- StoryPlan.facts come from its
-    already-rendered `content` (main_event/key_details -> "confirmed",
-    explanation -> "uncertain", mirroring the source-corroboration split
-    ScriptContextBuilder already made), paired back to their citations for
-    source_ids/fact_id. `script` may be None/insufficient (no crash --
-    falls back to the headline, same as the old no-fact-sheet case)."""
+# Script Plan certainty (5 values, see script_planner.py) -> StoryPlan's
+# 2-value certainty enum vimo-ai actually accepts. "corroborated" is the
+# only multi-source-backed value; everything else (single_source/attributed/
+# disputed/uncertain) is "uncertain" from vimo-ai's point of view.
+_CERTAINTY_TO_STORY_PLAN = {"corroborated": "confirmed"}
+
+
+def build_story_plan(db, cluster, plan):
+    """cluster: story_clusters document. plan: a script_plans document
+    (ScriptPlanner.generate() output) -- StoryPlan.facts come directly from
+    its selected `sections[].items[]` (each item already carries its own
+    sentence_raw/fact_id/source_ids, no separate citations lookup needed).
+    `plan` may be None/insufficient (no crash -- falls back to the headline,
+    same as the old no-fact-sheet case)."""
     cluster_id = cluster["cluster_id"]
     headline = (cluster.get("canonical_title") or "").strip()[:160] or "Untitled"
 
-    content = (script or {}).get("content") or {}
-    citations_by_segment = {c["script_segment"]: c for c in (script or {}).get("citations") or []}
-
-    def _facts_from_section(section_name, certainty):
-        return [
-            {
-                "fact_id": citations_by_segment.get(f"{section_name}_{index}", {}).get("fact_id") or f"{section_name}_{index:02d}",
-                # Kept short: only the first ~5 facts ever reach the (fake)
-                # generator's narration (see _estimated_target_duration_seconds).
-                "statement": text.strip()[:220],
-                "source_ids": citations_by_segment.get(f"{section_name}_{index}", {}).get("source_item_ids") or [cluster_id],
-                "certainty": certainty,
-            }
-            for index, text in enumerate(content.get(section_name) or [], start=1)
-            if text
-        ]
-
-    facts = (
-        _facts_from_section("main_event", "confirmed")
-        + _facts_from_section("key_details", "confirmed")
-        + _facts_from_section("explanation", "uncertain")
-    )[:MAX_FACTS]
+    facts = [
+        {
+            "fact_id": item.get("fact_id") or f"{section['section']}_{index:02d}",
+            # Kept short: only the first ~5 facts ever reach the (fake)
+            # generator's narration (see _estimated_target_duration_seconds).
+            "statement": item["sentence_raw"].strip()[:220],
+            "source_ids": item.get("source_ids") or [cluster_id],
+            "certainty": _CERTAINTY_TO_STORY_PLAN.get(item.get("certainty"), "uncertain"),
+        }
+        for section in (plan or {}).get("sections") or []
+        # "hook" deliberately excluded -- its item is a mirror of
+        # main_event's top fact (script_planner.py), same fact_id, would
+        # duplicate it here.
+        if section["section"] in ("main_event", "key_details", "explanation")
+        for index, item in enumerate(section["items"], start=1)
+        if item.get("sentence_raw")
+    ][:MAX_FACTS]
     if not facts:
-        # No script yet, or every section was empty -- fall back to the
+        # No plan yet, or every section was empty -- fall back to the
         # headline so the StoryPlan schema's "facts: min 1" is still met.
         facts = [{"fact_id": "fact_01", "statement": headline, "source_ids": [cluster_id], "certainty": "uncertain"}]
 

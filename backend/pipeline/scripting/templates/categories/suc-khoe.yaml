@@ -1,14 +1,13 @@
-# Category style overlay -- wording only, never structure. Medical/expert
-# sourcing kept explicit; wording avoids implying correlation is causation.
+# Category style overlay -- instruction only, never structure. Medical/
+# expert sourcing kept explicit; wording avoids implying correlation is
+# causation.
+category_id: suc-khoe
 sections:
   key_details:
-    max_items: 3
-    templates:
-      - "Theo dữ liệu y tế được công bố, {fact_narration}"
-      - "Đáng chú ý, {fact_narration}"
-      - "Ngoài ra, {fact_narration}"
+    instruction: >
+      Ưu tiên dữ liệu/phát hiện đã xác nhận chính thức. Phân biệt kết quả
+      sơ bộ với kết luận chính thức.
   explanation:
-    max_items: 2
-    templates:
-      - "Theo {source_name}, {fact_narration}"
-      - "Chuyên gia từ {source_name} cho biết thêm, {fact_narration}"
+    instruction: >
+      Giữ nguồn y tế/chuyên gia rõ ràng; không biến liên hệ thành nguyên
+      nhân, không đưa lời khuyên điều trị thiếu căn cứ.

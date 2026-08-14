@@ -1,0 +1,225 @@
+"""Produces a structured Script Plan -- section order, selected facts,
+certainty/attribution, duration budget, constraints -- for a future LLM
+writer to turn into prose. Deliberately writes no Vietnamese sentences
+itself: `sentence_raw` is always a fact's own `sentence` field verbatim
+(already clean, LLM-produced, per facts/llm_fact_extractor.py). Replaces the
+old ScriptRenderer/ScriptService, which rendered final prose via YAML phrase
+templates -- redundant, since news-vimo-ai runs its own SCRIPT_GENERATION
+LLM stage on the StoryPlan built from this plan (pipeline/video/story_plan.py).
+"""
+
+import uuid
+from datetime import datetime, timezone
+
+from .duration_validator import ScriptDurationValidator
+from .script_context_builder import ScriptContextBuilder
+from .script_template import ScriptTemplateLoader
+
+# predicate values that mean "someone is saying something" -- these facts
+# keep attribution.speaker and certainty "attributed"; anything else
+# single-sourced is plain reporting, certainty "single_source".
+ATTRIBUTION_PREDICATES = {
+    "cho biết",
+    "khẳng định",
+    "nhận định",
+    "cho rằng",
+    "tuyên bố",
+    "phát biểu",
+    "thông báo",
+    "xác nhận",
+}
+
+DEFAULT_CONSTRAINTS = [
+    "Không thêm thông tin ngoài selected facts",
+    "Giữ nguyên tên và số liệu",
+    "Giữ attribution",
+    "Không tự giải quyết conflict",
+    "Không thay đổi modality",
+]
+
+# Priority order for duration trimming, least important first. main_event is
+# deliberately absent -- it is never removable.
+REMOVABLE_SECTIONS = ["unknown", "conflicting_information", "explanation", "key_details"]
+
+
+def _item_from_fact(fact, certainty):
+    return {
+        "fact_id": fact.get("fact_id"),
+        "sentence_raw": fact.get("sentence") or "",
+        "certainty": certainty,
+        "source_ids": fact.get("citation_source_item_ids", []),
+        "citations": [],
+    }
+
+
+def _explanation_certainty(fact):
+    predicate = str(fact.get("predicate") or "").strip().casefold()
+    return "attributed" if predicate in ATTRIBUTION_PREDICATES else "single_source"
+
+
+class ScriptPlanner:
+    def __init__(self, loader=None, repository=None):
+        self.loader = loader or ScriptTemplateLoader()
+        self.repository = repository
+        self.context_builder = ScriptContextBuilder()
+
+    def build(self, fact_sheet: dict, template_id: str = "short-news") -> dict:
+        category_id = (fact_sheet.get("event") or {}).get("category_id")
+        template = self.loader.load(template_id, category_id)
+        sections_config = template["sections"]
+        duration_cfg = template.get("duration") or {}
+        validator = ScriptDurationValidator(
+            target_seconds=duration_cfg.get("preferred_seconds"),
+            min_seconds=duration_cfg.get("min_seconds"),
+            max_seconds=duration_cfg.get("max_seconds"),
+        )
+        ctx = self.context_builder.build(fact_sheet)
+        excluded = []
+
+        def _capped(role, facts, certainty_fn):
+            max_items = sections_config.get(role, {}).get("max_items", 99)
+            kept, overflow = facts[:max_items], facts[max_items:]
+            for fact in overflow:
+                excluded.append({"fact_id": fact.get("fact_id"), "section": role, "reason": "max_items_exceeded"})
+            return [_item_from_fact(fact, certainty_fn(fact)) for fact in kept]
+
+        main_event_items = _capped("main_event", [ctx["main_event"]] if ctx["main_event"] else [], lambda f: "corroborated")
+        key_details_items = _capped("key_details", ctx["key_details"], lambda f: "corroborated")
+
+        explanation_max = sections_config.get("explanation", {}).get("max_items", 99)
+        explanation_facts = ctx["explanation"][:explanation_max]
+        explanation_items = _capped("explanation", ctx["explanation"], _explanation_certainty)
+        for item, fact in zip(explanation_items, explanation_facts):
+            if item["certainty"] == "attributed":
+                item["attribution"] = {"speaker": fact.get("subject") or ""}
+
+        # hook mirrors main_event's top fact -- a framing instruction over
+        # the same lead fact, not a separate selection.
+        hook_items = [dict(main_event_items[0])] if main_event_items else []
+
+        qualifying_timeline = [event for event in ctx["timeline"] if event.get("description")]
+        timeline_items = []
+        if len(qualifying_timeline) >= 2:
+            max_items = sections_config.get("timeline", {}).get("max_items", 3)
+            for event in qualifying_timeline[:max_items]:
+                timeline_items.append(
+                    {
+                        "fact_id": None,
+                        "sentence_raw": f"{event.get('date', '')}: {event['description']}".strip(": "),
+                        "certainty": "corroborated",
+                        "source_ids": [],
+                        "citations": [],
+                    }
+                )
+
+        conflict_facts = [
+            {
+                "fact_id": f"conflict_{index}",
+                "sentence": f"Thông tin về {conflict['field']} hiện chưa thống nhất giữa các nguồn.",
+                "citation_source_item_ids": [sid for value in conflict.get("values", []) for sid in value.get("source_item_ids", [])],
+            }
+            for index, conflict in enumerate(ctx["conflicts"], 1)
+        ]
+        conflict_items = _capped("conflicting_information", conflict_facts, lambda f: "disputed")
+
+        unknown_facts = [
+            {
+                "fact_id": f"unknown_{index}",
+                "sentence": unknown.get("question", ""),
+                "citation_source_item_ids": [unknown["source_item_id"]] if unknown.get("source_item_id") else [],
+            }
+            for index, unknown in enumerate(ctx["unknowns"], 1)
+        ]
+        unknown_items = _capped("unknown", unknown_facts, lambda f: "uncertain")
+
+        sections = [
+            {"section": role, "instruction": sections_config.get(role, {}).get("instruction", ""), "items": items}
+            for role, items in (
+                ("hook", hook_items),
+                ("main_event", main_event_items),
+                ("key_details", key_details_items),
+                ("explanation", explanation_items),
+                ("timeline", timeline_items),
+                ("conflicting_information", conflict_items),
+                ("unknown", unknown_items),
+            )
+            if items
+        ]
+        if ctx["has_uncertainty"]:
+            sections.append(
+                {"section": "closing", "instruction": sections_config.get("closing", {}).get("instruction", ""), "items": []}
+            )
+
+        self._fit_duration_budget(sections, excluded, validator)
+
+        total_words = sum(len(item["sentence_raw"].split()) for section in sections for item in section["items"])
+        recommended_seconds = round(total_words / validator.WORDS_PER_SECOND) if total_words else 0
+
+        if not main_event_items:
+            status = "INSUFFICIENT"
+        elif ctx["has_uncertainty"]:
+            status = "NEEDS_REVIEW"
+        else:
+            status = "READY_FOR_WRITER"
+
+        return {
+            "script_plan_id": f"plan_{uuid.uuid4().hex[:12]}",
+            "cluster_id": fact_sheet["cluster_id"],
+            "fact_sheet_id": fact_sheet.get("_id"),
+            "fact_sheet_revision": fact_sheet.get("revision"),
+            "template_id": template_id,
+            "category_id": category_id,
+            "status": status,
+            "duration": {
+                "mode": duration_cfg.get("mode", "content_adaptive"),
+                "preferred_seconds": validator.target_seconds,
+                "min_seconds": validator.min_seconds,
+                "max_seconds": validator.max_seconds,
+                "recommended_seconds": recommended_seconds,
+            },
+            "sections": sections,
+            "excluded": excluded,
+            "constraints": list(DEFAULT_CONSTRAINTS),
+        }
+
+    @staticmethod
+    def _fit_duration_budget(sections, excluded, validator):
+        """Trim lowest-priority items until total selected word count fits
+        `validator.max_seconds`. main_event is never touched (absent from
+        REMOVABLE_SECTIONS) -- the only surviving lead fact is never
+        dropped."""
+        maximum_words = int(validator.max_seconds * validator.WORDS_PER_SECOND)
+        by_section = {section["section"]: section for section in sections}
+
+        def total_words():
+            return sum(len(item["sentence_raw"].split()) for section in sections for item in section["items"])
+
+        while total_words() > maximum_words:
+            removed = False
+            for role in REMOVABLE_SECTIONS:
+                section = by_section.get(role)
+                if not section or not section["items"]:
+                    continue
+                dropped = section["items"].pop()
+                excluded.append({"fact_id": dropped.get("fact_id"), "section": role, "reason": "duration_budget_exceeded"})
+                removed = True
+                break
+            if not removed:
+                break
+        sections[:] = [section for section in sections if section["items"] or section["section"] == "closing"]
+
+    def generate(self, fact_sheet: dict, template_id: str = "short-news", force: bool = False) -> dict:
+        if self.repository and not force:
+            existing = self.repository.find_existing(fact_sheet["_id"], fact_sheet["revision"])
+            if existing:
+                return existing
+        plan = self.build(fact_sheet, template_id)
+        if not self.repository:
+            return plan
+        now = datetime.now(timezone.utc)
+        plan["created_at"], plan["updated_at"] = now, now
+        existing = self.repository.find_existing(fact_sheet["_id"], fact_sheet["revision"])
+        if existing:
+            plan["script_plan_id"] = existing["script_plan_id"]
+            return self.repository.update(existing["script_plan_id"], plan)
+        return self.repository.create(plan)

@@ -39,16 +39,15 @@ def create_video_router(pipeline, db) -> APIRouter:
     def get_video_job(cluster_id: str):
         return MongoJSONResponse(jobs.get(cluster_id))
 
-    def _generate_script(cluster_id):
-        """Script first, then StoryPlan is built from its rendered output --
-        see pipeline/video/story_plan.py's module docstring. Returns None
-        when there's no fact sheet yet (build_story_plan degrades to the
-        cluster headline in that case, same as before)."""
+    def _generate_script_plan(cluster_id):
+        """Script Plan first, then StoryPlan is built from its selected
+        content -- see pipeline/video/story_plan.py's module docstring.
+        Returns None when there's no fact sheet yet (build_story_plan
+        degrades to the cluster headline in that case, same as before)."""
         fact_sheet = pipeline.facts.repository.get_latest(cluster_id)
         if not fact_sheet:
             return None
-        items = pipeline.memberships.list_for_cluster(cluster_id, include_items=True)
-        return pipeline.scripts.generate(fact_sheet, items)
+        return pipeline.script_planner.generate(fact_sheet)
 
     @router.post("/story-intelligence/clusters/{cluster_id}/video/preview")
     def preview_story_plan(cluster_id: str):
@@ -58,8 +57,8 @@ def create_video_router(pipeline, db) -> APIRouter:
         cluster = pipeline.clusters.get(cluster_id)
         if not cluster:
             raise HTTPException(404, "Cluster not found")
-        script = _generate_script(cluster_id)
-        plan = story_plan_builder.build_story_plan(db, cluster, script)
+        script_plan = _generate_script_plan(cluster_id)
+        plan = story_plan_builder.build_story_plan(db, cluster, script_plan)
         jobs.set_draft(cluster_id, plan)
         return MongoJSONResponse({"status": "DRAFT", "story_plan_preview": plan})
 
@@ -73,8 +72,8 @@ def create_video_router(pipeline, db) -> APIRouter:
         existing_job = jobs.get(cluster_id)
         plan = (existing_job or {}).get("story_plan_preview")
         if not plan:
-            script = _generate_script(cluster_id)
-            plan = story_plan_builder.build_story_plan(db, cluster, script)
+            script_plan = _generate_script_plan(cluster_id)
+            plan = story_plan_builder.build_story_plan(db, cluster, script_plan)
         try:
             project_id = vimo_client.create_video_project(plan, cluster_id)
         except Exception as exc:

@@ -14,13 +14,21 @@ type LoadState =
 const LAYER_TITLES: Record<string, string> = {
   verification: '2. Verification — Kiểm tra độ gắn kết cluster & trend',
   'fact-sheet': '3. Fact Sheet — LLM-backed fact extraction',
-  script: '4. Script — Kịch bản & validation',
+  'script-plan': '4. Script Plan — Structure/selection cho LLM writer',
 }
 
-interface ScriptCitation {
-  script_segment?: string
-  fact_id?: string
-  source_item_ids?: string[]
+const SCRIPT_PLAN_STATUS_TONE: Record<string, 'green' | 'amber' | 'red' | 'blue' | 'gray'> = {
+  READY_FOR_WRITER: 'green',
+  NEEDS_REVIEW: 'amber',
+  INSUFFICIENT: 'red',
+}
+
+const CERTAINTY_TONE: Record<string, 'green' | 'amber' | 'red' | 'blue' | 'gray'> = {
+  corroborated: 'green',
+  single_source: 'blue',
+  attributed: 'blue',
+  disputed: 'red',
+  uncertain: 'amber',
 }
 
 interface CodeUnit {
@@ -46,13 +54,13 @@ const CODE_LAYERS: Record<string, { units: CodeUnit[]; note: string }> = {
     ],
     note: 'Layer 5 tự động (context_jobs) — không có nút trigger thủ công trên UI, worker chạy nền khi cluster có thay đổi.',
   },
-  script: {
+  'script-plan': {
     units: [
-      { path: 'scripting/script_service.py', symbol: 'ScriptService', role: 'điều phối tạo / kiểm tra script' },
-      { path: 'scripting/script_renderer.py · script_context_builder.py · script_template.py', symbol: '—', role: 'render câu theo template YAML từ Fact Sheet' },
-      { path: 'scripting/originality_validator.py', symbol: 'OriginalityValidator', role: 'kiểm tra copy/trùng lặp trước khi duyệt' },
+      { path: 'scripting/script_planner.py', symbol: 'ScriptPlanner', role: 'chọn fact theo section, gán certainty/attribution, cắt theo duration budget — không viết câu' },
+      { path: 'scripting/script_context_builder.py', symbol: 'ScriptContextBuilder', role: 'suy ra main_event/key_details/explanation từ Fact Sheet' },
+      { path: 'scripting/script_template.py', symbol: 'ScriptTemplateLoader', role: 'merge base template + category overlay (chỉ đổi instruction, không đổi cấu trúc)' },
     ],
-    note: 'Đọc Fact Sheet (bước 2) làm nguồn duy nhất.',
+    note: 'Đây là plan, chưa phải script cuối — LLM writer (viết câu tiếng Việt thật) chạy ở news-vimo-ai, ngoài repo này.',
   },
 }
 
@@ -106,7 +114,7 @@ export default function LayerDetail() {
     )
   }
 
-  const { cluster, memberships, fact_sheet, script, verification } = state.data
+  const { cluster, memberships, fact_sheet, script_plan, verification } = state.data
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-6">
@@ -236,62 +244,74 @@ export default function LayerDetail() {
         </>
       )}
 
-      {layer === 'script' && (
+      {layer === 'script-plan' && (
         <>
-          {!script ? (
+          {!script_plan ? (
             <section className="mt-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
               <p className="rounded-lg bg-amber-50 p-4 text-sm text-amber-800">
-                Chưa có kịch bản — cần Fact Sheet trước, sau đó bấm "Tạo kịch bản" ở thẻ "3. Script" trên trang cluster.
+                Chưa có Script Plan — cần Fact Sheet trước, sau đó bấm "Tạo Script Plan" ở thẻ "4. Script Plan" trên trang cluster.
               </p>
             </section>
           ) : (
             <>
               <section className="mt-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <StatusBadge label={script.status} tone={script.validation.passed ? 'green' : 'red'} />
-                  {script.validation.max_similarity !== undefined && (
-                    <span className="text-gray-500">Similarity {script.validation.max_similarity.toFixed(2)}</span>
-                  )}
-                  <span className="text-gray-500">{script.citations.length} citations</span>
+                  <StatusBadge label={script_plan.status} tone={SCRIPT_PLAN_STATUS_TONE[script_plan.status] ?? 'gray'} />
+                  <span className="text-gray-500">
+                    template {script_plan.template_id}
+                    {script_plan.category_id && <> · category {script_plan.category_id}</>}
+                  </span>
+                  <span className="text-gray-500">
+                    ưu tiên {script_plan.duration.preferred_seconds}s · đề xuất {script_plan.duration.recommended_seconds}s
+                  </span>
                 </div>
-                {script.status === 'insufficient_data' ? (
-                  <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-                    Chưa đủ dữ kiện có nghĩa để tạo kịch bản. Hệ thống sẽ chờ thêm nguồn hoặc fact được xác nhận.
-                  </div>
-                ) : (
-                  <div className="mt-4 whitespace-pre-line rounded-lg bg-gray-50 p-4 text-sm leading-6">{script.content.full_script}</div>
-                )}
               </section>
 
-              {!script.validation.passed && (
-                <section className="mt-4 rounded-xl border border-red-200 bg-red-50 p-5 shadow-sm">
-                  <h2 className="font-bold text-red-800">Vì sao chưa qua validation</h2>
-                  <p className="mt-2 text-sm text-red-800">{script.validation.reason ?? 'Không rõ lý do — chạy lại "Kiểm tra" để cập nhật.'}</p>
-                  {script.validation.errors && script.validation.errors.length > 0 && (
-                    <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-red-800">
-                      {script.validation.errors.map((error, index) => (
-                        <li key={index}>{error}</li>
+              {script_plan.sections.map((section) => (
+                <section key={section.section} className="mt-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+                  <h2 className="font-bold text-gray-900">{section.section}</h2>
+                  {section.instruction && <p className="mt-1 text-xs text-gray-400">{section.instruction}</p>}
+                  {section.items.length > 0 ? (
+                    <div className="mt-3 divide-y divide-gray-100">
+                      {section.items.map((item, index) => (
+                        <div key={item.fact_id ?? index} className="py-2 text-sm">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <StatusBadge label={item.certainty} tone={CERTAINTY_TONE[item.certainty] ?? 'gray'} />
+                            {item.attribution && <span className="text-xs text-gray-500">theo {item.attribution.speaker}</span>}
+                          </div>
+                          <p className="mt-1">{item.sentence_raw}</p>
+                          <p className="mt-1 text-xs text-gray-400">
+                            {item.fact_id ?? '—'} · {item.source_ids.length} nguồn
+                          </p>
+                        </div>
                       ))}
-                    </ul>
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-sm text-gray-400">Không có nội dung.</p>
                   )}
+                </section>
+              ))}
+
+              {script_plan.excluded.length > 0 && (
+                <section className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-5 shadow-sm">
+                  <h2 className="font-bold text-amber-800">Fact bị loại ({script_plan.excluded.length})</h2>
+                  <div className="mt-2 divide-y divide-amber-100">
+                    {script_plan.excluded.map((entry, index) => (
+                      <div key={index} className="py-2 text-sm text-amber-800">
+                        {entry.fact_id ?? '—'} · {entry.section} · {entry.reason}
+                      </div>
+                    ))}
+                  </div>
                 </section>
               )}
 
               <section className="mt-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-                <h2 className="font-bold text-gray-900">Citations ({script.citations.length})</h2>
-                <p className="text-xs text-gray-400">Mỗi câu trong kịch bản phải map về một fact_id, và fact_id map về nguồn.</p>
-                {script.citations.length > 0 ? (
-                  <div className="mt-2 divide-y divide-gray-100">
-                    {(script.citations as ScriptCitation[]).map((citation, index) => (
-                      <div key={index} className="py-2 text-sm">
-                        <span className="font-medium">{citation.script_segment ?? `citation ${index + 1}`}</span>
-                        <span className="text-gray-500"> · fact {citation.fact_id ?? '—'} · {citation.source_item_ids?.length ?? 0} nguồn</span>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="mt-2 text-sm text-gray-400">Không có citation nào.</p>
-                )}
+                <h2 className="font-bold text-gray-900">Constraints</h2>
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-700">
+                  {script_plan.constraints.map((constraint, index) => (
+                    <li key={index}>{constraint}</li>
+                  ))}
+                </ul>
               </section>
             </>
           )}

@@ -9,11 +9,11 @@ from repositories import (
     ClusteringFeedbackRepository,
     FactSheetRepository,
     MembershipRepository,
-    ScriptRepository,
+    ScriptPlanRepository,
     SourceItemRepository,
     VideoJobRepository,
 )
-from pipeline.scripting.script_service import ScriptService
+from pipeline.scripting.script_planner import ScriptPlanner
 from settings.db import get_db
 
 
@@ -26,7 +26,8 @@ class StoryPipeline:
         self.clustering_feedback = ClusteringFeedbackRepository(get_db("ml"))
         self.cluster_service = ClusterService(self.sources, self.clusters, self.memberships, clustering_feedback=self.clustering_feedback)
         self.facts = facts_service or FactSheetService(FactSheetRepository(db))
-        self.scripts = ScriptService(ScriptRepository(db))
+        self.script_plans = ScriptPlanRepository(db)
+        self.script_planner = ScriptPlanner(repository=self.script_plans)
         self.video_jobs = VideoJobRepository(db)
 
     async def process_new_item(self, source_item_id):
@@ -47,15 +48,15 @@ class StoryPipeline:
         enrichment = self.cluster_service.verify_and_enrich(cluster_id)
         cluster, items, trend = enrichment["cluster"], enrichment["items"], enrichment["trend"]
         sheet = self.facts.generate(cluster, items)
-        script = self.scripts.generate(sheet, items)
+        plan = self.script_planner.generate(sheet)
         output = {
             "source_item_id": str(raw["_id"]),
             **result,
             "trend_score": trend["score"],
             "trend_level": trend["level"],
             "fact_sheet_revision": sheet["revision"],
-            "script_project_id": script["project_id"],
-            "script_status": script["status"],
+            "script_plan_id": plan["script_plan_id"],
+            "script_plan_status": plan["status"],
         }
         if not prior:
             self.db.story_runs.update_one(

@@ -65,12 +65,12 @@ def test_preview_story_plan_stores_draft(monkeypatch):
     assert db.cluster_video_jobs.find_one({"cluster_id": "cluster-1"})["status"] == "DRAFT"
 
 
-def test_preview_story_plan_uses_the_rendered_script_not_the_raw_fact_sheet():
-    """Script is generated first (pipeline/scripting/) and StoryPlan.facts
-    come from its rendered narration -- proven here by a second fact landing
-    in StoryPlan with the key_details connector phrase ("Đáng chú ý,") that
-    only the rendered script adds, never present in the raw fact_sheet
-    sentence it was generated from."""
+def test_preview_story_plan_uses_the_script_plan_not_the_raw_fact_sheet():
+    """Script Plan is generated first (pipeline/scripting/script_planner.py)
+    and StoryPlan.facts come from its selected items -- proven here by
+    certainty mapping ("corroborated" -> "confirmed") and by fact_id/
+    source_ids coming from the plan's own items, not re-derived from the
+    fact sheet independently."""
     db = mongomock.MongoClient().db
     ensure_indexes(db)
     _seeded_cluster(db)
@@ -107,10 +107,13 @@ def test_preview_story_plan_uses_the_rendered_script_not_the_raw_fact_sheet():
 
     assert response.status_code == 200
     facts = response.json()["story_plan_preview"]["story_plan"]["facts"]
-    statements = [f["statement"] for f in facts]
-    assert any(s.startswith("Tuyến đường X sẽ tạm đóng") for s in statements)  # main_event, no prefix
-    assert any(s.startswith("Đáng chú ý,") for s in statements)  # key_details, script-added phrasing
-    assert db.script_projects.count_documents({"cluster_id": "cluster-1"}) == 1
+    by_fact_id = {f["fact_id"]: f for f in facts}
+    assert by_fact_id["fact_001"]["statement"] == "Tuyến đường X sẽ tạm đóng trong ba ngày."
+    assert by_fact_id["fact_002"]["statement"] == "Cơ quan chức năng khuyến cáo người dân đi đường vòng."
+    assert by_fact_id["fact_001"]["certainty"] == "confirmed"
+    assert by_fact_id["fact_002"]["certainty"] == "confirmed"
+    assert by_fact_id["fact_001"]["source_ids"] == ["a"]
+    assert db.script_plans.count_documents({"cluster_id": "cluster-1"}) == 1
 
 
 def test_preview_story_plan_404_for_missing_cluster():

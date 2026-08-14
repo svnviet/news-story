@@ -90,31 +90,3 @@ def test_edit_fact_returns_404_for_missing_sheet():
     assert response.status_code == 404
 
 
-def test_generate_script_endpoint_returns_project():
-    db, pipeline, result = _seeded_pipeline()
-    client, _ = build_test_client(db, pipeline)
-    sheet = db.fact_sheets.find_one({"cluster_id": result["cluster_id"]})
-
-    response = client.post(f"/fact-sheets/{sheet['_id']}/generate-script")
-
-    assert response.status_code == 200
-    body = response.json()
-    assert body["cluster_id"] == result["cluster_id"]
-    assert body["fact_sheet_revision"] == sheet["revision"]
-
-
-def test_generate_script_returns_404_for_unknown_template():
-    """Regression test for the StoryIntelligenceError exception handler:
-    previously an invalid template_id raised TemplateNotFound uncaught,
-    surfacing as an unhandled 500 instead of a 404."""
-    db, pipeline, result = _seeded_pipeline()
-    client, _ = build_test_client(db, pipeline)
-    sheet = db.fact_sheets.find_one({"cluster_id": result["cluster_id"]})
-    # process_new_item already generated and cached a draft for this
-    # fact_sheet_id/revision; clear it so the route actually re-renders
-    # (and looks up the template) instead of returning the cached draft.
-    db.script_projects.delete_many({"fact_sheet_id": sheet["_id"]})
-
-    response = client.post(f"/fact-sheets/{sheet['_id']}/generate-script", params={"template_id": "does-not-exist"})
-
-    assert response.status_code == 404

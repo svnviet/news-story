@@ -7,7 +7,7 @@ class ScriptDurationValidator:
     # Words-per-second is a Vietnamese-speech-rate constant, not a per-template
     # policy -- stays fixed here. target/min/max seconds are the actual
     # length constraint and are owned by the main template's `duration:`
-    # block (short-news.yaml), not hardcoded -- see ScriptRenderer.duration_policy().
+    # block (short-news.yaml), not hardcoded -- see ScriptPlanner.build().
     # These class defaults only apply when no template config is supplied
     # (e.g. direct/standalone use, tests).
     WORDS_PER_SECOND = 2.2

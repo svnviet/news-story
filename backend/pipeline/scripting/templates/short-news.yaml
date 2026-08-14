@@ -1,12 +1,10 @@
 template_id: short-news
 name: Tin ngắn theo logic kể chuyện
 format: youtube_short
-# The actual length constraint -- ScriptRenderer.duration_policy() reads
-# this block directly (not a hardcoded Python constant) to build
-# ScriptDurationValidator. Content-adaptive: 60s is preferred, not a hard
-# target. A short but complete script is not padded to 60s; a dense
-# multi-source story is not cut down to it either. Category overlays never
-# define `duration` -- this is always the base template's policy.
+# The length constraint -- ScriptPlanner reads this block directly (not a
+# hardcoded Python constant). Content-adaptive: 60s is preferred, not a hard
+# target. Category overlays never define `duration` -- this is always the
+# base template's policy.
 duration:
   mode: content_adaptive
   preferred_seconds: 60
@@ -14,46 +12,46 @@ duration:
   max_seconds: 120
 sections:
   hook:
-    # No "X nguồn đang đưa tin" framing -- source count has no narrative
-    # value and costs 10-15 words for nothing. The event title itself
-    # (already vetted, never fabricated) is the honest, non-invented hook
-    # available without a further LLM polish pass.
-    templates:
-      - "{event_title}."
-  main_event:
-    templates:
-      - "{fact_narration}"
-  key_details:
-    max_items: 3
-    templates:
-      - "Đáng chú ý, {fact_narration}"
-      - "Bên cạnh đó, {fact_narration}"
-      - "Ngoài ra, {fact_narration}"
-  explanation:
-    max_items: 2
-    templates:
-      - "Theo {source_name}, {fact_narration}"
-      - "Nguồn {source_name} cho biết thêm, {fact_narration}"
-  conflicting_fact:
+    required: true
     max_items: 1
-    templates:
-      - "Thông tin về {conflict_field} hiện chưa thống nhất giữa các nguồn."
-      - "Các nguồn hiện vẫn chưa khớp nhau về {conflict_field}."
-  unknown:
+    instruction: >
+      Nêu ngay diễn biến mới hoặc đáng chú ý nhất. Không dùng khung mở đầu
+      chung chung kiểu "đang được nhiều báo đài quan tâm".
+  main_event:
+    required: true
+    max_items: 1
+    instruction: >
+      Làm rõ chủ thể và sự kiện chính. Giữ nguyên modality (đề xuất/đã duyệt/
+      đang điều tra...).
+  key_details:
+    required: true
+    max_items: 4
+    instruction: >
+      Chọn các chi tiết quan trọng giúp người xem hiểu đúng sự kiện. Tránh
+      lặp lại main event.
+  explanation:
+    required: false
     max_items: 2
-    templates:
-      - "Hiện {unknown_information} vẫn chưa được xác nhận."
-      - "{unknown_information} hiện vẫn còn bỏ ngỏ, chưa có thông tin chính thức."
+    instruction: >
+      Trình bày lý do, mục đích hoặc bối cảnh nếu có. Giữ attribution.
   timeline:
+    required: false
     max_items: 3
-    templates:
-      - "Nhìn lại diễn biến, vào {timeline_time}, {timeline_event}."
-      - "Sau đó, vào {timeline_time}, {timeline_event}."
-      - "Tiếp đến, vào {timeline_time}, {timeline_event}."
+    instruction: >
+      Chỉ sử dụng khi có ít nhất hai mốc rõ ràng.
+  conflicting_information:
+    required: false
+    max_items: 1
+    instruction: >
+      Nêu rõ nội dung chưa thống nhất giữa các nguồn, không tự chọn một phía.
+  unknown:
+    required: false
+    max_items: 2
+    instruction: >
+      Nêu rõ đây là thông tin chưa được xác nhận, không suy diễn xa hơn.
   closing:
-    # Optional -- only rendered when the fact sheet has unresolved
-    # conflicts/unknowns (script_renderer.py). No generic "sẽ tiếp tục cập
-    # nhật" filler for stories that are already complete.
-    uncertain:
-      - "Một số chi tiết vẫn cần được làm rõ. Tin360 sẽ tiếp tục đối chiếu và cập nhật khi có thông tin đáng tin cậy."
-      - "Một số nội dung hiện vẫn chưa được xác nhận. Tin360 sẽ tiếp tục theo dõi và cập nhật khi có thông tin chính thức."
+    required: false
+    max_items: 1
+    instruction: >
+      Chỉ kết thúc bằng uncertainty hoặc next development cụ thể -- không
+      dùng câu chung chung kiểu "sẽ tiếp tục cập nhật".

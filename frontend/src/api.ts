@@ -1,4 +1,4 @@
-import type { ClusterDetail, DashboardResponse, SourceItemSearchResult, VerificationResult, VideoJob, YoutubeChannel } from './types'
+import type { ClusterDetail, DashboardResponse, ScriptPlan, SourceItemSearchResult, VerificationResult, VideoJob, YoutubeChannel } from './types'
 
 // Calls story_intelligence's FastAPI service directly from the browser (CORS
 // enabled server-side in story_intelligence/api/app.py). See .env.example.
@@ -131,14 +131,10 @@ export function generateFactSheet(clusterId: string): Promise<unknown> {
   return request(`/story-clusters/${encodeURIComponent(clusterId)}/fact-sheet`, { method: 'POST' })
 }
 
-export function generateScript(factSheetId: string): Promise<unknown> {
-  return request(`/fact-sheets/${encodeURIComponent(factSheetId)}/generate-script`, { method: 'POST' })
+export function getScriptPlan(clusterId: string): Promise<ScriptPlan> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/script-plan`)
 }
 
-export function regenerateScript(projectId: string): Promise<unknown> {
-  return request(`/scripts/${encodeURIComponent(projectId)}/regenerate`, { method: 'POST' })
-}
-
-export function validateScript(projectId: string): Promise<{ passed: boolean; reason?: string }> {
-  return request(`/scripts/${encodeURIComponent(projectId)}/validate`, { method: 'POST' })
+export function generateScriptPlan(clusterId: string): Promise<ScriptPlan> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/script-plan/generate`, { method: 'POST' })
 }

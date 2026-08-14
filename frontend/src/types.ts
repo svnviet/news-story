@@ -1,7 +1,6 @@
 export type ClusterStatus = 'developing' | 'active' | 'closed' | 'merged'
 export type TrendLevel = 'normal' | 'rising' | 'trending' | 'hot' | 'breaking'
 export type FactSheetStatus = 'draft' | 'review' | 'approved' | 'superseded'
-export type ScriptStatus = 'draft' | 'needs_review' | 'needs_rewrite' | 'insufficient_data' | 'approved' | 'rendered'
 
 export interface Cluster {
   cluster_id: string
@@ -47,24 +46,48 @@ export interface FactSheet {
   grounding_diagnostics?: unknown[]
 }
 
-export interface ScriptValidation {
-  passed: boolean
-  reason?: string
-  max_similarity?: number
-  duration_passed?: boolean
-  all_claims_cited?: boolean
-  errors?: string[]
-  [key: string]: unknown
+export type ScriptPlanStatus = 'READY_FOR_WRITER' | 'NEEDS_REVIEW' | 'INSUFFICIENT'
+export type Certainty = 'corroborated' | 'single_source' | 'attributed' | 'disputed' | 'uncertain'
+
+export interface ScriptPlanItem {
+  fact_id: string | null
+  sentence_raw: string
+  certainty: Certainty
+  source_ids: string[]
+  citations: unknown[]
+  attribution?: { speaker: string }
 }
 
-export interface ScriptProject {
-  project_id: string
+export interface ScriptPlanSection {
+  section: string
+  instruction: string
+  items: ScriptPlanItem[]
+}
+
+export interface ScriptPlanExcluded {
+  fact_id: string | null
+  section: string
+  reason: string
+}
+
+export interface ScriptPlan {
+  script_plan_id: string
   cluster_id: string
   fact_sheet_id: string
-  status: ScriptStatus
-  content: { title?: string; full_script: string }
-  citations: unknown[]
-  validation: ScriptValidation
+  fact_sheet_revision: number
+  template_id: string
+  category_id?: string | null
+  status: ScriptPlanStatus
+  duration: {
+    mode: string
+    preferred_seconds: number
+    min_seconds: number
+    max_seconds: number
+    recommended_seconds: number
+  }
+  sections: ScriptPlanSection[]
+  excluded: ScriptPlanExcluded[]
+  constraints: string[]
 }
 
 export interface VerificationResult {
@@ -136,7 +159,7 @@ export interface ClusterDetail {
   memberships: Membership[]
   images: ImageAsset[]
   fact_sheet: FactSheet | null
-  script: ScriptProject | null
+  script_plan: ScriptPlan | null
   video_job: VideoJob | null
   verification: VerificationResult
 }

@@ -1,12 +1,16 @@
 # Story Intelligence Backend
 
 Turns normalized source items handed off by `news-collection`'s sync pipeline
-into story clusters, verified facts, and draft YouTube Shorts scripts.
+into story clusters, verified facts, and a structured Script Plan.
 Clustering and fact identification are automatic (durable job queues);
-scripts are generated on demand through the HTTP API.
+the Script Plan is generated on demand through the HTTP API.
 
-The service ends at a validated script draft. It does not own TTS, video
-rendering, or publishing — that lives downstream in `news-vimo-ai` /
+The service ends at a Script Plan — selected facts, certainty, attribution,
+duration budget and constraints. It does **not** write the final Vietnamese
+narration itself: that happens in `news-vimo-ai`'s own `SCRIPT_GENERATION`
+LLM stage, fed by the `StoryPlan` this repo builds from the Script Plan
+(`pipeline/video/story_plan.py`). This repo also does not own TTS, video
+rendering, or publishing — all downstream in `news-vimo-ai` /
 `yb-integration`, reached via `pipeline/video/`.
 
 ## Setup
@@ -68,54 +72,62 @@ anti-hallucination grounding gate — every citation must be a verbatim quote
 from the source evidence or it's dropped. Editorial review still matters for
 ambiguous language and nuanced contradictions.
 
-## Script templates
+## Script Plan
 
-`pipeline/scripting/` renders a fact sheet into a YouTube Shorts script
-(`ScriptService` → `ScriptRenderer`). Sections follow narrative logic, not
-source status.
-
-**Target structure** (the design this is built toward):
-
-```text
-Hook → Main event → Key details → Explanation → Status
-```
-
-Category is only ever meant to change *content priority, narrative order,
-and tone* within that shared structure — never the structure itself.
-
-**Implemented today** (a subset of the target):
+`pipeline/scripting/script_planner.py` (`ScriptPlanner`) turns a fact sheet
+into a **structured plan** — it does not write Vietnamese prose. Its job is
+structure, selection, certainty/attribution, and duration budget only:
 
 ```text
 hook → main_event → key_details → explanation → timeline
-     → conflicting/unknown → closing
+     → conflicting_information → unknown → closing (only if uncertain)
 ```
 
-`main_event`/`key_details`/`explanation` are derived from data already on
-each fact (confirmed vs. single-source, already ranked by
-`independent_source_count`) — there is no separate `role` classification
-step and no extra LLM call for this.
+`hook`'s item mirrors `main_event`'s top fact (a framing instruction over
+the same lead fact, not a separate selection). `main_event`/`key_details`
+are derived from confirmed facts (already ranked by
+`independent_source_count`); `explanation` from single-source facts, split
+into `certainty: "attributed"` (the fact's `predicate` is a reporting verb —
+"cho biết", "khẳng định", ... — keeps `attribution.speaker`) vs.
+`"single_source"` (plain single-sourced reporting). `conflicting_information`
+→ `"disputed"`, `unknown` → `"uncertain"`. No `role` classification LLM call,
+no change to `facts/`.
 
-Templates live in `pipeline/scripting/templates/`:
+A downstream **LLM writer** (not built in this repo — a separate service)
+turns the plan's `sentence_raw`/`certainty`/`instruction`/`constraints` into
+actual narration. `pipeline/video/story_plan.py` builds vimo-ai's
+`StoryPlan` directly from the plan's selected items in the meantime, so
+vimo-ai's own `SCRIPT_GENERATION` stage has something to work from today.
 
-- `short-news.yaml` — the base template. Defines every section, including
-  sensible defaults for `key_details`/`explanation`, so it works standalone
-  even with no category match.
-- `categories/{category_id}.yaml` — style overlays, one per
+Templates live in `pipeline/scripting/templates/` and define **structure +
+instructions**, not prose:
+
+- `short-news.yaml` — the base template: every section's `required`,
+  `max_items`, and `instruction` text. Works standalone with no category
+  match.
+- `categories/{category_id}.yaml` — instruction overlays, one per
   `news-collection`'s `NewsCategory` enum (`thoi-su`, `phap-luat`,
   `the-thao`, `kinh-doanh`, `giai-tri`, `the-gioi`, `suc-khoe`, `y-kien`,
-  `tam-su`). `category_id` comes from a different service
+  `tam-su`). Only `key_details.instruction`/`explanation.instruction` are
+  overridable — never `required`/`max_items`, never `hook`/`main_event`/
+  `closing`. `category_id` comes from a different service
   (`news-collection`'s classifier) and is frequently wrong or missing, so a
   missing/unmatched overlay silently falls back to the base template rather
   than erroring.
 
-**Known gap vs. the target above:** overlays today only override wording
-(`key_details`/`explanation` phrasing) — not content priority (which facts
-get included/dropped first) or narrative order, both of which the target
-design assigns to category too. Also not yet built: a `current_status`
-(a.k.a. `Status`) section (no non-fabricated signal for it without a real
-certainty classification step — see `script_renderer.py`'s docstring),
-`next_action`, `event_time` narration, and cross-item de-duplication for
-`explanation`.
+Duration is content-adaptive (`short-news.yaml`'s `duration:` block, read
+directly by `ScriptPlanner` — not hardcoded): 60s preferred, 35-120s valid
+range. Lowest-priority items (`unknown` → `conflicting_information` →
+`explanation` → `key_details`, in that order) are trimmed if total selected
+word count exceeds the range; `main_event` is never trimmed. Every
+inclusion/exclusion decision is recorded in the plan's `excluded` list with
+a `reason` (`max_items_exceeded` / `duration_budget_exceeded`).
+
+Not yet built: `current_status`/`next_action` sections (no non-fabricated
+signal for either without deeper classification), `event_time` narration,
+category-driven content priority/narrative order (today category only
+changes `instruction` wording, per the design's intent that it should
+eventually also affect which facts are prioritized and in what order).
 
 Sample data for three events across `vnexpress`, `nld`, and `tuoitre` is in
 `tests/fixtures/source_items_seed.json` and can be loaded with `mongoimport
