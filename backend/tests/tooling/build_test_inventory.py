@@ -51,10 +51,24 @@ def classify(nodeid: str, explicit_id: str | None = None) -> dict[str, str]:
         else:
             stage = "Fact Grounding"
         level = "layer"
-    elif path.endswith("test_evidence_builder.py") or path.endswith("test_article_extraction.py"):
-        stage, level = "Evidence Construction", "layer"
-    elif any(term in path for term in ("test_pipeline.py", "test_story_mapping_benchmark.py")):
+    elif path.endswith("test_pipeline.py"):
         stage, level = "Legacy Pipeline", "pipeline"
+    elif "/integration/" in path:
+        stage, level = "Cross-Module Integration", "integration"
+    elif "/clustering/" in path:
+        stage, level = "Clustering", "layer"
+    elif "/trending/" in path:
+        stage, level = "Trending", "layer"
+    elif "/facts/" in path:
+        stage, level = "Facts", "layer"
+    elif "/scripting/" in path:
+        stage, level = "Scripting", "layer"
+    elif "/preprocessing/" in path:
+        stage, level = "Preprocessing", "layer"
+    elif "/features/" in path:
+        stage, level = "Features", "layer"
+    elif "/images/" in path:
+        stage, level = "Images", "layer"
     elif any(term in path for term in ("test_new_sources.py", "test_rss_timeout.py", "test_sync_crawler_init.py")):
         stage, level = "Source Snapshot / Ingestion", "integration"
     else:

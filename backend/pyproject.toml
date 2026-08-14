@@ -15,5 +15,12 @@ markers = [
   "fact_grounding: Fact Grounding or classification ownership",
   "fact_relationships: Fact Relationships ownership",
   "story_assembly: planned Story/Event Assembly ownership",
+  "clustering: pipeline/clustering ownership",
+  "trending: pipeline/trending ownership",
+  "facts: pipeline/facts ownership (fact sheet assembly, LLM grounding)",
+  "scripting: pipeline/scripting ownership (script rendering/validation)",
+  "preprocessing: pipeline/preprocessing ownership (normalization, evidence units)",
+  "features: pipeline/features ownership (article extraction)",
+  "images: pipeline/images ownership",
   "test_id(value): stable machine-readable test case ID",
 ]

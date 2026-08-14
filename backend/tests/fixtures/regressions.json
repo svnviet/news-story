@@ -8,6 +8,6 @@
     {"regression_id": "REG-EE-SPAN-001", "symptom": "invalid or unstable mention span", "root_cause": "candidate span validation", "owner": "entity_extraction", "fixture": "invalid start/end", "expected": "drop with diagnostic", "test": "backend/tests/entity_v2/test_candidate_safety.py", "permanent": true},
     {"regression_id": "REG-EE-PUNCT-001", "symptom": "trailing punctuation retained", "root_cause": "boundary sanitation", "owner": "entity_extraction", "fixture": "Bộ Công an,", "expected": "punctuation excluded", "test": "backend/tests/entity_v2/test_boundary_expansion.py", "permanent": true},
     {"regression_id": "REG-EE-CONNECTOR-001", "symptom": "organization ended in connector", "root_cause": "boundary expansion", "owner": "entity_extraction", "fixture": "Bộ Công an và", "expected": "connector excluded", "test": "backend/tests/entity_v2/test_boundary_expansion.py", "permanent": true},
-    {"regression_id": "REG-EV-DUPLICATE-001", "symptom": "title and summary duplicate became ambiguous event", "root_cause": "source segment identity", "owner": "evidence", "fixture": "duplicate title/summary", "expected": "distinct evidence provenance", "test": "backend/tests/test_evidence_builder.py", "permanent": true}
+    {"regression_id": "REG-EV-DUPLICATE-001", "symptom": "title and summary duplicate became ambiguous event", "root_cause": "source segment identity", "owner": "evidence", "fixture": "duplicate title/summary", "expected": "distinct evidence provenance", "test": "backend/tests/preprocessing/test_evidence_builder.py", "permanent": true}
   ]
 }

@@ -6,11 +6,38 @@ when `story_intelligence` was split out into this repo (see
 for the original, pre-split design rationale — that copy is now historical;
 this doc reflects the current layout under `news-story/backend`).
 
-Every collected test gets a **level** marker and, where it owns exactly one
-pipeline stage, a **stage** marker, assigned automatically by
+Tests are physically grouped into one subfolder per `pipeline/*` module —
+not just tagged with a marker on a flat file list. Every collected test then
+gets a **level** marker and, where it lives in a module folder, a **stage**
+marker matching that folder, assigned automatically by
 `tests/tooling/test_ids.py::infer_markers()` (wired in via
 `tests/conftest.py`) — no per-test `@pytest.mark` needed for the common
 case. Markers are registered in `pyproject.toml`.
+
+## Folder layout
+
+```
+tests/
+  clustering/      -> pipeline/clustering    (stage: clustering)
+  trending/        -> pipeline/trending      (stage: trending)
+  facts/           -> pipeline/facts         (stage: facts)
+  scripting/       -> pipeline/scripting     (stage: scripting)
+  preprocessing/   -> pipeline/preprocessing (stage: preprocessing)
+  features/        -> pipeline/features      (stage: features)
+  images/          -> pipeline/images        (stage: images)
+  entity_v2/       -> pipeline/entity        (stage: entity_extraction)
+  contract/        -> producer/consumer schema boundaries (level: integration)
+  integration/     -> cross-module orchestration + API route tests
+                       (test_cluster_worker.py, test_routes_*.py --
+                       level: integration, no single-stage owner)
+  fixtures/        -> shared fixture catalogs and their own integrity tests
+  tooling/         -> the marker/ID/profile machinery itself
+```
+
+A new test belongs in the folder for the `pipeline/*` module it imports
+from. If it imports from more than one module (a worker, an API route),
+it belongs in `tests/integration/` instead — see the `integration` level
+rule below.
 
 ## Levels
 
@@ -24,29 +51,23 @@ case. Markers are registered in `pyproject.toml`.
 | `diagnostic` | Frozen-corpus integrity or drift check |
 | `slow` | Excluded from the `pr-fast` profile |
 
-`integration` includes anything under `tests/contract/`, plus a short
-explicit list in `infer_markers()` for tests that don't live in `contract/`
-but still cross a module boundary — currently `test_cluster_worker.py`
-(orchestrates clustering → verification → context → facts) and the
-`test_routes_*.py` API route tests (API layer → service layer boundary).
-Add to that list (`_SHARED_MODULE_TESTS` in `test_ids.py`), don't invent a
-new bare-`layer` marker, whenever a new test spans more than one
-`pipeline/*` module.
+`integration` includes anything under `tests/contract/` (producer/consumer
+schema boundaries) and anything under `tests/integration/` (worker
+orchestration across modules, or an API route sitting in front of a
+service). Move a test into `tests/integration/` — don't leave it in a
+single-module folder with a bare `layer` marker — whenever it spans more
+than one `pipeline/*` module.
 
-## Stages (Entity/Fact pipeline only)
+## Stages
 
 `source_snapshot`, `evidence`, `entity_extraction`, `entity_linking`,
 `action_extraction`, `fact_grounding`, `fact_relationships`,
-`story_assembly` — inferred from path substrings (`entity_v2`,
-`fact_grounding`, etc.) matching the original 8-stage taxonomy.
-
-**Known gap:** the newer `pipeline/{clustering,trending,scripting,context,
-facts,video,images,features,preprocessing}` modules (added after this
-taxonomy was designed) don't have stage markers yet — their tests get a
-level marker only (mostly `layer`), so a stage-scoped `pr-fast` run won't
-select them; they only run in an unscoped `pytest -q`. Extending
-`infer_markers()` with a marker per module is the natural next step if
-those modules grow large enough to need their own fast path too.
+`story_assembly` (the original entity/fact taxonomy — `contract/` boundary
+tests and `entity_v2/` derive these from filename/path substrings, since
+those predate the folder-per-module convention) plus `clustering`,
+`trending`, `facts`, `scripting`, `preprocessing`, `features`, `images`
+(one per folder in the layout above, derived directly from the folder
+name).
 
 ## Fast profiles
 
@@ -68,10 +89,10 @@ pytest -q -m "not diagnostic"
 these expressions programmatically; see `tests/tooling/test_run_profile.py`
 for the exact contract.
 
-Measured on this repo (229 collected tests): full `pytest -q` run vs.
-`pr-fast` scoped to `entity_extraction` alone selects 94 of 229 tests and
-finishes in a fraction of the time — see `README.md`'s "Running tests fast"
-section for the numbers.
+Measured on this repo (229 collected tests): `pr-fast` scoped to `clustering`
+alone selects 22 tests, `scripting` selects 13, `entity_extraction` selects
+94 — each a small fraction of a full `pytest -q` run. See `README.md`'s
+"Running tests fast" section for more examples.
 
 ## Regenerating the inventory
 

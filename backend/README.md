@@ -19,16 +19,21 @@ pytest
 
 ### Running tests fast
 
-Every test is auto-tagged with a level (`layer`/`integration`/`pipeline`/
-`regression`/`determinism`/`diagnostic`) and, for the entity/fact pipeline,
-a stage (`entity_extraction`, `fact_grounding`, etc.) — see
-`docs/intelligence/test-architecture.md` for the full taxonomy. Scope a run
-to just the stage you're editing instead of the whole suite:
+`tests/` is split into one subfolder per `pipeline/*` module (`clustering/`,
+`trending/`, `facts/`, `scripting/`, `preprocessing/`, `features/`,
+`images/`, `entity_v2/`, plus `contract/`/`integration/` for boundary
+tests) — not just marker tags on a flat file list. Every test is also
+auto-tagged with a level (`layer`/`integration`/`pipeline`/`regression`/
+`determinism`/`diagnostic`) and a stage matching its folder. See
+`docs/intelligence/test-architecture.md` for the full layout. Scope a run
+to just the module you're editing instead of the whole suite:
 
 ```bash
-# pr-fast: one stage, skip slow tests -- e.g. 94 of 229 collected tests
-# when scoped to entity_extraction, instead of the full run
-pytest -q -m "(layer or integration or regression) and entity_extraction and not slow"
+# pr-fast: one module's folder, skip slow tests -- e.g. 22 of 229 tests
+# when scoped to clustering, 13 when scoped to scripting, instead of the
+# full run
+pytest -q -m "(layer or integration or regression) and clustering and not slow"
+pytest -q tests/clustering  # equivalent, path-based instead of marker-based
 
 # nightly / release profiles: see docs/intelligence/test-architecture.md
 ```

@@ -7,16 +7,6 @@ import pytest
 
 _ID = re.compile(r"^(?:EV|EE|EL|AE|FG|FR|SA|CI|E2E|REG|DET|DIA|LEGACY)-[A-Z0-9]+(?:-[A-Z0-9]+)*$")
 
-# Tests that exercise more than one pipeline/* module (a worker orchestrating
-# several stages, or an API route boundary sitting in front of a service) --
-# these don't own a single module's invariants, so they're integration, not
-# layer, even though their path doesn't match the older "/contract/" rule.
-_SHARED_MODULE_TESTS = (
-    "tests/test_cluster_worker.py",
-    "tests/test_routes_dashboard.py",
-    "tests/test_routes_video.py",
-    "tests/test_routes_fact_sheets.py",
-)
 
 
 def historical_test_id(nodeid: str) -> str:
@@ -55,7 +45,10 @@ def infer_markers(nodeid: str) -> tuple[str, ...]:
         level = "integration"
     elif path.endswith("fact_relationships/test_relationship_builder.py"):
         level = "integration"
-    elif any(path.endswith(shared) for shared in _SHARED_MODULE_TESTS):
+    elif "/integration/" in path:
+        # Worker orchestration across several pipeline/* modules, or an API
+        # route boundary sitting in front of a service -- doesn't own a
+        # single module's invariants, so it's integration, not layer.
         level = "integration"
     elif "/pipeline/" in path or "test_pipeline.py" in path:
         level = "pipeline"
@@ -78,6 +71,20 @@ def infer_markers(nodeid: str) -> tuple[str, ...]:
         stage = (
             "action_extraction" if any(token in lowered for token in ("action", "coordination", "scope")) else "fact_grounding"
         )
+    elif "/clustering/" in path:
+        stage = "clustering"
+    elif "/trending/" in path:
+        stage = "trending"
+    elif "/facts/" in path:
+        stage = "facts"
+    elif "/scripting/" in path:
+        stage = "scripting"
+    elif "/preprocessing/" in path:
+        stage = "preprocessing"
+    elif "/features/" in path:
+        stage = "features"
+    elif "/images/" in path:
+        stage = "images"
     elif "evidence" in lowered or "article_extraction" in lowered:
         stage = "evidence"
     elif any(token in lowered for token in ("source", "crawler", "rss")):

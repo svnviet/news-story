@@ -11,7 +11,7 @@ from api import routes_video
 from repositories import ensure_indexes
 from pipeline.video import vimo_client, yb_client
 
-from .api_client import build_test_client
+from tests.api_client import build_test_client
 
 
 class _SyncThread:

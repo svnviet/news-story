@@ -12,7 +12,7 @@ from pipeline.facts.llm_fact_extractor import ClusterFactExtraction, EvidenceCit
 from repositories import FactSheetRepository, ensure_indexes
 from services.story_pipeline import StoryPipeline
 
-from .api_client import build_test_client
+from tests.api_client import build_test_client
 
 
 class _FakeExtractor:
