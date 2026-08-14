@@ -1,0 +1,55 @@
+"""Layer 5 worker: cluster members → versioned fact sheet."""
+
+from story_intelligence.facts.fact_sheet_service import FactSheetService
+from story_intelligence.job_worker import MongoJobWorker
+from story_intelligence.repositories import ClusterRepository, FactSheetRepository, MembershipRepository
+from story_intelligence.services.snapshot_service import SnapshotService
+
+CONTEXT_VERSION = "context-v3"  # bumped: fact identification is now LLM-backed, see facts/fact_sheet_service.py
+
+
+class ContextWorker(MongoJobWorker):
+    def __init__(self, db, max_attempts=3, facts_service=None):
+        super().__init__(db.context_jobs, max_attempts=max_attempts)
+        self.db = db
+        self.clusters = ClusterRepository(db)
+        self.memberships = MembershipRepository(db)
+        self.snapshots = SnapshotService(db)
+        self.facts = facts_service or FactSheetService(FactSheetRepository(db))
+
+    def run(self, limit=100):
+        counters = {"completed": 0, "failed": 0, "insufficient_data": 0, "missing": 0}
+        for _ in range(max(0, limit)):
+            job = self.claim()
+            if not job:
+                break
+            try:
+                cluster = self.clusters.get(job["cluster_id"])
+                if not cluster:
+                    self.finish(job, "missing", error="cluster_missing")
+                    counters["missing"] += 1
+                    continue
+                items = self.memberships.list_for_cluster(job["cluster_id"], include_items=True)
+                for item in items:
+                    item["snapshot_text"] = self.snapshots.clean_text(self.snapshots.get(item))
+                sheet = self.facts.generate(cluster, items)
+                result = {
+                    "cluster_id": job["cluster_id"],
+                    "fact_sheet_id": sheet["_id"],
+                    "revision": sheet["revision"],
+                    "status": sheet["status"],
+                    "context_version": CONTEXT_VERSION,
+                }
+                if sheet["status"] == "insufficient_data":
+                    self.finish(job, "insufficient_data", result=result)
+                    counters["insufficient_data"] += 1
+                    continue
+                # No script_jobs enqueue here: that queue had zero consumers
+                # (script generation is on-demand via scripting.ScriptService,
+                # not a durable-queue stage) -- see planning/facts-llm-migration.md.
+                self.finish(job, "completed", result=result)
+                counters["completed"] += 1
+            except Exception as exc:
+                self.finish(job, "failed", error=f"{type(exc).__name__}: {exc}")
+                counters["failed"] += 1
+        return counters

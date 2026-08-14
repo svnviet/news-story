@@ -1,0 +1,39 @@
+template_id: short-news-v1
+name: Tin ngắn nhiều nguồn
+format: youtube_short
+target_duration_seconds: 60
+sections:
+  hook:
+    multi_source: "{event_title}. Đây là diễn biến đang được nhiều cơ quan báo chí cùng cập nhật."
+    two_sources: "{event_title}. Hai nguồn tin độc lập đang cung cấp thêm thông tin về sự việc."
+    single_source: "{event_title}. Đây là cập nhật mới nhất từ {primary_source_name}."
+  context:
+    templates: ["Sự việc bắt đầu được ghi nhận vào {event_time}. Những dữ kiện đáng chú ý hiện gồm có."]
+  confirmed_fact:
+    max_items: 6
+    templates:
+      - "Trước hết, các nguồn cùng xác nhận, {fact_narration}"
+      - "Đáng chú ý, {fact_narration}"
+      - "Cùng lúc đó, {fact_narration}"
+      - "Một chi tiết khác là, {fact_narration}"
+  single_source_fact:
+    max_items: 4
+    templates:
+      - "Ở một diễn biến liên quan, theo {source_name}, {fact_narration}"
+      - "Nguồn {source_name} cũng cho biết, {fact_narration}"
+      - "Riêng {source_name} cập nhật thêm, {fact_narration}"
+  conflicting_fact:
+    max_items: 1
+    templates: ["Thông tin về {conflict_field} hiện chưa thống nhất giữa các nguồn."]
+  unknown:
+    max_items: 2
+    templates: ["Hiện {unknown_information} vẫn chưa được xác nhận."]
+  timeline:
+    max_items: 3
+    templates:
+      - "Nhìn lại diễn biến, vào {timeline_time}, {timeline_event}."
+      - "Sau đó, vào {timeline_time}, {timeline_event}."
+  closing:
+    templates:
+      - "Tin360 sẽ tiếp tục theo dõi và cập nhật những diễn biến đáng chú ý tiếp theo."
+      - "Một số chi tiết vẫn cần được làm rõ. Tin360 sẽ tiếp tục đối chiếu và cập nhật khi có thông tin đáng tin cậy."

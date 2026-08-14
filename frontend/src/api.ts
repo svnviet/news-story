@@ -1,0 +1,121 @@
+import type { ClusterDetail, DashboardResponse, VideoJob, YoutubeChannel } from './types'
+
+// Calls story_intelligence's FastAPI service directly from the browser (CORS
+// enabled server-side in story_intelligence/api/app.py). See .env.example.
+// window.__ENV__ (public/env.js) wins when set -- that's how the Docker
+// image gets pointed at a different API per deploy without a rebuild, since
+// import.meta.env is baked in at build time.
+const BASE_URL = (window.__ENV__?.STORY_API_URL || import.meta.env.VITE_STORY_API_URL || 'http://127.0.0.1:8002').replace(/\/$/, '')
+const TOKEN = window.__ENV__?.STORY_API_TOKEN || import.meta.env.VITE_STORY_API_TOKEN || ''
+
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+// bson.json_util (server side) encodes ObjectId/datetime as MongoDB extended
+// JSON: {"$oid": "..."} / {"$date": "..."}. Unwrap both to plain strings so
+// components can treat every id/date as a normal string.
+function unwrap(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(unwrap)
+  if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>
+    if (typeof obj.$oid === 'string') return obj.$oid
+    if ('$date' in obj) {
+      const raw = obj.$date
+      if (typeof raw === 'string') return raw
+      if (raw && typeof raw === 'object' && typeof (raw as Record<string, unknown>).$numberLong === 'string') {
+        return new Date(Number((raw as Record<string, unknown>).$numberLong)).toISOString()
+      }
+      return raw
+    }
+    const out: Record<string, unknown> = {}
+    for (const key of Object.keys(obj)) out[key] = unwrap(obj[key])
+    return out
+  }
+  return value
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers: Record<string, string> = { 'content-type': 'application/json' }
+  if (TOKEN) headers['X-Story-Api-Token'] = TOKEN
+  let response: Response
+  try {
+    response = await fetch(`${BASE_URL}${path}`, { ...init, headers: { ...headers, ...(init?.headers as Record<string, string> | undefined) } })
+  } catch {
+    throw new ApiError(0, `Không kết nối được tới story_intelligence API tại ${BASE_URL}. Service có đang chạy không?`)
+  }
+  const text = await response.text()
+  const parsed = text ? unwrap(JSON.parse(text)) : null
+  if (!response.ok) {
+    const detail = parsed && typeof parsed === 'object' && 'detail' in (parsed as Record<string, unknown>)
+      ? String((parsed as Record<string, unknown>).detail)
+      : `Request failed with status ${response.status}`
+    throw new ApiError(response.status, detail)
+  }
+  return parsed as T
+}
+
+export interface DashboardParams {
+  status?: string
+  trend_level?: string
+  category?: string
+  script_status?: string
+  day?: string
+  page?: number
+}
+
+export function getDashboard(params: DashboardParams = {}): Promise<DashboardResponse> {
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== '') query.set(key, String(value))
+  }
+  const qs = query.toString()
+  return request(`/story-intelligence/dashboard${qs ? `?${qs}` : ''}`)
+}
+
+export function getClusterDetail(clusterId: string): Promise<ClusterDetail> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/detail`)
+}
+
+export function previewStoryPlan(clusterId: string): Promise<VideoJob> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/preview`, { method: 'POST' })
+}
+
+export function createVideo(clusterId: string): Promise<VideoJob> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/create`, { method: 'POST' })
+}
+
+export function retryVideo(clusterId: string): Promise<VideoJob> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/retry`, { method: 'POST' })
+}
+
+export function listYoutubeChannels(): Promise<YoutubeChannel[]> {
+  return request('/story-intelligence/youtube-channels')
+}
+
+export function uploadYoutube(clusterId: string, channelId?: string): Promise<unknown> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/upload-youtube`, {
+    method: 'POST',
+    body: JSON.stringify({ channel_id: channelId || null }),
+  })
+}
+
+export function generateFactSheet(clusterId: string): Promise<unknown> {
+  return request(`/story-clusters/${encodeURIComponent(clusterId)}/fact-sheet`, { method: 'POST' })
+}
+
+export function generateScript(factSheetId: string): Promise<unknown> {
+  return request(`/fact-sheets/${encodeURIComponent(factSheetId)}/generate-script`, { method: 'POST' })
+}
+
+export function regenerateScript(projectId: string): Promise<unknown> {
+  return request(`/scripts/${encodeURIComponent(projectId)}/regenerate`, { method: 'POST' })
+}
+
+export function validateScript(projectId: string): Promise<{ passed: boolean; reason?: string }> {
+  return request(`/scripts/${encodeURIComponent(projectId)}/validate`, { method: 'POST' })
+}

@@ -1,0 +1,30 @@
+from .cluster_repository import ClusterRepository
+from .fact_sheet_repository import FactSheetRepository
+from .image_repository import ClusterImageRepository
+from .membership_repository import MembershipRepository
+from .script_repository import ScriptRepository
+from .source_item_repository import SourceItemRepository
+
+
+def ensure_indexes(db):
+    for repository in (
+        ClusterRepository(db),
+        MembershipRepository(db),
+        FactSheetRepository(db),
+        ScriptRepository(db),
+        ClusterImageRepository(db),
+    ):
+        repository.ensure_indexes()
+    db.story_runs.create_index(
+        [("source_item_id", 1), ("input_hash", 1)],
+        unique=True,
+        partialFilterExpression={"source_item_id": {"$exists": True}, "input_hash": {"$exists": True}},
+    )
+    db.cluster_jobs.create_index("source_item_id", unique=True)
+    db.cluster_jobs.create_index([("status", 1), ("queued_at", 1)])
+    db.verification_jobs.create_index("cluster_id", unique=True)
+    db.verification_jobs.create_index([("status", 1), ("queued_at", 1)])
+    db.context_jobs.create_index("cluster_id", unique=True)
+    db.context_jobs.create_index([("status", 1), ("queued_at", 1)])
+    db.script_jobs.create_index([("fact_sheet_id", 1), ("fact_sheet_revision", 1)], unique=True)
+    db.script_jobs.create_index([("status", 1), ("queued_at", 1)])

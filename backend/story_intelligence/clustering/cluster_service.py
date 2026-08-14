@@ -1,0 +1,331 @@
+import re
+import uuid
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+
+from story_intelligence.config import (
+    AUTO_MERGE_THRESHOLD,
+    CLUSTER_COHESION_THRESHOLD,
+    CLUSTER_INACTIVITY_HOURS,
+    REVIEW_THRESHOLD,
+)
+from story_intelligence.domain.source_item import SourceItem
+from story_intelligence.exceptions import ClusterNotFound, SourceItemNotFound
+from story_intelligence.preprocessing import VietnameseKeywordExtractor, VietnameseNormalizer
+from story_intelligence.services.snapshot_service import SnapshotService
+
+from .candidate_finder import CandidateFinder
+from .similarity_calculator import SimilarityCalculator
+
+
+class ClusterService:
+    def __init__(self, sources, clusters, memberships):
+        self.sources, self.clusters, self.memberships = sources, clusters, memberships
+        self.normalizer, self.similarity = VietnameseNormalizer(), SimilarityCalculator()
+        self.keyword_extractor = VietnameseKeywordExtractor(top_n=8)
+        self.candidates = CandidateFinder(clusters)
+        self.snapshots = SnapshotService(sources.collection.database)
+
+    def enrich(self, raw: dict) -> SourceItem:
+        payload = dict(raw)
+        payload["content_text"] = payload.get("content_text") or self.snapshots.clean_text(self.snapshots.get(payload))
+        item = SourceItem.model_validate(payload)
+        item.title_enriched = self.normalizer.normalize(item.title_raw)
+        item.summary_enriched = self.normalizer.normalize(item.summary_raw)
+        return item
+
+    def process_source_item(self, source_item_id) -> dict:
+        existing = self.memberships.get_active_for_item(source_item_id)
+        if existing:
+            return {
+                "cluster_id": existing["cluster_id"],
+                "cluster_action": "joined",
+                "similarity_score": existing["similarity_score"],
+                "idempotent": True,
+            }
+        raw = self.sources.get(source_item_id)
+        if not raw:
+            raise SourceItemNotFound(str(source_item_id))
+        item = self.enrich(raw)
+        match = self.find_matching_cluster(item)
+        if match and match["score"] >= AUTO_MERGE_THRESHOLD and match["auto_merge_eligible"]:
+            self.add_item_to_cluster(match["cluster_id"], item, match["score"], "automatic", match)
+            action, cluster_id = "joined", match["cluster_id"]
+        elif match and match["score"] >= REVIEW_THRESHOLD:
+            cluster = self.create_cluster(item, assignment_status="review_required")
+            action, cluster_id = "review_required", cluster["cluster_id"]
+            self.clusters.update(
+                cluster_id,
+                {
+                    "clustering.review_required": True,
+                    "clustering.review_candidate": match,
+                },
+            )
+        else:
+            cluster = self.create_cluster(item)
+            action, cluster_id = "created", cluster["cluster_id"]
+        self.recalculate_cluster_metadata(cluster_id)
+        return {
+            "cluster_id": cluster_id,
+            "cluster_action": action,
+            "similarity_score": match["score"] if match else 0.0,
+            "mapping_evidence": match,
+            "idempotent": False,
+        }
+
+    def find_matching_cluster(self, item: SourceItem):
+        best = None
+        for cluster in self.candidates.find(item):
+            members = self.memberships.list_for_cluster(cluster["cluster_id"], include_items=True)
+            comparison_members = self._comparison_members(cluster, members)
+            results = []
+            for member in comparison_members:
+                if not member.get("title_raw"):
+                    continue
+                result = self.similarity.calculate(item, self.enrich(member))
+                results.append(
+                    {
+                        "source_item_id": member["_id"],
+                        "is_representative": member["_id"] == cluster.get("representative_item_id"),
+                        **result.model_dump(),
+                    }
+                )
+            if not results:
+                continue
+            scores = [result["score"] for result in results]
+            representative = next((result for result in results if result["is_representative"]), results[0])
+            eligible = [result for result in results if result["auto_merge_eligible"]]
+            cluster_score = round(0.45 * max(scores) + 0.30 * representative["score"] + 0.25 * (sum(scores) / len(scores)), 4)
+            # A multi-member cluster requires support from more than one core
+            # member. This prevents A~B~C chains where A and C are unrelated.
+            cohesion_passed = (
+                bool(eligible) if len(results) == 1 else len(eligible) >= 2 and sum(scores) / len(scores) >= REVIEW_THRESHOLD
+            )
+            candidate = {
+                "cluster_id": cluster["cluster_id"],
+                "score": cluster_score,
+                "auto_merge_eligible": cohesion_passed,
+                "cohesion": {
+                    "passed": cohesion_passed,
+                    "comparison_count": len(results),
+                    "eligible_count": len(eligible),
+                    "average_similarity": round(sum(scores) / len(scores), 4),
+                    "minimum_similarity": round(min(scores), 4),
+                    "maximum_similarity": round(max(scores), 4),
+                },
+                "member_comparisons": results,
+                "reason_codes": sorted({code for result in eligible for code in result["reason_codes"]}),
+                "contradictions": sorted({code for result in results for code in result["contradictions"]}),
+            }
+            if not best or candidate["score"] > best["score"]:
+                best = candidate
+        return best
+
+    @staticmethod
+    def _comparison_members(cluster: dict, members: list[dict]) -> list[dict]:
+        if not members:
+            return []
+        representative_id = cluster.get("representative_item_id")
+        representative = next((member for member in members if member["_id"] == representative_id), None)
+        recent = sorted(
+            members,
+            key=lambda member: member["published_at"].timestamp() if member.get("published_at") else 0,
+            reverse=True,
+        )[:3]
+        strongest = sorted(members, key=lambda member: member.get("similarity_score", 0), reverse=True)[:2]
+        selected = ([representative] if representative else []) + recent + strongest
+        return list({member["_id"]: member for member in selected if member}.values())
+
+    def create_cluster(self, item: SourceItem, assignment_status="automatic"):
+        now = datetime.now(timezone.utc)
+        entities = item.title_enriched.entities
+        cluster = {
+            "cluster_id": str(uuid.uuid4()),
+            "canonical_title": item.title_raw,
+            "category_id": item.category_id,
+            "status": "developing",
+            "source_count": 1,
+            "source_ids": [item.source_id],
+            "article_count": 1,
+            "representative_item_id": item.id,
+            "entities": {"people": entities.people, "organizations": entities.organizations, "locations": entities.locations},
+            "keywords": item.title_enriched.important_tokens,
+            "candidate_tokens": item.title_enriched.important_tokens,
+            "first_published_at": item.published_at,
+            "last_activity_at": item.published_at,
+            "trend": {"score": 0, "level": "normal", "score_version": "trend-v1"},
+            "created_at": now,
+            "updated_at": now,
+        }
+        self.clusters.create(cluster)
+        self.add_item_to_cluster(cluster["cluster_id"], item, 1.0, assignment_status)
+        return cluster
+
+    def add_item_to_cluster(self, cluster_id, item, score=1.0, status="automatic", evidence=None):
+        if not self.clusters.get(cluster_id):
+            raise ClusterNotFound(cluster_id)
+        if not isinstance(item, SourceItem):
+            item = self.enrich(self.sources.get(item))
+        return self.memberships.add(
+            {
+                "cluster_id": cluster_id,
+                "source_item_id": item.id,
+                "source_id": item.source_id,
+                "similarity_score": score,
+                "assignment_method": "cluster-evidence-v3",
+                "assignment_status": status,
+                "assignment_version": "cluster-evidence-v3",
+                "reason_codes": (evidence or {}).get("reason_codes", ["CLUSTER_SEED"]),
+                "contradictions": (evidence or {}).get("contradictions", []),
+                "cohesion": (evidence or {}).get("cohesion"),
+                "member_comparisons": (evidence or {}).get("member_comparisons", []),
+                "active": True,
+                "assigned_at": datetime.now(timezone.utc),
+                "removed_at": None,
+            }
+        )
+
+    def recalculate_cluster_metadata(self, cluster_id):
+        members = self.memberships.list_for_cluster(cluster_id, include_items=True)
+        if not members:
+            return self.clusters.get(cluster_id)
+        entities = {
+            key: list(
+                dict.fromkeys(
+                    value for m in members for value in self.normalizer.normalize(self._entity_text(m)).entities.model_dump()[key]
+                )
+            )
+            for key in ("people", "organizations", "locations")
+        }
+        keyword_text = ". ".join(m.get("title_raw", "") for m in members if m.get("title_raw"))
+        keywords = self.keyword_extractor.extract(keyword_text)
+        candidate_tokens = [
+            token for member in members for token in self.normalizer.normalize(member.get("title_raw", "")).important_tokens
+        ]
+        representative, cluster_cohesion = self._select_representative(members)
+        times = [m["published_at"] for m in members]
+        categories = [m.get("category_id") for m in members if m.get("category_id")]
+        category_id = Counter(categories).most_common(1)[0][0] if categories else None
+        return self.clusters.update(
+            cluster_id,
+            {
+                "article_count": len(members),
+                "source_count": len({m["source_id"] for m in members}),
+                "source_ids": sorted({m["source_id"] for m in members}),
+                "category_id": category_id,
+                "canonical_title": representative.get("title_raw", ""),
+                "representative_item_id": representative["_id"],
+                "clustering": {
+                    "version": "cluster-evidence-v3",
+                    "cohesion": cluster_cohesion,
+                    "last_recomputed_at": datetime.now(timezone.utc),
+                },
+                "entities": entities,
+                "keywords": keywords,
+                "candidate_tokens": sorted(set(candidate_tokens)),
+                "first_published_at": min(times),
+                "last_activity_at": max(times),
+                "updated_at": datetime.now(timezone.utc),
+            },
+        )
+
+    def _select_representative(self, members: list[dict]) -> tuple[dict, dict]:
+        if len(members) == 1:
+            return members[0], {"average_pair_similarity": 1.0, "minimum_pair_similarity": 1.0}
+        enriched = {member["_id"]: self.enrich(member) for member in members}
+        scores = {member["_id"]: [] for member in members}
+        all_scores = []
+        for index, left in enumerate(members):
+            for right in members[index + 1 :]:
+                score = self.similarity.calculate(enriched[left["_id"]], enriched[right["_id"]]).score
+                scores[left["_id"]].append(score)
+                scores[right["_id"]].append(score)
+                all_scores.append(score)
+        representative = max(
+            members,
+            key=lambda member: (
+                sum(scores[member["_id"]]) / max(1, len(scores[member["_id"]])),
+                self._representative_quality(member),
+            ),
+        )
+        return representative, {
+            "average_pair_similarity": round(sum(all_scores) / len(all_scores), 4),
+            "minimum_pair_similarity": round(min(all_scores), 4),
+        }
+
+    def evaluate_cluster(self, cluster_id: str) -> dict:
+        members = self.memberships.list_for_cluster(cluster_id, include_items=True)
+        if len(members) <= 1:
+            return {
+                "passed": True,
+                "review_required": False,
+                "member_count": len(members),
+                "pair_count": 0,
+                "average_pair_similarity": 1.0,
+                "minimum_pair_similarity": 1.0,
+                "unsupported_source_item_ids": [],
+                "reason_codes": [],
+            }
+        enriched = {member["_id"]: self.enrich(member) for member in members}
+        support = {member["_id"]: 0 for member in members}
+        pair_scores, contradictions = [], set()
+        for index, left in enumerate(members):
+            for right in members[index + 1 :]:
+                result = self.similarity.calculate(enriched[left["_id"]], enriched[right["_id"]])
+                pair_scores.append(result.score)
+                contradictions.update(result.contradictions)
+                if result.auto_merge_eligible and result.score >= AUTO_MERGE_THRESHOLD:
+                    support[left["_id"]] += 1
+                    support[right["_id"]] += 1
+        average = sum(pair_scores) / len(pair_scores)
+        unsupported = [str(source_item_id) for source_item_id, count in support.items() if count == 0]
+        reasons = []
+        if average < CLUSTER_COHESION_THRESHOLD:
+            reasons.append("LOW_AVERAGE_COHESION")
+        if unsupported:
+            reasons.append("UNSUPPORTED_CLUSTER_MEMBERS")
+        return {
+            "passed": not reasons,
+            "review_required": bool(reasons),
+            "member_count": len(members),
+            "pair_count": len(pair_scores),
+            "average_pair_similarity": round(average, 4),
+            "minimum_pair_similarity": round(min(pair_scores), 4),
+            "unsupported_source_item_ids": unsupported,
+            "contradictions_observed": sorted(contradictions),
+            "reason_codes": reasons,
+        }
+
+    def _representative_quality(self, member: dict) -> tuple[int, int]:
+        """Prefer an informative title as the cluster grows."""
+        enriched = self.normalizer.normalize(member.get("title_raw", ""))
+        entity_count = len(enriched.entities.people + enriched.entities.organizations + enriched.entities.locations)
+        return (entity_count * 3 + len(set(enriched.important_tokens)), len(enriched.normalized))
+
+    @staticmethod
+    def _entity_text(member: dict) -> str:
+        summary = member.get("summary_raw", "")
+        first_summary_sentence = re.split(r"(?<=[.!?])\s+", summary, maxsplit=1)[0] if summary else ""
+        return " ".join(part for part in (member.get("title_raw", ""), first_summary_sentence) if part)
+
+    def move_item_between_clusters(self, item_id, target_cluster_id):
+        old = self.memberships.get_active_for_item(item_id)
+        self.memberships.move(item_id, target_cluster_id)
+        if old:
+            self.recalculate_cluster_metadata(old["cluster_id"])
+        return self.recalculate_cluster_metadata(target_cluster_id)
+
+    def merge_clusters(self, source_cluster_id, target_cluster_id):
+        if source_cluster_id == target_cluster_id:
+            return self.clusters.get(target_cluster_id)
+        self.memberships.merge(source_cluster_id, target_cluster_id)
+        self.clusters.update(
+            source_cluster_id, {"status": "merged", "merged_into": target_cluster_id, "updated_at": datetime.now(timezone.utc)}
+        )
+        return self.recalculate_cluster_metadata(target_cluster_id)
+
+    def close_inactive_clusters(self):
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=CLUSTER_INACTIVITY_HOURS)
+        return self.clusters.collection.update_many(
+            {"status": {"$in": ["developing", "active"]}, "last_activity_at": {"$lt": cutoff}}, {"$set": {"status": "closed"}}
+        ).modified_count

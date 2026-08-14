@@ -1,0 +1,18 @@
+{
+  "catalog_version": "test-fixtures-v1",
+  "schema_version": "1",
+  "reviewed_at": "2026-08-07",
+  "records": [
+    {"fixture_id": "A-SNAPSHOT-MIN", "source_type": "synthetic", "owner": "source_snapshot", "purpose": "minimum immutable source", "provenance": "test-authored", "expected": "fixed identity and time", "negative": "no current-time dependency", "review_status": "REVIEWED"},
+    {"fixture_id": "A-EVIDENCE-MIN", "source_type": "synthetic", "owner": "evidence", "purpose": "minimum offset-addressable evidence", "provenance": "test-authored", "expected": "exact Unicode span", "negative": "no shifted offset", "review_status": "REVIEWED"},
+    {"fixture_id": "A-MENTION-MIN", "source_type": "synthetic", "owner": "entity_extraction", "purpose": "minimum mention", "provenance": "test-authored", "expected": "exact surface span", "negative": "no implicit canonical link", "review_status": "REVIEWED"},
+    {"fixture_id": "A-LINK-MIN", "source_type": "synthetic", "owner": "entity_linking", "purpose": "approved canonical alias", "provenance": "test-authored", "expected": "one pinned canonical identity", "negative": "no ambiguous auto-link", "review_status": "REVIEWED"},
+    {"fixture_id": "A-ACTION-MIN", "source_type": "synthetic", "owner": "action_extraction", "purpose": "direct extracted action", "provenance": "test-authored", "expected": "visible predicate and actor", "negative": "no upstream execution", "review_status": "REVIEWED"},
+    {"fixture_id": "A-FACT-MIN", "source_type": "synthetic", "owner": "fact_grounding", "purpose": "direct grounded fact", "provenance": "test-authored", "expected": "complete provenance", "negative": "no relationship inference", "review_status": "REVIEWED"},
+    {"fixture_id": "A-RELATIONSHIP-MIN", "source_type": "synthetic", "owner": "fact_relationships", "purpose": "direct pair and edge", "provenance": "test-authored", "expected": "referential integrity", "negative": "no fact repair", "review_status": "REVIEWED"},
+    {"fixture_id": "A-STORY-EVENT-MIN", "source_type": "synthetic", "owner": "story_assembly", "purpose": "direct StoryEvent contract", "provenance": "test-authored", "expected": "stable fact and provenance references", "negative": "no upstream execution", "review_status": "REVIEWED"},
+    {"fixture_id": "A-STORY-SECTION-MIN", "source_type": "synthetic", "owner": "story_assembly", "purpose": "direct StorySection contract", "provenance": "test-authored", "expected": "ordered fact references", "negative": "no prose", "review_status": "REVIEWED"},
+    {"fixture_id": "A-STORY-PLAN-MIN", "source_type": "synthetic", "owner": "story_assembly", "purpose": "direct StoryPlan contract", "provenance": "test-authored", "expected": "versioned final service output", "negative": "no Writer behavior", "review_status": "REVIEWED"},
+    {"fixture_id": "A-STORY-DIAGNOSTIC-MIN", "source_type": "synthetic", "owner": "story_assembly", "purpose": "direct diagnostic contract", "provenance": "test-authored", "expected": "machine-readable reason", "negative": "no input mutation", "review_status": "REVIEWED"}
+  ]
+}

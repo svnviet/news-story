@@ -1,0 +1,14 @@
+{
+  "catalog_version": "vi-news-fixtures-v1",
+  "schema_version": "1",
+  "reviewed_at": "2026-08-07",
+  "review_status": "REVIEWED",
+  "bundles": [
+    {"bundle_id": "VI-ENTITY-NAMES", "owner": "entity_extraction", "categories": ["vietnamese_person", "foreign_person", "honorific", "no_honorific", "ambiguous_person_location", "nested_organization", "organization_with_location", "administrative_agency", "abbreviation", "alias", "spelling_variant", "accented_unaccented", "unicode_nfc_nfd", "overlap", "punctuation"], "positive": "Chủ tịch Nguyễn Văn An làm việc tại Hà Nội.", "near_positive": "Ông John Smith làm việc tại Việt Nam.", "negative": "chủ tịch làm việc hôm nay", "ambiguous": "An xác nhận thông tin.", "missing_anchor": "Một người xác nhận thông tin."},
+    {"bundle_id": "VI-ACTION-SCOPE", "owner": "action_extraction", "categories": ["active", "passive", "coordinated_subject", "coordinated_object", "coordinated_predicate", "multi_clause", "quote", "reporting_verb", "negation", "modality", "allegation", "confirmation", "denial"], "positive": "Bộ Công an xác nhận kế hoạch.", "near_positive": "Bộ Công an sẽ xác nhận kế hoạch.", "negative": "Bộ Công an có kế hoạch.", "ambiguous": "Xác nhận kế hoạch.", "missing_anchor": "Cơ quan xác nhận kế hoạch."},
+    {"bundle_id": "VI-TIME", "owner": "fact_grounding", "categories": ["absolute", "relative", "range", "ambiguous", "publication_vs_event"], "positive": "ngày 1/8/2026", "near_positive": "hôm qua", "negative": "một ngày đẹp", "ambiguous": "đầu tháng", "missing_anchor": "sắp tới"},
+    {"bundle_id": "VI-QUANTITY", "owner": "fact_grounding", "categories": ["integer", "decimal", "percentage", "currency", "range", "approximation"], "positive": "5 người", "near_positive": "khoảng 5 người", "negative": "người thứ năm", "ambiguous": "hàng chục người", "missing_anchor": "một số người"},
+    {"bundle_id": "VI-LOCATION", "owner": "fact_grounding", "categories": ["event", "origin", "destination", "jurisdiction", "affiliation", "route", "mentioned"], "positive": "tại Hà Nội", "near_positive": "đến Hà Nội", "negative": "Bộ Tư lệnh Hà Nội", "ambiguous": "qua miền Trung", "missing_anchor": "tại địa phương"},
+    {"bundle_id": "VI-ATTRIBUTION", "owner": "fact_grounding", "categories": ["same_sentence", "cross_sentence", "official", "anonymous", "allegation", "denial"], "positive": "Bộ Công an cho rằng kế hoạch phù hợp.", "near_positive": "Theo nguồn tin, kế hoạch phù hợp.", "negative": "Kế hoạch phù hợp.", "ambiguous": "Nguồn tin nói vậy.", "missing_anchor": "Được cho là phù hợp."}
+  ]
+}

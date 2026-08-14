@@ -1,0 +1,22 @@
+pymongo==4.13.2
+python-dotenv==1.0.1
+requests==2.32.3
+beautifulsoup4==4.13.4
+lxml==5.4.0
+
+# story_intelligence
+anthropic==0.121.0
+fastapi==0.115.6
+uvicorn==0.32.1
+scikit-learn==1.5.2
+underthesea==9.5.0
+numpy==1.26.4
+scipy==1.13.1
+PyYAML==6.0.2
+pycountry==24.6.1
+PySocks==1.7.1
+
+# testing
+pytest==8.3.3
+mongomock==4.3.0
+httpx==0.28.1

@@ -1,0 +1,18 @@
+[
+  {"geo_id": "country:VN", "canonical_name": "Việt Nam", "type": "COUNTRY", "country_code": "VN", "aliases": ["Việt Nam", "VN"]},
+  {"geo_id": "country:US", "canonical_name": "Hoa Kỳ", "type": "COUNTRY", "country_code": "US", "aliases": ["Hoa Kỳ", "Mỹ", "Hoa Kì", "USA"]},
+  {"geo_id": "country:CN", "canonical_name": "Trung Quốc", "type": "COUNTRY", "country_code": "CN", "aliases": ["Trung Quốc", "Trung Hoa"]},
+  {"geo_id": "country:GB", "canonical_name": "Anh", "type": "COUNTRY", "country_code": "GB", "aliases": ["Anh", "Vương quốc Anh", "UK"]},
+  {"geo_id": "country:KR", "canonical_name": "Hàn Quốc", "type": "COUNTRY", "country_code": "KR", "aliases": ["Hàn Quốc", "Nam Hàn"]},
+  {"geo_id": "country:KP", "canonical_name": "Triều Tiên", "type": "COUNTRY", "country_code": "KP", "aliases": ["Triều Tiên", "Bắc Triều Tiên"]},
+  {"geo_id": "country:JP", "canonical_name": "Nhật Bản", "type": "COUNTRY", "country_code": "JP", "aliases": ["Nhật Bản", "Nhật"]},
+  {"geo_id": "country:RU", "canonical_name": "Nga", "type": "COUNTRY", "country_code": "RU", "aliases": ["Nga", "Liên bang Nga"]},
+  {"geo_id": "country:FR", "canonical_name": "Pháp", "type": "COUNTRY", "country_code": "FR", "aliases": ["Pháp"]},
+  {"geo_id": "country:DE", "canonical_name": "Đức", "type": "COUNTRY", "country_code": "DE", "aliases": ["Đức"]},
+  {"geo_id": "country:AU", "canonical_name": "Úc", "type": "COUNTRY", "country_code": "AU", "aliases": ["Úc", "Australia"]},
+  {"geo_id": "country:IR", "canonical_name": "Iran", "type": "COUNTRY", "country_code": "IR", "aliases": ["Iran", "Cộng hòa Hồi giáo Iran"]},
+  {"geo_id": "country:IL", "canonical_name": "Israel", "type": "COUNTRY", "country_code": "IL", "aliases": ["Israel", "Ix-ra-en"]},
+  {"geo_id": "country:UA", "canonical_name": "Ukraine", "type": "COUNTRY", "country_code": "UA", "aliases": ["Ukraine", "Ukraina"]},
+  {"geo_id": "region:EU", "canonical_name": "Châu Âu", "type": "REGION", "country_code": null, "aliases": ["Châu Âu", "Âu Châu", "EU"]},
+  {"geo_id": "vn:city:HCM", "canonical_name": "Thành phố Hồ Chí Minh", "type": "CITY", "country_code": "VN", "aliases": ["Thành phố Hồ Chí Minh", "TP.HCM", "TP HCM", "TPHCM", "TP Hồ Chí Minh", "Sài Gòn"]}
+]
