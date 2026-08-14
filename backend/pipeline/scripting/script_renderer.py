@@ -10,6 +10,21 @@ class ScriptRenderer:
     def __init__(self, loader):
         self.loader, self.context_builder = loader, ScriptContextBuilder()
 
+    def duration_policy(self, fact_sheet: dict, template_id: str = "short-news") -> ScriptDurationValidator:
+        """Length constraint comes from the resolved template's `duration:`
+        block (short-news.yaml's `preferred_seconds`/`min_seconds`/
+        `max_seconds`), not a hardcoded Python constant -- category overlays
+        never define `duration`, so this is always the base template's
+        policy regardless of category_id."""
+        category_id = (fact_sheet.get("event") or {}).get("category_id")
+        template = self.loader.load(template_id, category_id)
+        duration = template.get("duration") or {}
+        return ScriptDurationValidator(
+            target_seconds=duration.get("preferred_seconds"),
+            min_seconds=duration.get("min_seconds"),
+            max_seconds=duration.get("max_seconds"),
+        )
+
     def render(
         self, fact_sheet: dict, template_id: str = "short-news", content_context: dict | None = None
     ) -> tuple[dict, list[dict]]:
@@ -23,6 +38,13 @@ class ScriptRenderer:
         ScriptContextBuilder.build() -- deliberately NOT a `role` field on the
         fact itself: no new LLM call, no change to facts/.
 
+        `timeline` only renders with >=2 clear milestones (a single date
+        isn't a sequence). `closing` only renders when the fact sheet has
+        unresolved conflicts/unknowns -- no generic "sẽ tiếp tục cập nhật"
+        filler on an already-complete story. Duration is content-adaptive
+        (`ScriptDurationValidator`: 35-120s valid range, 60s preferred, never
+        padded/cut just to hit 60s) -- see `_fit_word_budget`.
+
         Known simplifications vs. the full narrative-template design (kept
         deliberately out of scope, not silently dropped):
         - `current_status`/`next_action` sections are not populated -- there
@@ -33,6 +55,7 @@ class ScriptRenderer:
         """
         category_id = (fact_sheet.get("event") or {}).get("category_id")
         template = self.loader.load(template_id, category_id)
+        validator = self.duration_policy(fact_sheet, template_id)
         ctx = self.context_builder.build(fact_sheet, content_context)
         sections, citations = template["sections"], []
         content = {"title": ctx["event_title"]}
@@ -41,7 +64,7 @@ class ScriptRenderer:
         content["main_event"] = self._facts(main_event_facts, sections["main_event"], "main_event", citations, ctx)
         content["key_details"] = self._facts(ctx["key_details"], sections["key_details"], "key_details", citations, ctx)
         content["explanation"] = self._facts(ctx["explanation"], sections["explanation"], "explanation", citations, ctx)
-        content["timeline"] = self._timeline(ctx["timeline"], sections.get("timeline", {}), citations)
+        content["timeline"] = self._timeline(ctx["timeline"], sections.get("timeline", {}))
         content["unconfirmed_information"] = [
             self._pick_variant(sections["conflicting_fact"]["templates"], c["field"]).format(conflict_field=c["field"])
             for c in ctx["conflicts"][: sections["conflicting_fact"].get("max_items", 1)]
@@ -51,13 +74,18 @@ class ScriptRenderer:
             for u in ctx["unknowns"][: sections["unknown"].get("max_items", 2)]
         ]
         content["unconfirmed_information"] = [self._speech(item) for item in content["unconfirmed_information"]]
-        closing_bucket = "uncertain" if ctx["has_uncertainty"] else "certain"
-        content["closing"] = self._speech(self._pick_variant(sections["closing"][closing_bucket], ctx["event_title"]))
+        # Optional: only when there's a real reason to say "we'll keep
+        # following this" (unresolved conflicts/unknowns) -- not a generic
+        # "Tin360 sẽ tiếp tục cập nhật" filler tacked onto every script.
+        content["closing"] = (
+            self._speech(self._pick_variant(sections["closing"]["uncertain"], ctx["event_title"])) if ctx["has_uncertainty"] else ""
+        )
         order = ["hook", "main_event", "key_details", "explanation", "timeline", "unconfirmed_information", "closing"]
         self._fit_word_budget(
             content,
             citations,
             order,
+            validator,
             removable=["unconfirmed_information", "explanation", "key_details"],
             prefixes={"explanation": "explanation_", "key_details": "key_details_"},
             floor_keys=["main_event", "key_details"],
@@ -69,8 +97,10 @@ class ScriptRenderer:
     def _join_sections(content, order):
         return "\n\n".join(filter(None, (part for key in order for part in ([content[key]] if isinstance(content[key], str) else content[key]))))
 
-    def _fit_word_budget(self, content, citations, order, removable, prefixes, floor_keys):
-        """Remove the least important trailing segments until narration fits 70 seconds.
+    def _fit_word_budget(self, content, citations, order, validator, removable, prefixes, floor_keys):
+        """Remove the least important trailing segments until narration fits
+        `validator.max_seconds` (the resolved template's `duration:` policy,
+        not a hardcoded constant -- see `duration_policy()`).
 
         `removable` is tried in priority order (least important first);
         `floor_keys` are the section(s) whose combined count must stay above 1
@@ -78,8 +108,8 @@ class ScriptRenderer:
         surviving fact); `prefixes` maps a removable section name to its
         citation `script_segment` prefix, for dropping the matching citation
         too."""
-        maximum_words = int(ScriptDurationValidator.MAX_SECONDS * ScriptDurationValidator.WORDS_PER_SECOND)
-        while ScriptDurationValidator.count_words(self._join_sections(content, order)) > maximum_words:
+        maximum_words = int(validator.max_seconds * validator.WORDS_PER_SECOND)
+        while validator.count_words(self._join_sections(content, order)) > maximum_words:
             removed_segment = None
             for section_name in removable:
                 section = content[section_name]
@@ -122,29 +152,27 @@ class ScriptRenderer:
         return rendered
 
     @staticmethod
-    def _timeline(events, section, citations):
+    def _timeline(events, section):
+        # fact_sheet_service.py::_build_timeline emits {"date", "description"}
+        # -- no fact_id/citation_source_item_ids (timeline entries aren't
+        # traced back to a specific grounded fact today), so unlike
+        # main_event/key_details/explanation this section adds no citations.
+        # A single timestamp isn't a timeline, it's just a date -- only worth
+        # narrating as "diễn biến" when there are at least 2 clear milestones.
+        qualifying = [event for event in events if event.get("description")]
+        if len(qualifying) < 2:
+            return []
         rendered = []
         templates = section.get("templates", ["Trước đó, vào {timeline_time}, {timeline_event}."])
-        for index, event in enumerate(events[: section.get("max_items", 3)], 1):
-            if not event.get("event"):
-                continue
+        for index, event in enumerate(qualifying[: section.get("max_items", 3)], 1):
             rendered.append(
                 ScriptRenderer._speech(
                     templates[min(index - 1, len(templates) - 1)].format(
-                        timeline_time=event.get("time", "thời điểm chưa xác định"),
-                        timeline_event=str(event["event"]).rstrip("."),
+                        timeline_time=event.get("date", "thời điểm chưa xác định"),
+                        timeline_event=str(event["description"]).rstrip("."),
                     )
                 )
             )
-            source_ids = event.get("citation_source_item_ids", [])
-            if event.get("fact_id") and source_ids:
-                citations.append(
-                    {
-                        "script_segment": f"timeline_{index}",
-                        "fact_id": event["fact_id"],
-                        "source_item_ids": source_ids,
-                    }
-                )
         return rendered
 
     @staticmethod
