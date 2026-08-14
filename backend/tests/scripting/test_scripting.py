@@ -21,6 +21,52 @@ def sheet():
     }
 
 
+def test_duration_constraint_comes_from_the_template_not_a_hardcoded_constant(tmp_path):
+    """ScriptRenderer.duration_policy()/render() must read min/max/preferred
+    seconds from the resolved template's `duration:` block -- not
+    ScriptDurationValidator's class defaults. Proven by pointing the loader
+    at a template with deliberately unusual values."""
+    (tmp_path / "categories").mkdir()
+    (tmp_path / "short-news.yaml").write_text(
+        """
+template_id: short-news
+duration:
+  preferred_seconds: 90
+  min_seconds: 10
+  max_seconds: 200
+sections:
+  hook:
+    templates: ["{event_title}."]
+  main_event:
+    templates: ["{fact_narration}"]
+  key_details:
+    max_items: 3
+    templates: ["{fact_narration}"]
+  explanation:
+    max_items: 2
+    templates: ["Theo {source_name}, {fact_narration}"]
+  conflicting_fact:
+    max_items: 1
+    templates: ["{conflict_field}"]
+  unknown:
+    max_items: 2
+    templates: ["{unknown_information}"]
+  closing:
+    uncertain: ["Đang cập nhật."]
+""",
+        encoding="utf-8",
+    )
+    renderer = ScriptRenderer(ScriptTemplateLoader(tmp_path))
+
+    policy = renderer.duration_policy(sheet())
+    assert (policy.target_seconds, policy.min_seconds, policy.max_seconds) == (90, 10, 200)
+
+    content, _ = renderer.render(sheet())
+    result = ScriptDurationValidator(target_seconds=90, min_seconds=10, max_seconds=200).validate(content["full_script"])
+    assert result["duration_range_seconds"] == [10, 200]
+    assert result["target_duration_seconds"] == 90
+
+
 def test_renderer_keeps_citation_mapping():
     content, citations = ScriptRenderer(ScriptTemplateLoader()).render(sheet())
     assert "Tuyến X" in content["full_script"]
@@ -66,11 +112,31 @@ def test_short_script_requires_rewrite_instead_of_padding():
     data.update(cluster_id="c1", revision=1)
     project = ScriptService().generate(data, [])
     assert project["status"] == "needs_rewrite"
-    assert project["validation"]["estimated_duration_seconds"] < 50
+    assert project["validation"]["estimated_duration_seconds"] < 35
     assert not project["validation"]["duration_passed"]
 
 
-def test_renderer_trims_extra_facts_to_seventy_second_limit():
+def test_a_short_but_complete_script_is_no_longer_forced_to_rewrite():
+    """Content-adaptive duration: MIN_SECONDS dropped from 50 to 35, so a
+    story with genuinely little material passes as complete instead of being
+    flagged for padding it never needed."""
+    data = sheet()
+    data.update(cluster_id="c1", revision=1)
+    data["confirmed_facts"] = [
+        {
+            "fact_id": "f1",
+            "sentence": " ".join(["tin"] * 100) + ".",
+            "citation_source_item_ids": ["i1"],
+        }
+    ]
+    project = ScriptService().generate(data, [])
+    validation = project["validation"]
+    assert 35 <= validation["estimated_duration_seconds"] < 60
+    assert validation["duration_passed"]
+    assert project["status"] == "draft"
+
+
+def test_renderer_caps_extra_facts_by_max_items_not_by_the_old_seventy_second_limit():
     data = sheet()
     data["confirmed_facts"] = [
         {
@@ -82,9 +148,28 @@ def test_renderer_trims_extra_facts_to_seventy_second_limit():
     ]
     data["source_summary"] = [{"source_item_id": f"i{index}", "source_id": f"source-{index}"} for index in range(1, 7)]
     content, citations = ScriptRenderer(ScriptTemplateLoader()).render(data)
+    # main_event (1) + key_details (max_items: 3) = 4 rendered, 2 truncated --
+    # this is short-news.yaml's max_items config, not word-budget trimming.
+    assert len(content["main_event"]) + len(content["key_details"]) == 4
+    assert len(citations) == 4
+
+
+def test_renderer_keeps_a_long_but_valid_script_uncut_under_the_wider_duration_cap():
+    """Old MAX_SECONDS=70 (154 words) used to trim key_details/explanation
+    until a script fit; the new content-adaptive range is 35-120s (264
+    words) -- a genuinely long, multi-fact story now survives intact past the
+    old cap instead of losing facts just to hit 60s."""
+    long_sentence = " ".join(["tin"] * 40) + "."
+    data = sheet()
+    data["confirmed_facts"] = [
+        {"fact_id": f"f{index}", "sentence": long_sentence, "citation_source_item_ids": [f"i{index}"]} for index in range(1, 5)
+    ]
+    data["source_summary"] = [{"source_item_id": f"i{index}", "source_id": f"source-{index}"} for index in range(1, 5)]
+    content, _ = ScriptRenderer(ScriptTemplateLoader()).render(data)
     result = ScriptDurationValidator().validate(content["full_script"])
-    assert result["estimated_duration_seconds"] <= 70
-    assert len(citations) == len(content["main_event"]) + len(content["key_details"])
+    assert 70 < result["estimated_duration_seconds"] <= 120
+    assert result["duration_passed"]
+    assert len(content["key_details"]) == 3
 
 
 def test_vietnamese_time_periods():
@@ -185,3 +270,42 @@ def test_renderer_uses_event_as_hook_and_varies_fact_transitions():
     # connector phrasing.
     assert content["main_event"][0] == "Tuyến X hạn chế phương tiện."
     assert content["key_details"][0].startswith("Đáng chú ý")
+
+
+def test_closing_is_omitted_when_the_story_has_no_unresolved_uncertainty():
+    """No generic "Tin360 sẽ tiếp tục cập nhật" filler tacked onto an
+    already-complete story."""
+    content, _ = ScriptRenderer(ScriptTemplateLoader()).render(sheet())
+    assert content["closing"] == ""
+    assert "Tin360" not in content["full_script"]
+
+
+def test_closing_renders_when_the_story_has_an_unresolved_conflict():
+    data = sheet()
+    data["conflicting_facts"] = [
+        {
+            "field": "victim_count",
+            "values": [{"value": "2", "source_item_ids": ["i1"]}, {"value": "3", "source_item_ids": ["i2"]}],
+            "independent_source_count": 2,
+            "status": "unresolved",
+        }
+    ]
+    content, _ = ScriptRenderer(ScriptTemplateLoader()).render(data)
+    assert content["closing"] != ""
+
+
+def test_timeline_needs_at_least_two_milestones_to_render():
+    """A single date isn't a timeline. Entries use fact_sheet_service.py's
+    actual _build_timeline shape ({"date", "description"}), not the stale
+    {"time", "event"} keys this renderer used to read (dead code -- timeline
+    never rendered anything in production before this fix)."""
+    data = sheet()
+    data["timeline"] = [{"date": "20/7", "description": "Sự việc được ghi nhận lần đầu."}]
+    content, _ = ScriptRenderer(ScriptTemplateLoader()).render(data)
+    assert content["timeline"] == []
+
+    data["timeline"].append({"date": "21/7", "description": "Cơ quan chức năng vào cuộc xác minh."})
+    content, _ = ScriptRenderer(ScriptTemplateLoader()).render(data)
+    assert len(content["timeline"]) == 2
+    assert "20/7" in content["full_script"]
+    assert "21/7" in content["full_script"]

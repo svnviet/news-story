@@ -1,16 +1,17 @@
 template_id: short-news
 name: Tin ngắn theo logic kể chuyện
 format: youtube_short
-# NOTE: policy metadata only for now, mirrors v1's target_duration_seconds --
-# ScriptDurationValidator (duration_validator.py) still uses its own fixed
-# 50-70s / 2.2 words-per-second constants. Wiring these together (dynamic
-# duration policy) is a separate change, not part of this section-structure
-# restructuring pass.
+# The actual length constraint -- ScriptRenderer.duration_policy() reads
+# this block directly (not a hardcoded Python constant) to build
+# ScriptDurationValidator. Content-adaptive: 60s is preferred, not a hard
+# target. A short but complete script is not padded to 60s; a dense
+# multi-source story is not cut down to it either. Category overlays never
+# define `duration` -- this is always the base template's policy.
 duration:
   mode: content_adaptive
   preferred_seconds: 60
-  min_seconds: 50
-  max_seconds: 70
+  min_seconds: 35
+  max_seconds: 120
 sections:
   hook:
     # No "X nguồn đang đưa tin" framing -- source count has no narrative
@@ -50,9 +51,9 @@ sections:
       - "Sau đó, vào {timeline_time}, {timeline_event}."
       - "Tiếp đến, vào {timeline_time}, {timeline_event}."
   closing:
-    certain:
-      - "Tin360 sẽ tiếp tục theo dõi và cập nhật những diễn biến đáng chú ý tiếp theo."
-      - "Tin360 sẽ tiếp tục bám sát và cập nhật khi có thông tin mới."
+    # Optional -- only rendered when the fact sheet has unresolved
+    # conflicts/unknowns (script_renderer.py). No generic "sẽ tiếp tục cập
+    # nhật" filler for stories that are already complete.
     uncertain:
       - "Một số chi tiết vẫn cần được làm rõ. Tin360 sẽ tiếp tục đối chiếu và cập nhật khi có thông tin đáng tin cậy."
       - "Một số nội dung hiện vẫn chưa được xác nhận. Tin360 sẽ tiếp tục theo dõi và cập nhật khi có thông tin chính thức."

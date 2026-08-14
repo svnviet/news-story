@@ -1,6 +1,13 @@
-"""Map a story_intelligence cluster + its fact sheet into news-vimo-ai's
-StoryPlan contract (packages/contracts/src/video.contracts.ts in the
-Vimo-ai repo) -- the input vimo-ai's SCRIPT_GENERATION stage consumes.
+"""Map a story_intelligence cluster + its already-rendered script into
+news-vimo-ai's StoryPlan contract (packages/contracts/src/video.contracts.ts
+in the Vimo-ai repo) -- the input vimo-ai's SCRIPT_GENERATION stage consumes.
+
+The script (pipeline/scripting/ -- ScriptService) is generated first;
+StoryPlan.facts are built from its rendered, category-styled narration
+(main_event/key_details/explanation), not derived independently from the raw
+fact sheet. Two pipelines used to read the same fact sheet in parallel and
+produce unrelated outputs -- vimo-ai's own SCRIPT_GENERATION stage never saw
+any of this repo's category tone/wording. Now it does.
 
 Deliberately does not import from sync/ (story_intelligence/CLAUDE.md
 forbids it except for VietnameseKeywordExtractor) -- duplicates the small
@@ -29,31 +36,41 @@ def _estimated_target_duration_seconds(facts, target_wpm=TARGET_WPM):
     return max(20, min(60, seconds))
 
 
-def build_story_plan(db, cluster, fact_sheet):
-    """cluster: story_clusters document. fact_sheet: FactSheet-shaped dict
-    (confirmed_facts preferred; single_source_facts as fallback when the
-    cluster has no confirmed facts yet)."""
+def build_story_plan(db, cluster, script):
+    """cluster: story_clusters document. script: a script_projects document
+    (ScriptService.generate() output) -- StoryPlan.facts come from its
+    already-rendered `content` (main_event/key_details -> "confirmed",
+    explanation -> "uncertain", mirroring the source-corroboration split
+    ScriptContextBuilder already made), paired back to their citations for
+    source_ids/fact_id. `script` may be None/insufficient (no crash --
+    falls back to the headline, same as the old no-fact-sheet case)."""
     cluster_id = cluster["cluster_id"]
     headline = (cluster.get("canonical_title") or "").strip()[:160] or "Untitled"
 
-    confirmed = (fact_sheet or {}).get("confirmed_facts") or []
-    single_source = (fact_sheet or {}).get("single_source_facts") or []
-    tagged_facts = [(fact, "confirmed") for fact in confirmed] or [(fact, "uncertain") for fact in single_source]
+    content = (script or {}).get("content") or {}
+    citations_by_segment = {c["script_segment"]: c for c in (script or {}).get("citations") or []}
 
-    facts = [
-        {
-            "fact_id": fact.get("fact_id") or f"fact_{i:02d}",
-            # Kept short: only the first ~5 facts ever reach the (fake)
-            # generator's narration (see _estimated_target_duration_seconds).
-            "statement": (fact.get("sentence") or "").strip()[:220],
-            "source_ids": [cluster_id],
-            "certainty": certainty,
-        }
-        for i, (fact, certainty) in enumerate(tagged_facts[:MAX_FACTS], start=1)
-        if fact.get("sentence")
-    ]
+    def _facts_from_section(section_name, certainty):
+        return [
+            {
+                "fact_id": citations_by_segment.get(f"{section_name}_{index}", {}).get("fact_id") or f"{section_name}_{index:02d}",
+                # Kept short: only the first ~5 facts ever reach the (fake)
+                # generator's narration (see _estimated_target_duration_seconds).
+                "statement": text.strip()[:220],
+                "source_ids": citations_by_segment.get(f"{section_name}_{index}", {}).get("source_item_ids") or [cluster_id],
+                "certainty": certainty,
+            }
+            for index, text in enumerate(content.get(section_name) or [], start=1)
+            if text
+        ]
+
+    facts = (
+        _facts_from_section("main_event", "confirmed")
+        + _facts_from_section("key_details", "confirmed")
+        + _facts_from_section("explanation", "uncertain")
+    )[:MAX_FACTS]
     if not facts:
-        # No fact sheet yet, or every fact was empty -- fall back to the
+        # No script yet, or every section was empty -- fall back to the
         # headline so the StoryPlan schema's "facts: min 1" is still met.
         facts = [{"fact_id": "fact_01", "statement": headline, "source_ids": [cluster_id], "certainty": "uncertain"}]
 

@@ -3,7 +3,6 @@ from datetime import datetime, timezone
 
 from pipeline.context.content_context_builder import ContentContextBuilder
 
-from .duration_validator import ScriptDurationValidator
 from .originality_validator import OriginalityValidator
 from .script_renderer import ScriptRenderer
 from .script_template import ScriptTemplateLoader
@@ -14,7 +13,6 @@ class ScriptService:
         self.repository = repository
         self.renderer = ScriptRenderer(ScriptTemplateLoader())
         self.validator = OriginalityValidator()
-        self.duration = ScriptDurationValidator()
         self.content_context = ContentContextBuilder()
 
     def generate(self, fact_sheet: dict, source_items: list[dict], template_id="short-news", force=False):
@@ -30,7 +28,9 @@ class ScriptService:
         generation_context = self.content_context.build(fact_sheet, source_items)
         content, citations = self.renderer.render(fact_sheet, selected_template, generation_context)
         validation = self.validator.validate(content["full_script"], source_items)
-        validation.update(self.duration.validate(content["full_script"]))
+        # Length constraint comes from the resolved template's `duration:`
+        # block, not a fixed instance -- see ScriptRenderer.duration_policy().
+        validation.update(self.renderer.duration_policy(fact_sheet, selected_template).validate(content["full_script"]))
         validation.update(
             all_claims_cited=all(c.get("fact_id") and c.get("source_item_ids") for c in citations),
             contains_unverified_claim=False,
@@ -86,7 +86,7 @@ class ScriptService:
                 "passed": False,
                 "all_claims_cited": False,
                 "contains_unverified_claim": False,
-                **self.duration.validate(""),
+                **self.renderer.duration_policy(fact_sheet, template_id).validate(""),
                 "errors": ["No meaningful facts available"],
                 "reason": "No meaningful facts available",
             },
