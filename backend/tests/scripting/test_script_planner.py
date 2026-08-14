@@ -112,8 +112,42 @@ def test_status_needs_review_when_uncertainty_present():
     assert plan["status"] == "NEEDS_REVIEW"
     conflicting = next(s for s in plan["sections"] if s["section"] == "conflicting_information")
     assert conflicting["items"][0]["certainty"] == "disputed"
+    # closing is mandatory when there's real uncertainty -- never left empty --
+    # and mirrors the highest-priority unresolved item (conflict over unknown).
     closing = next(s for s in plan["sections"] if s["section"] == "closing")
-    assert closing["items"] == []
+    assert len(closing["items"]) == 1
+    assert closing["items"][0]["certainty"] == "disputed"
+    assert closing["items"][0]["fact_id"] == conflicting["items"][0]["fact_id"]
+
+
+def test_closing_falls_back_to_unknown_when_no_conflict():
+    data = sheet(unknowns=[{"question": "liệu con số cuối cùng là bao nhiêu?", "source_item_id": "i1"}])
+    plan = ScriptPlanner().build(data)
+    closing = next(s for s in plan["sections"] if s["section"] == "closing")
+    assert closing["items"][0]["certainty"] == "uncertain"
+
+
+def test_closing_survives_duration_trimming_and_can_exceed_max_seconds():
+    """closing is exempt from the duration budget -- appended after trimming,
+    so it's never a candidate for removal and its words can push the plan
+    past max_seconds ("cho phép kéo dài thời gian")."""
+    long_sentence = " ".join(["tin"] * 60) + "."
+    data = sheet(
+        confirmed_facts=[{"fact_id": "f1", "sentence": long_sentence, "citation_source_item_ids": ["i1"]}]
+        + [{"fact_id": f"k{i}", "sentence": long_sentence, "citation_source_item_ids": ["i1"]} for i in range(1, 4)],
+        single_source_facts=[{"fact_id": "e1", "subject": "Báo Z", "predicate": "đưa tin", "sentence": long_sentence, "citation_source_item_ids": ["i2"]}],
+        conflicting_facts=[
+            {
+                "field": "victim_count",
+                "values": [{"value": "2", "source_item_ids": ["i1"]}, {"value": "3", "source_item_ids": ["i2"]}],
+                "independent_source_count": 2,
+            }
+        ],
+    )
+    plan = ScriptPlanner().build(data)
+    closing = next(s for s in plan["sections"] if s["section"] == "closing")
+    assert len(closing["items"]) == 1
+    assert not any(e["section"] == "closing" for e in plan["excluded"])
 
 
 def test_status_ready_for_writer_when_complete_and_certain():

@@ -132,6 +132,17 @@ class ScriptPlanner:
         ]
         unknown_items = _capped("unknown", unknown_facts, lambda f: "uncertain")
 
+        # Closing is mandatory whenever there's real uncertainty to close on --
+        # never a placeholder/empty section. Captured as a copy *before*
+        # trimming so it survives even if its source section (conflicting_
+        # information/unknown) gets trimmed away below -- closing is exempt
+        # from the duration budget entirely ("cho phép kéo dài thời gian"):
+        # it's appended after trimming and can push the plan past
+        # max_seconds. Prefers a conflict (higher-priority uncertainty) over
+        # an unknown.
+        closing_source = conflict_items[0] if conflict_items else (unknown_items[0] if unknown_items else None)
+        closing_items = [dict(closing_source)] if closing_source else []
+
         sections = [
             {"section": role, "instruction": sections_config.get(role, {}).get("instruction", ""), "items": items}
             for role, items in (
@@ -145,12 +156,13 @@ class ScriptPlanner:
             )
             if items
         ]
-        if ctx["has_uncertainty"]:
-            sections.append(
-                {"section": "closing", "instruction": sections_config.get("closing", {}).get("instruction", ""), "items": []}
-            )
 
         self._fit_duration_budget(sections, excluded, validator)
+
+        if closing_items:
+            sections.append(
+                {"section": "closing", "instruction": sections_config.get("closing", {}).get("instruction", ""), "items": closing_items}
+            )
 
         total_words = sum(len(item["sentence_raw"].split()) for section in sections for item in section["items"])
         recommended_seconds = round(total_words / validator.WORDS_PER_SECOND) if total_words else 0
@@ -206,7 +218,7 @@ class ScriptPlanner:
                 break
             if not removed:
                 break
-        sections[:] = [section for section in sections if section["items"] or section["section"] == "closing"]
+        sections[:] = [section for section in sections if section["items"]]
 
     def generate(self, fact_sheet: dict, template_id: str = "short-news", force: bool = False) -> dict:
         if self.repository and not force:
