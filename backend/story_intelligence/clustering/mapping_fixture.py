@@ -5,7 +5,7 @@ import hashlib
 import json
 from datetime import datetime, timedelta, timezone
 
-from story_intelligence.settings.db import client
+from story_intelligence.settings.db import get_db
 from story_intelligence.repositories import ensure_indexes
 
 RESET_COLLECTIONS = (
@@ -236,7 +236,7 @@ def main():
     parser.add_argument("--apply", action="store_true", help="Required because this deletes current Story Intelligence data")
     parser.add_argument("--evaluate", action="store_true", help="Only evaluate the fixture currently in MongoDB")
     args = parser.parse_args()
-    db = client["vn-news"]
+    db = get_db("core")
     if args.evaluate:
         print(json.dumps(evaluate(db), ensure_ascii=False, indent=2))
         return

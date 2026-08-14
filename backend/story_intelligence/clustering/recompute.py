@@ -10,7 +10,7 @@ import json
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from story_intelligence.settings.db import client
+from story_intelligence.settings.db import get_db
 from story_intelligence.job_worker import enqueue_latest
 from story_intelligence.repositories import (
     ClusterRepository,
@@ -140,7 +140,7 @@ def parse_args():
 
 def main():
     args = parse_args()
-    db = client["vn-news"]
+    db = get_db("core")
     ensure_indexes(db)
     result = ClusterRecomputeService(db).run(
         since_hours=args.since_hours,

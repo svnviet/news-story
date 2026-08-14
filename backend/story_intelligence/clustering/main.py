@@ -2,7 +2,7 @@
 
 import argparse
 
-from story_intelligence.settings.db import client
+from story_intelligence.settings.db import get_db
 from story_intelligence.repositories import ensure_indexes
 
 from .worker import ClusterWorker
@@ -17,7 +17,7 @@ def parse_args():
 
 def main():
     args = parse_args()
-    db = client["vn-news"]
+    db = get_db("core")
     ensure_indexes(db)
     counters = ClusterWorker(db, max_attempts=args.max_attempts).run(limit=args.limit)
     print(f"Cluster worker done: {counters}")

@@ -2,7 +2,7 @@
 
 import argparse
 
-from story_intelligence.settings.db import client
+from story_intelligence.settings.db import get_db
 
 from .article_extraction import ArticleExtractionService
 
@@ -12,7 +12,7 @@ def main():
     parser.add_argument("--limit", type=int, default=100)
     parser.add_argument("--source", help="Optional source_id")
     args = parser.parse_args()
-    db = client["vn-news"]
+    db = get_db("core")
     query = {"title_raw": {"$nin": [None, ""]}}
     if args.source:
         query["source_id"] = args.source
