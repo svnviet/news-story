@@ -61,6 +61,10 @@ def test_pipeline_is_idempotent_and_same_source_not_double_counted():
     assert db.story_clusters.find_one({"cluster_id": first["cluster_id"]})["source_count"] == 1
     assert db.story_clusters.find_one({"cluster_id": first["cluster_id"]})["entities"]["locations"] == ["Hà Nội"]
     assert db.story_clusters.find_one({"cluster_id": first["cluster_id"]})["source_ids"] == ["vnexpress"]
+    # The synchronous pipeline path is unversioned, unlike VerificationWorker's
+    # queued path, which stamps VERIFICATION_VERSION on the same fields.
+    assert "verification_version" not in db.story_clusters.find_one({"cluster_id": first["cluster_id"]})
+    assert "version" not in db.source_items.find_one({"_id": "a"})["content_intelligence"]
 
 
 def test_unclustered_batch_round_robins_across_sources():

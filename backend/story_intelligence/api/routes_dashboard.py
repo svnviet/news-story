@@ -125,7 +125,7 @@ def create_dashboard_router(pipeline, db) -> APIRouter:
             raise HTTPException(404, "Cluster not found")
         memberships = pipeline.memberships.list_for_cluster(cluster_id, include_items=True)
         legacy_fact_sheet = pipeline.facts.repository.get_latest(cluster_id)
-        images = pipeline.images.list_for_cluster(cluster_id)
+        images = pipeline.cluster_service.images.list_for_cluster(cluster_id)
         legacy_script = (
             db.script_projects.find_one({"fact_sheet_id": legacy_fact_sheet["_id"]}, sort=[("created_at", -1)])
             if legacy_fact_sheet

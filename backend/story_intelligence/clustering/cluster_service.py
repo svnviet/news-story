@@ -11,20 +11,30 @@ from story_intelligence.config import (
 )
 from story_intelligence.domain.source_item import SourceItem
 from story_intelligence.exceptions import ClusterNotFound, SourceItemNotFound
+from story_intelligence.images import ClusterImageCollector
 from story_intelligence.preprocessing import VietnameseKeywordExtractor, VietnameseNormalizer
+from story_intelligence.repositories import ClusterImageRepository
+from story_intelligence.services.content_intelligence import ContentTypeDetector, SyndicationDetector
 from story_intelligence.services.snapshot_service import SnapshotService
+from story_intelligence.trending.trend_calculator import TrendCalculator
+from story_intelligence.trending.trend_service import TrendService
 
 from .candidate_finder import CandidateFinder
 from .similarity_calculator import SimilarityCalculator
 
 
 class ClusterService:
-    def __init__(self, sources, clusters, memberships):
+    def __init__(self, sources, clusters, memberships, content_types=None, syndication=None, trend_service=None, images=None):
         self.sources, self.clusters, self.memberships = sources, clusters, memberships
         self.normalizer, self.similarity = VietnameseNormalizer(), SimilarityCalculator()
         self.keyword_extractor = VietnameseKeywordExtractor(top_n=8)
         self.candidates = CandidateFinder(clusters)
-        self.snapshots = SnapshotService(sources.collection.database)
+        db = sources.collection.database
+        self.snapshots = SnapshotService(db)
+        self.content_types = content_types or ContentTypeDetector()
+        self.syndication = syndication or SyndicationDetector()
+        self.trend_service = trend_service or TrendService(clusters, memberships, TrendCalculator())
+        self.images = images or ClusterImageCollector(db, ClusterImageRepository(db))
 
     def enrich(self, raw: dict) -> SourceItem:
         payload = dict(raw)
@@ -294,6 +304,50 @@ class ClusterService:
             "unsupported_source_item_ids": unsupported,
             "contradictions_observed": sorted(contradictions),
             "reason_codes": reasons,
+        }
+
+    def verify_and_enrich(self, cluster_id: str, version: str | None = None) -> dict:
+        """Detect content type/syndication for a cluster's members, persist
+        it alongside the recomputed independent-source count and trend, and
+        collect their images. Shared by the synchronous StoryPipeline path
+        and the durable VerificationWorker so both stamp identical writes;
+        `version` is only set by the worker path (VERIFICATION_VERSION)."""
+        items = self.memberships.list_for_cluster(cluster_id, include_items=True)
+        for item in items:
+            item["snapshot_text"] = self.snapshots.clean_text(self.snapshots.get(item))
+            item.update(self.content_types.detect(item.get("title_raw", ""), item["snapshot_text"] or item.get("summary_raw", "")))
+        self.syndication.group(items)
+        db = self.sources.collection.database
+        for item in items:
+            content_intelligence = {
+                "content_type": item["content_type"],
+                "trend_eligible": item["trend_eligible"],
+                "markers": item["markers"],
+                "syndication_group_id": item["syndication_group_id"],
+            }
+            if version:
+                content_intelligence["version"] = version
+            db.source_items.update_one(
+                {"_id": item["_id"]},
+                {"$set": {"syndication_group_id": item["syndication_group_id"], "content_intelligence": content_intelligence}},
+            )
+        independent_count = len({item["syndication_group_id"] for item in items})
+        trend_eligible = any(item["trend_eligible"] for item in items)
+        cluster_changes = {
+            "independent_source_count": independent_count,
+            "content_type": "promotion" if not trend_eligible else "editorial_news",
+            "trend_eligible": trend_eligible,
+        }
+        if version:
+            cluster_changes["verification_version"] = version
+        cluster = self.clusters.update(cluster_id, cluster_changes)
+        trend = self.trend_service.recalculate(cluster_id)
+        self.images.collect_for_cluster(cluster_id, items)
+        return {
+            "cluster": cluster,
+            "items": items,
+            "independent_source_count": independent_count,
+            "trend": trend,
         }
 
     def _representative_quality(self, member: dict) -> tuple[int, int]:

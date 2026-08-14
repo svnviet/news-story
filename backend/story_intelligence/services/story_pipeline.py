@@ -4,9 +4,7 @@ from datetime import datetime, timezone
 
 from story_intelligence.clustering.cluster_service import ClusterService
 from story_intelligence.facts.fact_sheet_service import FactSheetService
-from story_intelligence.images import ClusterImageCollector
 from story_intelligence.repositories import (
-    ClusterImageRepository,
     ClusterRepository,
     FactSheetRepository,
     MembershipRepository,
@@ -14,25 +12,15 @@ from story_intelligence.repositories import (
     SourceItemRepository,
 )
 from story_intelligence.scripting.script_service import ScriptService
-from story_intelligence.trending.trend_calculator import TrendCalculator
-from story_intelligence.trending.trend_service import TrendService
-
-from .content_intelligence import ContentTypeDetector, SyndicationDetector
-from .snapshot_service import SnapshotService
 
 
 class StoryPipeline:
     def __init__(self, db, facts_service=None):
         self.db = db
-        self.snapshot_service = SnapshotService(db)
-        self.content_types = ContentTypeDetector()
-        self.syndication = SyndicationDetector()
         self.sources, self.clusters, self.memberships = SourceItemRepository(db), ClusterRepository(db), MembershipRepository(db)
         self.cluster_service = ClusterService(self.sources, self.clusters, self.memberships)
-        self.trends = TrendService(self.clusters, self.memberships, TrendCalculator())
         self.facts = facts_service or FactSheetService(FactSheetRepository(db))
         self.scripts = ScriptService(ScriptRepository(db))
-        self.images = ClusterImageCollector(db, ClusterImageRepository(db))
 
     async def process_new_item(self, source_item_id):
         raw = self.sources.get(source_item_id)
@@ -49,41 +37,8 @@ class StoryPipeline:
         prior = self.db.story_runs.find_one({"source_item_id": raw["_id"], "input_hash": digest, "status": "completed"})
         result = self.cluster_service.process_source_item(source_item_id)
         cluster_id = result["cluster_id"]
-        cluster = self.clusters.get(cluster_id)
-        items = self.memberships.list_for_cluster(cluster_id, include_items=True)
-        for item in items:
-            snapshot = self.snapshot_service.get(item)
-            item["snapshot_text"] = self.snapshot_service.clean_text(snapshot)
-            content = self.content_types.detect(item.get("title_raw", ""), item["snapshot_text"] or item.get("summary_raw", ""))
-            item.update(content)
-        self.syndication.group(items)
-        for item in items:
-            self.db.source_items.update_one(
-                {"_id": item["_id"]},
-                {
-                    "$set": {
-                        "content_intelligence": {
-                            "content_type": item["content_type"],
-                            "trend_eligible": item["trend_eligible"],
-                            "markers": item["markers"],
-                            "syndication_group_id": item["syndication_group_id"],
-                        },
-                        "syndication_group_id": item["syndication_group_id"],
-                    }
-                },
-            )
-        independent_count = len({item["syndication_group_id"] for item in items})
-        trend_eligible = any(item["trend_eligible"] for item in items)
-        cluster = self.clusters.update(
-            cluster_id,
-            {
-                "independent_source_count": independent_count,
-                "content_type": "promotion" if not trend_eligible else "editorial_news",
-                "trend_eligible": trend_eligible,
-            },
-        )
-        trend = self.trends.recalculate(cluster_id)
-        self.images.collect_for_cluster(cluster_id, items)
+        enrichment = self.cluster_service.verify_and_enrich(cluster_id)
+        cluster, items, trend = enrichment["cluster"], enrichment["items"], enrichment["trend"]
         sheet = self.facts.generate(cluster, items)
         script = self.scripts.generate(sheet, items)
         output = {

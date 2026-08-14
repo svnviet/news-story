@@ -7,7 +7,7 @@ from story_intelligence.context.worker import ContextWorker
 from story_intelligence.facts.fact_sheet_service import FactSheetService
 from story_intelligence.facts.llm_fact_extractor import ClusterFactExtraction, EvidenceCitation, FactCandidate
 from story_intelligence.repositories import FactSheetRepository, ensure_indexes
-from story_intelligence.verification.worker import VerificationWorker
+from story_intelligence.verification.worker import VERIFICATION_VERSION, VerificationWorker
 
 
 class _FakeExtractor:
@@ -77,6 +77,8 @@ def test_cluster_worker_processes_only_normalized_item():
     verified = VerificationWorker(db).run(limit=1)
     assert verified["completed"] == 1
     assert db.context_jobs.count_documents({"status": "pending"}) == 1
+    assert db.story_clusters.find_one({})["verification_version"] == VERIFICATION_VERSION
+    assert db.source_items.find_one({"_id": "item-1"})["content_intelligence"]["version"] == VERIFICATION_VERSION
 
     facts_service = FactSheetService(FactSheetRepository(db), extractor=_FakeExtractor())
     context = ContextWorker(db, facts_service=facts_service).run(limit=1)

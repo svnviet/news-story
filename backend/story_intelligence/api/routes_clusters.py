@@ -43,7 +43,7 @@ def create_cluster_router(pipeline) -> APIRouter:
     @router.post("/story-clusters/{cluster_id}/recalculate")
     def recalculate(cluster_id: str):
         cluster = pipeline.cluster_service.recalculate_cluster_metadata(cluster_id)
-        trend = pipeline.trends.recalculate(cluster_id)
+        trend = pipeline.cluster_service.trend_service.recalculate(cluster_id)
         items = pipeline.memberships.list_for_cluster(cluster_id, include_items=True)
         sheet = pipeline.facts.generate(cluster, items, force=True)
         return MongoJSONResponse({"cluster": cluster, "trend": trend, "fact_sheet": sheet})
