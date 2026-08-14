@@ -1,0 +1,19 @@
+[tool.pytest.ini_options]
+markers = [
+  "layer: isolated direct-contract layer test",
+  "integration: exactly one producer-consumer boundary",
+  "pipeline: reviewed multi-stage journey",
+  "regression: permanent reproducer for a confirmed bug",
+  "determinism: semantic, serialization, ID, or hash stability",
+  "diagnostic: frozen-corpus integrity or drift diagnostic",
+  "slow: test excluded from the PR-fast profile",
+  "source_snapshot: SourceSnapshot or ingestion ownership",
+  "evidence: EvidenceUnit construction ownership",
+  "entity_extraction: Entity Extraction ownership",
+  "entity_linking: Entity Linking ownership",
+  "action_extraction: Action Extraction ownership",
+  "fact_grounding: Fact Grounding or classification ownership",
+  "fact_relationships: Fact Relationships ownership",
+  "story_assembly: planned Story/Event Assembly ownership",
+  "test_id(value): stable machine-readable test case ID",
+]

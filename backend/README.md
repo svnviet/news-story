@@ -17,6 +17,22 @@ python setup_indexes.py
 pytest
 ```
 
+### Running tests fast
+
+Every test is auto-tagged with a level (`layer`/`integration`/`pipeline`/
+`regression`/`determinism`/`diagnostic`) and, for the entity/fact pipeline,
+a stage (`entity_extraction`, `fact_grounding`, etc.) — see
+`docs/intelligence/test-architecture.md` for the full taxonomy. Scope a run
+to just the stage you're editing instead of the whole suite:
+
+```bash
+# pr-fast: one stage, skip slow tests -- e.g. 94 of 229 collected tests
+# when scoped to entity_extraction, instead of the full run
+pytest -q -m "(layer or integration or regression) and entity_extraction and not slow"
+
+# nightly / release profiles: see docs/intelligence/test-architecture.md
+```
+
 Use the shared database client:
 
 ```python

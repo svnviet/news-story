@@ -7,6 +7,17 @@ import pytest
 
 _ID = re.compile(r"^(?:EV|EE|EL|AE|FG|FR|SA|CI|E2E|REG|DET|DIA|LEGACY)-[A-Z0-9]+(?:-[A-Z0-9]+)*$")
 
+# Tests that exercise more than one pipeline/* module (a worker orchestrating
+# several stages, or an API route boundary sitting in front of a service) --
+# these don't own a single module's invariants, so they're integration, not
+# layer, even though their path doesn't match the older "/contract/" rule.
+_SHARED_MODULE_TESTS = (
+    "tests/test_cluster_worker.py",
+    "tests/test_routes_dashboard.py",
+    "tests/test_routes_video.py",
+    "tests/test_routes_fact_sheets.py",
+)
+
 
 def historical_test_id(nodeid: str) -> str:
     digest = hashlib.sha256(nodeid.encode("utf-8")).hexdigest()[:8].upper()
@@ -43,6 +54,8 @@ def infer_markers(nodeid: str) -> tuple[str, ...]:
     if "/contract/" in path:
         level = "integration"
     elif path.endswith("fact_relationships/test_relationship_builder.py"):
+        level = "integration"
+    elif any(path.endswith(shared) for shared in _SHARED_MODULE_TESTS):
         level = "integration"
     elif "/pipeline/" in path or "test_pipeline.py" in path:
         level = "pipeline"
