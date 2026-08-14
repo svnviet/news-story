@@ -10,6 +10,7 @@ from story_intelligence.repositories import (
     MembershipRepository,
     ScriptRepository,
     SourceItemRepository,
+    VideoJobRepository,
 )
 from story_intelligence.scripting.script_service import ScriptService
 
@@ -21,6 +22,7 @@ class StoryPipeline:
         self.cluster_service = ClusterService(self.sources, self.clusters, self.memberships)
         self.facts = facts_service or FactSheetService(FactSheetRepository(db))
         self.scripts = ScriptService(ScriptRepository(db))
+        self.video_jobs = VideoJobRepository(db)
 
     async def process_new_item(self, source_item_id):
         raw = self.sources.get(source_item_id)

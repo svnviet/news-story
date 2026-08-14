@@ -27,7 +27,7 @@ def _story_api_double(database):
     pipeline = StoryPipeline(database)
     api = FastAPI()
     api.include_router(create_router(pipeline))
-    api.include_router(create_dashboard_router(pipeline, database))
+    api.include_router(create_dashboard_router(pipeline))
     test_client = TestClient(api)
 
     def call(method, path, **kwargs):

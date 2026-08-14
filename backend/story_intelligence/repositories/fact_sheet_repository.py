@@ -18,5 +18,16 @@ class FactSheetRepository:
         document["_id"] = result.inserted_id
         return document
 
+    def replace_fact(self, fact_sheet_id, fact_id, changes):
+        sheet = self.get(fact_sheet_id)
+        if not sheet:
+            return None
+        for field in ("confirmed_facts", "single_source_facts"):
+            for fact in sheet.get(field, []):
+                if fact["fact_id"] == fact_id:
+                    fact.update(changes)
+        self.collection.replace_one({"_id": sheet["_id"]}, sheet)
+        return sheet
+
     def ensure_indexes(self):
         self.collection.create_index([("cluster_id", 1), ("revision", 1)], unique=True)

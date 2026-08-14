@@ -4,6 +4,7 @@ from .image_repository import ClusterImageRepository
 from .membership_repository import MembershipRepository
 from .script_repository import ScriptRepository
 from .source_item_repository import SourceItemRepository
+from .video_job_repository import VideoJobRepository
 
 
 def ensure_indexes(db):
@@ -13,6 +14,7 @@ def ensure_indexes(db):
         FactSheetRepository(db),
         ScriptRepository(db),
         ClusterImageRepository(db),
+        VideoJobRepository(db),
     ):
         repository.ensure_indexes()
     db.story_runs.create_index(
