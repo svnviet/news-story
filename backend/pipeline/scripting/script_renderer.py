@@ -1,5 +1,4 @@
 import html
-import re
 
 from .duration_validator import ScriptDurationValidator
 from .script_context_builder import ScriptContextBuilder
@@ -160,57 +159,22 @@ class ScriptRenderer:
 
     @staticmethod
     def _fact_narration(fact):
-        subject = html.unescape(str(fact.get("subject") or "Nguồn tin")).strip().rstrip(".,;:")
-        predicate = str(fact.get("predicate") or "ghi nhận").strip()
-        value = html.unescape(str(fact.get("value") or "")).strip().rstrip(".")
-        full_text = f"{subject} {value}"
-        if predicate == "kỷ luật":
-            names = re.findall(r"\b(?:ông\s+)?([A-ZĐ][\wÀ-ỹ'-]+(?:\s+[A-ZĐ][\wÀ-ỹ'-]+){2,4})", value)
-            if len(names) >= 2:
-                authority = re.sub(r"\s+(?:xem xét|thi hành).*", "", subject, flags=re.IGNORECASE)
-                return f"{authority} đang xem xét kỷ luật hai cán bộ {names[0]} và {names[1]}."
-            return f"Nội dung kỷ luật liên quan đến {value}."
-        if predicate == "chủ trì":
-            person = re.search(r"\bông\s+([A-ZĐ][\wÀ-ỹ'-]+(?:\s+[A-ZĐ][\wÀ-ỹ'-]+){2,4})", value)
-            if person:
-                return f"Kỳ họp của Ủy ban Kiểm tra Tỉnh ủy Lạng Sơn do ông {person.group(1)} chủ trì."
-        if predicate == "khởi tố":
-            count = re.search(r"\b(\d+)\s+bị can\b", value, re.IGNORECASE)
-            if count:
-                return f"Công an tỉnh Lạng Sơn đã khởi tố {count.group(1)} bị can trong vụ án liên quan tiền công đức."
-        if predicate == "xác định":
-            year = re.search(r"\btừ năm\s+(\d{4})", value, re.IGNORECASE)
-            amount = re.search(r"\b(?:gần|hơn|khoảng)?\s*\d+(?:[.,]\d+)?\s*tỷ đồng", value, re.IGNORECASE)
-            if amount:
-                period = f" từ năm {year.group(1)}" if year else ""
-                return f"Cơ quan điều tra xác định số tiền bị chiếm đoạt{period} là {amount.group(0).strip()}."
-        if predicate == "vi phạm" and "2 cán bộ" in full_text.casefold():
-            return "Ủy ban Kiểm tra Tỉnh ủy cho rằng hai cán bộ đã vi phạm quy định và gây hậu quả nghiêm trọng."
-        if predicate == "được nêu tên":
-            return f"Hai cán bộ được nêu tên là {subject}."
-        if predicate == "cho biết":
-            personnel = re.search(r"khoảng\s+(\d+)\s+lượt cán bộ", value, re.IGNORECASE)
-            if personnel:
-                return (
-                    f"Khoảng {personnel.group(1)} lượt cán bộ, chiến sĩ cùng nhiều xe chữa cháy chuyên dụng "
-                    "đã được huy động để dập lửa."
-                )
-            if "khống chế" in value.casefold() and "bãi rác" in value.casefold():
-                return "Đơn vị quản lý cho biết đám cháy tại bãi rác Nghi Yên đã được khống chế, dù khói vẫn còn âm ỉ."
-        if predicate == "huy động":
-            people = re.search(r"(?:khoảng\s+)?(\d+)\s+người", value, re.IGNORECASE)
-            if people:
-                return f"Khoảng {people.group(1)} người cùng máy móc cơ giới đã được huy động để khống chế đám cháy."
-        # Facts outside the hardcoded predicates above (i.e. most topics other than
-        # the disciplinary/corruption-case stories these were written for) used to
-        # fall through to a subject/predicate/value template reconstruction here,
-        # which reads as broken, robotic Vietnamese ("X cung cấp thông tin về việc
-        # Y; nội dung chính là Z") and is unusable for TTS. `sentence` is already a
-        # clean, grammatical rendering of the same fact - prefer it whenever present,
-        # and keep the reconstruction only as a last resort if it's ever missing.
+        # Used to special-case ~8 predicates ("kỷ luật", "chủ trì", "khởi tố", ...)
+        # with hand-written regex rewrites, each overfit to one specific past story
+        # (a Lạng Sơn disciplinary case, a fire, a corruption case) -- they matched
+        # on predicate string alone, so any new fact sharing a predicate word (e.g.
+        # a *different* "chủ trì" event) risked getting that old story's hardcoded
+        # phrasing. `sentence` is already a clean, grammatical, LLM-produced
+        # rendering of the fact (facts/llm_fact_extractor.py) -- prefer it always,
+        # keeping the compact reconstruction only as a last resort if it's ever
+        # missing (it reads as robotic Vietnamese and is unusable for TTS, but is
+        # better than nothing).
         sentence = fact.get("sentence")
         if sentence:
             return sentence
+        subject = html.unescape(str(fact.get("subject") or "Nguồn tin")).strip().rstrip(".,;:")
+        predicate = str(fact.get("predicate") or "ghi nhận").strip()
+        value = html.unescape(str(fact.get("value") or "")).strip().rstrip(".")
         if value:
             compact_value = " ".join(value.split()[:24]).rstrip(" ,;:")
             return f"{subject} cung cấp thông tin về việc {predicate}; nội dung chính là {compact_value}."

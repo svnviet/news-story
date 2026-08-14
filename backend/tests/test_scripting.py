@@ -128,7 +128,26 @@ def test_script_project_keeps_relevant_detail_context_with_citations():
     assert all("quảng bá" not in passage["text"] for passage in context["source_passages"])
 
 
-def test_renderer_narrates_reported_fire_response_without_double_cho_biet():
+def test_fact_narration_always_prefers_the_llm_produced_sentence():
+    """No more per-predicate regex rewriting (script_renderer.py::_fact_narration
+    used to hardcode ~8 predicates overfit to specific past stories, e.g. "cho
+    biết" was rewritten only for one particular fire-response article and would
+    misfire on any other "cho biết" fact sharing that predicate word). `sentence`
+    -- already a clean rendering from facts/llm_fact_extractor.py -- now always
+    wins, regardless of predicate."""
+    narration = ScriptRenderer._fact_narration(
+        {
+            "subject": "Thượng tá Lê Thanh Bình",
+            "predicate": "cho biết",
+            "value": "đơn vị đã huy động khoảng 200 lượt cán bộ chiến sĩ cùng nhiều xe chữa cháy chuyên dụng dập lửa",
+            "sentence": "Thượng tá Lê Thanh Bình cho biết đơn vị đã huy động khoảng 200 lượt cán bộ chiến sĩ dập lửa.",
+        }
+    )
+
+    assert narration == "Thượng tá Lê Thanh Bình cho biết đơn vị đã huy động khoảng 200 lượt cán bộ chiến sĩ dập lửa."
+
+
+def test_fact_narration_falls_back_to_reconstruction_when_sentence_missing():
     narration = ScriptRenderer._fact_narration(
         {
             "subject": "Thượng tá Lê Thanh Bình",
@@ -138,7 +157,7 @@ def test_renderer_narrates_reported_fire_response_without_double_cho_biet():
     )
 
     assert "200 lượt cán bộ" in narration
-    assert "cho biết" not in narration
+    assert "Thượng tá Lê Thanh Bình" in narration
 
 
 def test_speech_formatter_expands_common_vietnamese_abbreviations_and_symbols():
