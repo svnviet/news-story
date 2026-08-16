@@ -90,7 +90,7 @@ class FactSheetService:
                         {
                             "value": value,
                             "source_item_ids": [
-                                items_by_id[sid]["_id"]
+                                str(items_by_id[sid]["_id"])
                                 for gfact in facts_for_value
                                 for sid in gfact.source_item_ids
                                 if sid in items_by_id
@@ -108,7 +108,7 @@ class FactSheetService:
             if gfact.local_id in conflicted_local_ids:
                 continue
             source_ids = {items_by_id[sid]["source_id"] for sid in gfact.source_item_ids if sid in items_by_id}
-            citation_ids = [items_by_id[sid]["_id"] for sid in gfact.source_item_ids if sid in items_by_id]
+            citation_ids = [str(items_by_id[sid]["_id"]) for sid in gfact.source_item_ids if sid in items_by_id]
             if not citation_ids:
                 continue
             status = "confirmed" if len(source_ids) >= 2 else "single_source"

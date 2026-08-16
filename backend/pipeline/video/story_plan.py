@@ -60,7 +60,16 @@ def build_story_plan(db, cluster, plan):
             # Kept short: only the first ~5 facts ever reach the (fake)
             # generator's narration (see _estimated_target_duration_seconds).
             "statement": item["sentence_raw"].strip()[:220],
-            "source_ids": item.get("source_ids") or [cluster_id],
+            # Must match the single sources[] entry's "source_id" below
+            # (cluster_id) -- vimo-ai validates every fact.source_ids value
+            # resolves to a sources[] entry, and rejects the request
+            # otherwise ("Unknown source_id"). item.get("source_ids") holds
+            # the underlying per-article MongoDB item ids (see
+            # fact_sheet_service.py's citation_source_item_ids), which don't
+            # appear in sources[] under the current one-representative-
+            # article-per-cluster simplification (see the comment below) --
+            # using them here was the bug, not just their bson.ObjectId type.
+            "source_ids": [cluster_id],
             "certainty": _CERTAINTY_TO_STORY_PLAN.get(item.get("certainty"), "uncertain"),
         }
         for section in (plan or {}).get("sections") or []
