@@ -8,6 +8,8 @@ so templates that call e.g. run.started_at.strftime(...) keep working
 unchanged, same as when story_intelligence was called in-process.
 """
 
+import logging
+
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -50,6 +52,33 @@ def handle_not_found(request: Request, exc: StoryIntelligenceError):
     # without this handler, e.g. an invalid template_id on generate-script
     # (routes_fact_sheets.py) surfaces as an unhandled 500 instead of a 404.
     return MongoJSONResponse({"detail": str(exc) or type(exc).__name__}, status_code=404)
+
+
+@app.exception_handler(Exception)
+def handle_unexpected_error(request: Request, exc: Exception):
+    # Without a catch-all handler, an unhandled exception (e.g. a missing
+    # ANTHROPIC_API_KEY blowing up fact-sheet/script-plan generation)
+    # propagates past CORSMiddleware entirely and Starlette's own default
+    # 500 response carries no CORS headers -- the browser then blocks it as
+    # a cross-origin failure, and fetch() throws, so the frontend shows a
+    # misleading "cannot connect to the API" instead of the real error.
+    #
+    # Registering a handler for `Exception` (as opposed to a specific
+    # subclass like StoryIntelligenceError below) does NOT route the
+    # response back through CORSMiddleware: Starlette's
+    # build_middleware_stack() special-cases handlers for `Exception`/500,
+    # wiring them into ServerErrorMiddleware, which sits OUTSIDE all user
+    # middleware (including CORSMiddleware) in the stack. So this response
+    # needs its CORS header set by hand.
+    logging.getLogger(__name__).exception("Unhandled error in %s %s", request.method, request.url.path)
+    response = MongoJSONResponse({"detail": str(exc) or type(exc).__name__}, status_code=500)
+    origin = request.headers.get("origin")
+    if config.STORY_API_CORS_ORIGINS == "*":
+        response.headers["Access-Control-Allow-Origin"] = "*"
+    elif origin and origin in config.STORY_API_CORS_ORIGINS.split(","):
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Vary"] = "Origin"
+    return response
 
 
 app.include_router(create_router(pipeline), dependencies=[Depends(verify_token)])

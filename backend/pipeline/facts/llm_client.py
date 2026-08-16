@@ -24,6 +24,17 @@ class LLMEmptyResponseError(RuntimeError):
     """The model returned no parseable text content block."""
 
 
+class LLMNotConfiguredError(RuntimeError):
+    """ANTHROPIC_API_KEY is unset -- LLM-backed features are disabled.
+
+    Deliberately raised before ever touching the Anthropic SDK, so this
+    surfaces as one clear message instead of the SDK's own
+    "Could not resolve authentication method" TypeError deep in its request
+    building -- both to callers/tests and, via api/app.py's catch-all
+    exception handler, to the frontend.
+    """
+
+
 @lru_cache(maxsize=1)
 def _client() -> anthropic.Anthropic:
     # Lazy/cached construction: importing this module must not require
@@ -48,6 +59,10 @@ def call_structured(
     output) -- callers run inside `ContextWorker`'s per-job try/except, which
     already treats any exception as a failed, retryable job.
     """
+    if not Config.ANTHROPIC_API_KEY:
+        raise LLMNotConfiguredError(
+            "ANTHROPIC_API_KEY is not set -- LLM-backed fact extraction is disabled in this environment."
+        )
     response = _client().messages.parse(
         model=model or Config.FACT_EXTRACTION_MODEL,
         max_tokens=max_tokens,
