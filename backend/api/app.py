@@ -8,7 +8,9 @@ so templates that call e.g. run.started_at.strftime(...) keep working
 unchanged, same as when story_intelligence was called in-process.
 """
 
+import asyncio
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,6 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from settings.exceptions import StoryIntelligenceError
 from settings import Config
 from settings.db import get_db
+from services.pipeline_scheduler import run_forever
 from services.story_pipeline import StoryPipeline
 
 from . import create_router
@@ -36,7 +39,21 @@ db = get_db("core")
 pipeline = StoryPipeline(db)
 pipeline.clustering_feedback.ensure_indexes()
 
-app = FastAPI(title="story_intelligence", default_response_class=MongoJSONResponse)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Runs Story Intelligence's pipeline stages (feature extraction ->
+    # clustering -> verification -> context) on an interval, in-process --
+    # replaces the standalone story-pipeline container. See
+    # services/pipeline_scheduler.py.
+    task = asyncio.create_task(
+        run_forever(db, config.STORY_PIPELINE_INTERVAL_SECONDS, bool(config.ANTHROPIC_API_KEY))
+    )
+    yield
+    task.cancel()
+
+
+app = FastAPI(title="story_intelligence", default_response_class=MongoJSONResponse, lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"] if config.STORY_API_CORS_ORIGINS == "*" else config.STORY_API_CORS_ORIGINS.split(","),

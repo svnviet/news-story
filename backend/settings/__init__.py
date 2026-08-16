@@ -56,6 +56,10 @@ class Config:
     # fake extractor, must be set before context_jobs runs for real.
     ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", default="")
     FACT_EXTRACTION_MODEL = os.environ.get("FACT_EXTRACTION_MODEL", default="claude-sonnet-5")
+    # How often api/app.py's lifespan task (services/pipeline_scheduler.py)
+    # re-runs the feature-extraction/clustering/verification/context stages.
+    # Replaces the old standalone story-pipeline container's shell loop.
+    STORY_PIPELINE_INTERVAL_SECONDS = int(os.environ.get("STORY_PIPELINE_INTERVAL_SECONDS", default="1800"))
     LOG_LEVEL = logging.DEBUG
     LOG_FORMAT = "('%(asctime)s - %(levelname)s - %(message)s')"
     logging.basicConfig(level=LOG_LEVEL, format=LOG_FORMAT, handlers=[logging.StreamHandler()])
