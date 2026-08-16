@@ -5,6 +5,6 @@
 // time, which doesn't work for that). Empty values here mean "fall back to
 // VITE_STORY_API_URL from .env" -- see src/api.ts.
 window.__ENV__ = {
-  STORY_API_URL: 'https://director-armstrong-prediction-lights.trycloudflare.com',
+  STORY_API_URL: '',
   STORY_API_TOKEN: '',
 }
