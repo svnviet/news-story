@@ -23,9 +23,36 @@ class FactSheetService:
         self.extractor = extractor or LocalFactExtractor()
 
     def generate(self, cluster: dict, items: list[dict], force: bool = False) -> dict:
-        # Cost control: this check must happen BEFORE building evidence units
-        # or calling the LLM (unlike the old regex pipeline, where the
-        # equivalent check happened after the -- cheap -- candidate work).
+        content_hash = self._build_content_hash(items)
+        latest = self._get_latest(cluster["cluster_id"])
+        if latest and latest.get("content_hash") == content_hash and not force:
+            return latest
+
+        evidence_units = self._build_evidence_units(items)
+        extraction = self.extractor.extract(evidence_units)
+        grounded_facts, conflicts, grounded_unknowns, diagnostics = ground_extraction(extraction, evidence_units)
+        items_by_id = {str(item["_id"]): item for item in items}
+
+        conflicting_facts, conflicted_local_ids = self._build_conflicting_facts(
+            grounded_facts, conflicts, items_by_id
+        )
+        confirmed, single = self._classify_facts(grounded_facts, conflicted_local_ids, items_by_id)
+        unknowns = self._build_unknowns(grounded_unknowns, items_by_id)
+        sheet = self._build_sheet(
+            cluster=cluster,
+            items=items,
+            latest=latest,
+            content_hash=content_hash,
+            confirmed=confirmed,
+            single=single,
+            conflicting_facts=conflicting_facts,
+            unknowns=unknowns,
+            diagnostics=diagnostics,
+        )
+        return self.repository.create(sheet) if self.repository else sheet
+
+    @staticmethod
+    def _build_content_hash(items: list[dict]) -> str:
         digest_input = [
             {
                 "id": str(i["_id"]),
@@ -35,18 +62,19 @@ class FactSheetService:
             }
             for i in items
         ]
-        content_hash = hashlib.sha256(
+        return hashlib.sha256(
             json.dumps(
                 {"extraction_version": FACT_EXTRACTION_VERSION, "items": digest_input},
                 sort_keys=True,
                 ensure_ascii=False,
             ).encode()
         ).hexdigest()
-        latest = self.repository.get_latest(cluster["cluster_id"]) if self.repository else None
-        if latest and latest.get("content_hash") == content_hash and not force:
-            return latest
 
-        evidence_units = [
+    def _get_latest(self, cluster_id: str) -> dict | None:
+        return self.repository.get_latest(cluster_id) if self.repository else None
+
+    def _build_evidence_units(self, items: list[dict]) -> list:
+        return [
             unit
             for item in items
             for unit in self.evidence.build(
@@ -58,11 +86,11 @@ class FactSheetService:
                 ],
             )
         ]
-        extraction = self.extractor.extract(evidence_units)
-        grounded_facts, conflicts, grounded_unknowns, diagnostics = ground_extraction(extraction, evidence_units)
 
-        items_by_id = {str(item["_id"]): item for item in items}
-
+    @staticmethod
+    def _build_conflicting_facts(
+        grounded_facts, conflicts, items_by_id: dict[str, dict]
+    ) -> tuple[list[dict], set[str]]:
         local_id_to_fact = {gfact.local_id: gfact for gfact in grounded_facts}
         conflicting_facts = []
         conflicted_local_ids: set[str] = set()
@@ -97,6 +125,12 @@ class FactSheetService:
                 }
             )
 
+        return conflicting_facts, conflicted_local_ids
+
+    @staticmethod
+    def _classify_facts(
+        grounded_facts, conflicted_local_ids: set[str], items_by_id: dict[str, dict]
+    ) -> tuple[list[dict], list[dict]]:
         confirmed, single = [], []
         for gfact in grounded_facts:
             if gfact.local_id in conflicted_local_ids:
@@ -119,14 +153,15 @@ class FactSheetService:
                     "status": status,
                 }
             )
-        # Confirmed facts first, then by corroboration strength -- the old
-        # fixed predicate-priority table doesn't apply to the LLM's free-form
-        # Vietnamese predicate field.
+        # Confirmed facts first, then by corroboration strength.
         confirmed.sort(key=lambda fact: -fact["independent_source_count"])
         single.sort(key=lambda fact: -fact["independent_source_count"])
         for index, fact in enumerate(confirmed + single, 1):
             fact["fact_id"] = f"fact_{index:03d}"
+        return confirmed, single
 
+    @staticmethod
+    def _build_unknowns(grounded_unknowns, items_by_id: dict[str, dict]) -> list[dict]:
         unknowns, seen_unknowns = [], set()
         for unknown in grounded_unknowns:
             key = (str(unknown.source_item_id), unknown.quote)
@@ -144,9 +179,23 @@ class FactSheetService:
                     "note": unknown.note,
                 }
             )
+        return unknowns
 
+    def _build_sheet(
+        self,
+        *,
+        cluster: dict,
+        items: list[dict],
+        latest: dict | None,
+        content_hash: str,
+        confirmed: list[dict],
+        single: list[dict],
+        conflicting_facts: list[dict],
+        unknowns: list[dict],
+        diagnostics,
+    ) -> dict:
         now = datetime.now(timezone.utc)
-        sheet = {
+        return {
             "cluster_id": cluster["cluster_id"],
             "revision": (latest or {}).get("revision", 0) + 1,
             "status": "draft" if confirmed or single else "insufficient_data",
@@ -181,7 +230,6 @@ class FactSheetService:
             "created_at": now,
             "updated_at": now,
         }
-        return self.repository.create(sheet) if self.repository else sheet
 
     @staticmethod
     def _build_timeline(facts: list[dict]) -> list[dict]:
