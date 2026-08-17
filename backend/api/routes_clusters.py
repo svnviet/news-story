@@ -40,12 +40,21 @@ def create_cluster_router(pipeline) -> APIRouter:
         cluster["memberships"] = pipeline.memberships.list_for_cluster(cluster_id, include_items=True)
         return MongoJSONResponse(cluster)
 
+    def _items_with_snapshots(cluster_id: str) -> list[dict]:
+        # Unlike verify_and_enrich/ContextWorker, list_for_cluster alone
+        # doesn't populate snapshot_text -- without this, fact generation
+        # below silently falls back to title+summary_raw (short RSS blurbs)
+        # instead of the full article body, producing sparse fact sheets.
+        items = pipeline.memberships.list_for_cluster(cluster_id, include_items=True)
+        for item in items:
+            item["snapshot_text"] = pipeline.cluster_service.snapshots.clean_text(pipeline.cluster_service.snapshots.get(item))
+        return items
+
     @router.post("/story-clusters/{cluster_id}/recalculate")
     def recalculate(cluster_id: str):
         cluster = pipeline.cluster_service.recalculate_cluster_metadata(cluster_id)
         trend = pipeline.cluster_service.trend_service.recalculate(cluster_id)
-        items = pipeline.memberships.list_for_cluster(cluster_id, include_items=True)
-        sheet = pipeline.facts.generate(cluster, items, force=True)
+        sheet = pipeline.facts.generate(cluster, _items_with_snapshots(cluster_id), force=True)
         return MongoJSONResponse({"cluster": cluster, "trend": trend, "fact_sheet": sheet})
 
     @router.post("/story-clusters/{cluster_id}/merge")
@@ -57,8 +66,6 @@ def create_cluster_router(pipeline) -> APIRouter:
         cluster = pipeline.clusters.get(cluster_id)
         if not cluster:
             raise HTTPException(404, "Cluster not found")
-        return MongoJSONResponse(
-            pipeline.facts.generate(cluster, pipeline.memberships.list_for_cluster(cluster_id, include_items=True), force=True)
-        )
+        return MongoJSONResponse(pipeline.facts.generate(cluster, _items_with_snapshots(cluster_id), force=True))
 
     return router
