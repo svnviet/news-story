@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from job_worker import enqueue_latest
+from job_worker import MANUAL_PRIORITY, enqueue_latest
 from repositories import MembershipRepository, SourceItemRepository
 from settings.exceptions import SourceItemNotFound
 
@@ -29,6 +29,7 @@ class PipelineJobSubmitter:
                 "source_item_key": item.get("source_item_key"),
                 "normalization_version": normalization.get("version"),
                 "trigger": "api",
+                "priority": MANUAL_PRIORITY,
             },
         )
         return self._item_job_view(self.db.cluster_jobs.find_one({"source_item_id": item["_id"]}))
@@ -38,13 +39,18 @@ class PipelineJobSubmitter:
 
     def submit_cluster_refresh(self, cluster_id: str, *, context_only=False, force=False) -> dict:
         collection = self.db.context_jobs if context_only else self.db.verification_jobs
-        enqueue_latest(collection, {"cluster_id": cluster_id}, {"trigger": "api", "force": force})
+        enqueue_latest(
+            collection,
+            {"cluster_id": cluster_id},
+            {"trigger": "manual", "force": force, "priority": MANUAL_PRIORITY},
+        )
         job = collection.find_one({"cluster_id": cluster_id})
         return {
             "job_id": str(job["_id"]),
             "cluster_id": cluster_id,
             "status": "pending",
             "stage": "context" if context_only else "verification",
+            "priority": job["priority"],
             "queued_at": job["queued_at"],
         }
 
@@ -62,6 +68,7 @@ class PipelineJobSubmitter:
             "job_id": str(job["_id"]),
             "cluster_id": cluster_id,
             "status": job.get("status", "pending"),
+            "priority": job.get("priority", 0),
             "queued_at": job.get("queued_at"),
             "stages": {"clustering": "completed", "verification": "not_queued", "context": "not_queued"},
         }
@@ -84,6 +91,7 @@ class PipelineJobSubmitter:
             "job_id": str(job["_id"]),
             "source_item_id": str(job["source_item_id"]),
             "status": job.get("status", "pending"),
+            "priority": job.get("priority", 0),
             "stages": {
                 "clustering": job.get("status", "pending"),
                 "verification": "not_queued",

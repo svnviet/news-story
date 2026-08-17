@@ -2,7 +2,7 @@
 
 import logging
 
-from job_worker import enqueue_latest
+from job_worker import SCHEDULE_PRIORITY, enqueue_latest
 from repositories import MembershipRepository
 
 logger = logging.getLogger(__name__)
@@ -36,6 +36,7 @@ class ScheduledJobSubmitter:
                         "source_item_key": item.get("source_item_key"),
                         "normalization_version": snapshot.get("normalization", {}).get("version"),
                         "trigger": "schedule",
+                        "priority": SCHEDULE_PRIORITY,
                     },
                 )
                 counters["queued"] += 1

@@ -5,6 +5,7 @@ import mongomock
 from pipeline.facts.fact_sheet_service import FactSheetService
 from pipeline.facts.local_fact_extractor import ClusterFactExtraction, EvidenceCitation, FactCandidate
 from pipeline.story_pipeline_worker import StoryPipelineWorker
+from job_worker import MANUAL_PRIORITY
 from repositories import FactSheetRepository, ensure_indexes
 from services.scheduled_job_submitter import ScheduledJobSubmitter
 from services.story_api_services import StoryApiServices
@@ -73,6 +74,10 @@ def test_api_submits_and_only_story_pipeline_worker_processes_the_job():
 
     assert completed.status_code == 200
     assert completed.json()["status"] in {"completed", "insufficient_data"}
+    assert db.cluster_jobs.find_one({"source_item_id": "a"})["priority"] == MANUAL_PRIORITY
+    cluster_id = completed.json()["cluster_id"]
+    assert db.verification_jobs.find_one({"cluster_id": cluster_id})["priority"] == MANUAL_PRIORITY
+    assert db.context_jobs.find_one({"cluster_id": cluster_id})["priority"] == MANUAL_PRIORITY
 
 
 def test_api_and_schedule_submit_to_the_same_cluster_job():

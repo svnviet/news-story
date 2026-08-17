@@ -55,7 +55,11 @@ class VerificationWorker(MongoJobWorker):
                 enqueue_latest(
                     self.db.context_jobs,
                     {"cluster_id": job["cluster_id"]},
-                    {"verification_job_id": job["_id"], "verification_version": VERIFICATION_VERSION},
+                    {
+                        "verification_job_id": job["_id"],
+                        "verification_version": VERIFICATION_VERSION,
+                        "priority": job.get("priority", 0),
+                    },
                 )
                 result = {
                     "cluster_id": job["cluster_id"],

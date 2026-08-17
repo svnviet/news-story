@@ -40,6 +40,7 @@ class ClusterWorker(MongoJobWorker):
                         "trigger_source_item_id": item["_id"],
                         "cluster_job_id": job["_id"],
                         "input_version": "cluster-v1",
+                        "priority": job.get("priority", 0),
                     },
                 )
                 self.finish(job, "completed", result=result)

@@ -4,6 +4,10 @@ from datetime import datetime, timedelta, timezone
 
 from pymongo import ReturnDocument
 
+SCHEDULE_PRIORITY = 0
+PIPELINE_PRIORITY = 50
+MANUAL_PRIORITY = 100
+
 
 class MongoJobWorker:
     def __init__(self, collection, max_attempts=3, lease_minutes=15):
@@ -23,7 +27,7 @@ class MongoJobWorker:
                 ],
             },
             {"$set": {"status": "processing", "started_at": now, "updated_at": now}, "$inc": {"attempts": 1}},
-            sort=[("queued_at", 1)],
+            sort=[("priority", -1), ("queued_at", 1)],
             return_document=ReturnDocument.AFTER,
         )
 
@@ -52,6 +56,7 @@ def enqueue_latest(collection, identity, payload):
             "$set": {
                 **identity,
                 **payload,
+                "priority": payload.get("priority", SCHEDULE_PRIORITY),
                 "status": "pending",
                 "attempts": 0,
                 "queued_at": now,
