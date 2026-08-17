@@ -4,9 +4,11 @@ import re
 from datetime import datetime, timezone
 
 from pipeline.preprocessing.evidence_builder import EvidenceUnitBuilder
+from settings import Config
 
 from .llm_fact_extractor import LLMFactExtractor
 from .llm_fact_grounder import ground_extraction
+from .local_fact_extractor import LocalFactExtractor
 
 # Bumped from "fact-extraction-v2" because fact identification/consolidation
 # now comes from an LLM call (see llm_fact_extractor.py) instead of the old
@@ -26,7 +28,9 @@ class FactSheetService:
     def __init__(self, repository=None, extractor=None):
         self.repository = repository
         self.evidence = EvidenceUnitBuilder()
-        self.extractor = extractor or LLMFactExtractor()
+        self.extractor = extractor or (
+            LocalFactExtractor() if Config.FACT_EXTRACTION_MODE == "local" else LLMFactExtractor()
+        )
 
     def generate(self, cluster: dict, items: list[dict], force: bool = False) -> dict:
         # Cost control: this check must happen BEFORE building evidence units
