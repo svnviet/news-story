@@ -83,12 +83,12 @@ stages) on a schedule:
 python story_pipeline_worker.py
 ```
 
-Vietnamese entity/fact extraction is local, no-LLM (`pipeline/facts/local_fact_extractor.py`
-— every evidence unit becomes its own single-source fact, verbatim, with no
-subject/predicate parsing, cross-source dedup, or conflict/unknown detection)
-behind a deterministic anti-hallucination grounding gate — every citation
-must be a verbatim quote from the source evidence or it's dropped. Editorial
-review still matters for ambiguous language and nuanced contradictions.
+Vietnamese fact extraction is local and no-LLM. `LocalFactExtractor` emits
+sentence-scoped candidates, the deterministic grounding gate verifies every
+citation, then `FactResolutionService` filters non-statements, groups
+conservative cross-source matches, resolves explicit event dates, and assigns
+priority with auditable reason codes. Editorial review still matters for
+ambiguous language and nuanced contradictions.
 
 ## Script Plan
 

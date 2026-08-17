@@ -1,10 +1,9 @@
 """No-LLM fact extraction -- the sole fact extractor used by FactSheetService.
 
 Every EvidenceUnit is already sentence-scoped, so each one is emitted verbatim
-as its own single-source FactCandidate. Deliberately does none of what a
-cross-source LLM pass would do: no subject/predicate parsing, no cross-source
-dedup/consolidation, no conflict detection, no "pending finality" unknowns --
-every fact ends up `single_source` in FactSheetService, never `confirmed`.
+as its own FactCandidate. This extractor deliberately performs no semantic
+parsing. The downstream FactResolutionService filters non-statements, resolves
+time, groups conservative cross-source matches, and ranks the surviving facts.
 """
 
 from typing import Literal

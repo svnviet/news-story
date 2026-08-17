@@ -7,8 +7,9 @@ from pipeline.preprocessing.evidence_builder import EvidenceUnitBuilder
 
 from .llm_fact_grounder import ground_extraction
 from .local_fact_extractor import LocalFactExtractor
+from .fact_resolution_service import FACT_RESOLUTION_VERSION, FactResolutionService
 
-FACT_EXTRACTION_VERSION = "fact-extraction-v3-local"
+FACT_EXTRACTION_VERSION = "fact-extraction-v4-local-resolution"
 
 _DATE_TOKEN = re.compile(
     r"^(?:(?P<day>\d{1,2})[/-](?P<month>\d{1,2})(?:[/-](?P<year>\d{2,4}))?"
@@ -17,10 +18,11 @@ _DATE_TOKEN = re.compile(
 
 
 class FactSheetService:
-    def __init__(self, repository=None, extractor=None):
+    def __init__(self, repository=None, extractor=None, resolver=None):
         self.repository = repository
         self.evidence = EvidenceUnitBuilder()
         self.extractor = extractor or LocalFactExtractor()
+        self.resolver = resolver or FactResolutionService()
 
     def generate(self, cluster: dict, items: list[dict], force: bool = False) -> dict:
         content_hash = self._build_content_hash(items)
@@ -36,7 +38,12 @@ class FactSheetService:
         conflicting_facts, conflicted_local_ids = self._build_conflicting_facts(
             grounded_facts, conflicts, items_by_id
         )
-        confirmed, single = self._classify_facts(grounded_facts, conflicted_local_ids, items_by_id)
+        resolved_facts = self.resolver.resolve(
+            [fact for fact in grounded_facts if fact.local_id not in conflicted_local_ids],
+            items_by_id=items_by_id,
+            cluster=cluster,
+        )
+        confirmed, single = self._classify_facts(resolved_facts, set(), items_by_id)
         unknowns = self._build_unknowns(grounded_unknowns, items_by_id)
         sheet = self._build_sheet(
             cluster=cluster,
@@ -151,6 +158,14 @@ class FactSheetService:
                     "independent_source_count": len(source_ids),
                     "confidence": 0.9 if status == "confirmed" else 0.6,
                     "status": status,
+                    "fact_key": getattr(gfact, "fact_key", None),
+                    "event_time": getattr(gfact, "event_time", None),
+                    "temporal_status": getattr(gfact, "temporal_status", "UNKNOWN"),
+                    "priority": {
+                        "score": getattr(gfact, "priority_score", 0.0),
+                        "level": getattr(gfact, "priority_level", "supporting"),
+                        "reasons": getattr(gfact, "priority_reasons", []),
+                    },
                 }
             )
         # Confirmed facts first, then by corroboration strength.
@@ -227,6 +242,7 @@ class FactSheetService:
             ],
             "content_hash": content_hash,
             "extraction_version": FACT_EXTRACTION_VERSION,
+            "resolution_version": FACT_RESOLUTION_VERSION,
             "created_at": now,
             "updated_at": now,
         }

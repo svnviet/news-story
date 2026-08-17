@@ -1,7 +1,5 @@
 from datetime import datetime, timezone
 
-from pymongo import UpdateOne
-
 from .source_item_repository import mongo_id
 
 
@@ -61,9 +59,10 @@ class MembershipRepository:
         return old
 
     def merge(self, source, target):
-        operations = [UpdateOne({"_id": m["_id"]}, {"$set": {"cluster_id": target}}) for m in self.list_for_cluster(source)]
-        if operations:
-            self.collection.bulk_write(operations)
+        return self.collection.update_many(
+            {"cluster_id": source, "active": True},
+            {"$set": {"cluster_id": target}},
+        ).modified_count
 
     def ensure_indexes(self):
         self.collection.create_index([("source_item_id", 1)], unique=True, partialFilterExpression={"active": True})

@@ -58,7 +58,13 @@ def create_cluster_router(pipeline) -> APIRouter:
 
     @router.post("/story-clusters/{cluster_id}/merge")
     def merge(cluster_id: str, body: MergeRequest):
-        return MongoJSONResponse(pipeline.cluster_service.merge_clusters(cluster_id, body.target_cluster_id))
+        cluster = pipeline.cluster_service.merge_clusters(cluster_id, body.target_cluster_id)
+        # Memberships leave the source and enter the target, so both stored
+        # projections must be invalidated and rebuilt.
+        for affected_cluster_id in dict.fromkeys((cluster_id, body.target_cluster_id)):
+            pipeline.jobs.submit_cluster_refresh(affected_cluster_id, force=True)
+        pipeline.wake_pipeline_worker()
+        return MongoJSONResponse(cluster)
 
     @router.post("/story-clusters/{cluster_id}/fact-sheet", status_code=202)
     async def fact_sheet(cluster_id: str):
