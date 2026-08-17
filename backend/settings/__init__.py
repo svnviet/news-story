@@ -50,8 +50,8 @@ class Config:
     # onto a shared/production host.
     VIMO_AI_URL = os.environ.get("VIMO_AI_URL", default="http://127.0.0.1:8000")
     YB_INTEGRATION_URL = os.environ.get("YB_INTEGRATION_URL", default="http://127.0.0.1:8002")
-    # How often api/app.py's lifespan task (services/pipeline_scheduler.py)
-    # re-runs the feature-extraction/clustering/verification/context stages.
+    # How often api/app.py's single StoryPipelineWorker checks scheduled
+    # inputs and drains clustering/verification/context queues.
     # Replaces the old standalone story-pipeline container's shell loop.
     STORY_PIPELINE_INTERVAL_SECONDS = int(os.environ.get("STORY_PIPELINE_INTERVAL_SECONDS", default="1800"))
     LOG_LEVEL = logging.DEBUG

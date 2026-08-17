@@ -19,6 +19,14 @@ export class ApiError extends Error {
   }
 }
 
+export interface PipelineJob {
+  job_id: string
+  status: 'pending' | 'queued' | 'processing' | 'completed' | 'insufficient_data' | 'failed'
+  cluster_id?: string
+  stage?: string
+  stages?: Record<string, string>
+}
+
 // bson.json_util (server side) encodes ObjectId/datetime as MongoDB extended
 // JSON: {"$oid": "..."} / {"$date": "..."}. Unwrap both to plain strings so
 // components can treat every id/date as a normal string.
@@ -130,8 +138,22 @@ export function removeMembership(clusterId: string, sourceItemId: string): Promi
   )
 }
 
-export function generateFactSheet(clusterId: string): Promise<unknown> {
-  return request(`/story-clusters/${encodeURIComponent(clusterId)}/fact-sheet`, { method: 'POST' })
+export function getPipelineJob(jobId: string): Promise<PipelineJob> {
+  return request(`/story-intelligence/pipeline-jobs/${encodeURIComponent(jobId)}`)
+}
+
+async function waitForPipelineJob(jobId: string): Promise<PipelineJob> {
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const run = await getPipelineJob(jobId)
+    if (['completed', 'insufficient_data', 'failed'].includes(run.status)) return run
+    await new Promise((resolve) => window.setTimeout(resolve, 500))
+  }
+  throw new ApiError(408, 'Pipeline vẫn đang xử lý. Vui lòng tải lại sau.')
+}
+
+export async function generateFactSheet(clusterId: string): Promise<PipelineJob> {
+  const job = await request<PipelineJob>(`/story-clusters/${encodeURIComponent(clusterId)}/fact-sheet`, { method: 'POST' })
+  return waitForPipelineJob(job.job_id)
 }
 
 export function getScriptPlan(clusterId: string): Promise<ScriptPlan> {

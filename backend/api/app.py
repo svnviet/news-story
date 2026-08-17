@@ -18,8 +18,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from settings.exceptions import StoryIntelligenceError
 from settings import Config
 from settings.db import get_db
-from services.pipeline_scheduler import run_forever
-from services.story_pipeline import StoryPipeline
+from services.story_api_services import StoryApiServices
+from services.story_pipeline_worker_loop import run_story_pipeline_worker_forever
 
 from . import create_router
 from .responses import MongoJSONResponse
@@ -36,8 +36,8 @@ def verify_token(x_story_api_token: str = Header(default="")):
 
 
 db = get_db("core")
-pipeline = StoryPipeline(db)
-pipeline.clustering_feedback.ensure_indexes()
+story_services = StoryApiServices(db)
+story_services.clustering_feedback.ensure_indexes()
 
 
 @asynccontextmanager
@@ -45,8 +45,15 @@ async def lifespan(app: FastAPI):
     # Runs Story Intelligence's pipeline stages (feature extraction ->
     # clustering -> verification -> context) on an interval, in-process --
     # replaces the standalone story-pipeline container. See
-    # services/pipeline_scheduler.py.
-    task = asyncio.create_task(run_forever(db, config.STORY_PIPELINE_INTERVAL_SECONDS))
+    # services/story_pipeline_worker_loop.py.
+    task = asyncio.create_task(
+        run_story_pipeline_worker_forever(
+            db,
+            config.STORY_PIPELINE_INTERVAL_SECONDS,
+            facts_service=story_services.facts,
+            wakeup=story_services.pipeline_worker_wakeup,
+        )
+    )
     yield
     task.cancel()
 
@@ -95,10 +102,10 @@ def handle_unexpected_error(request: Request, exc: Exception):
     return response
 
 
-app.include_router(create_router(pipeline), dependencies=[Depends(verify_token)])
-app.include_router(create_dashboard_router(pipeline), dependencies=[Depends(verify_token)])
-app.include_router(create_verification_router(pipeline), dependencies=[Depends(verify_token)])
-app.include_router(create_video_router(pipeline, db), dependencies=[Depends(verify_token)])
+app.include_router(create_router(story_services), dependencies=[Depends(verify_token)])
+app.include_router(create_dashboard_router(story_services), dependencies=[Depends(verify_token)])
+app.include_router(create_verification_router(story_services), dependencies=[Depends(verify_token)])
+app.include_router(create_video_router(story_services, db), dependencies=[Depends(verify_token)])
 
 
 @app.get("/healthz")

@@ -2,15 +2,15 @@
 routes (see test_flask_dashboard.py for the separate news-collection Flask
 app's dashboard template test)."""
 
-import asyncio
 from datetime import datetime, timezone
 
 import mongomock
 
 from pipeline.facts.fact_sheet_service import FactSheetService
 from pipeline.facts.local_fact_extractor import ClusterFactExtraction, EvidenceCitation, FactCandidate
+from pipeline.story_pipeline_worker import StoryPipelineWorker
 from repositories import FactSheetRepository, ensure_indexes
-from services.story_pipeline import StoryPipeline
+from services.story_api_services import StoryApiServices
 
 from tests.api_client import build_test_client
 
@@ -37,7 +37,7 @@ class _FakeExtractor:
 def _seeded_pipeline():
     db = mongomock.MongoClient().db
     ensure_indexes(db)
-    pipeline = StoryPipeline(db, facts_service=FactSheetService(FactSheetRepository(db), extractor=_FakeExtractor()))
+    pipeline = StoryApiServices(db, facts_service=FactSheetService(FactSheetRepository(db), extractor=_FakeExtractor()))
     db.source_items.insert_one(
         {
             "_id": "a",
@@ -50,7 +50,16 @@ def _seeded_pipeline():
             "published_at": datetime.now(timezone.utc),
         }
     )
-    result = asyncio.run(pipeline.process_new_item("a"))
+    db.source_snapshots.insert_one(
+        {
+            "source_item_id": "a",
+            "text_content": "Cơ quan A tại Hà Nội thông báo tạm đóng tuyến đường X ngày 20/7.",
+            "normalization": {"version": "extract-normalize-v1", "status": "valid", "normalized_at": datetime.now(timezone.utc)},
+        }
+    )
+    job = pipeline.jobs.submit_item("a")
+    StoryPipelineWorker(db, facts_service=pipeline.facts).process_queued_jobs(limit=1)
+    result = pipeline.jobs.get_job_status(job["job_id"])
     return db, pipeline, result
 
 

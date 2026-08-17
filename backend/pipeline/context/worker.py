@@ -32,7 +32,7 @@ class ContextWorker(MongoJobWorker):
                 items = self.memberships.list_for_cluster(job["cluster_id"], include_items=True)
                 for item in items:
                     item["snapshot_text"] = self.snapshots.clean_text(self.snapshots.get(item))
-                sheet = self.facts.generate(cluster, items)
+                sheet = self.facts.generate(cluster, items, force=bool(job.get("force")))
                 result = {
                     "cluster_id": job["cluster_id"],
                     "fact_sheet_id": sheet["_id"],

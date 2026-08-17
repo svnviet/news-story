@@ -1,6 +1,7 @@
 """Durable worker for normalized article → story cluster assignment."""
 
 from job_worker import MongoJobWorker, enqueue_latest
+from pipeline.features import ArticleExtractionService
 from repositories import ClusterRepository, MembershipRepository, SourceItemRepository
 
 from .cluster_service import ClusterService
@@ -13,6 +14,7 @@ class ClusterWorker(MongoJobWorker):
         self.items = SourceItemRepository(db)
         self.clusters = ClusterRepository(db)
         self.memberships = MembershipRepository(db)
+        self.features = ArticleExtractionService(db)
         self.service = ClusterService(self.items, self.clusters, self.memberships)
 
     def run(self, limit=100):
@@ -28,6 +30,8 @@ class ClusterWorker(MongoJobWorker):
                     self.finish(job, "ineligible", error=reason)
                     counters["ineligible"] += 1
                     continue
+                snapshot = self.db.source_snapshots.find_one({"source_item_id": item.get("source_item_key")})
+                self.features.extract_item(item, snapshot)
                 result = self.service.process_source_item(item["_id"])
                 enqueue_latest(
                     self.db.verification_jobs,

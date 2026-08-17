@@ -1,13 +1,13 @@
-import asyncio
 from datetime import datetime, timedelta, timezone
 
 import mongomock
 
 from pipeline.facts.fact_sheet_service import FactSheetService
 from pipeline.facts.local_fact_extractor import ClusterFactExtraction, EvidenceCitation, FactCandidate
+from pipeline.story_pipeline_worker import StoryPipelineWorker
 from repositories import ensure_indexes
 from repositories import FactSheetRepository, MembershipRepository, SourceItemRepository
-from services.story_pipeline import StoryPipeline
+from services.story_api_services import StoryApiServices
 
 
 class _FakeExtractor:
@@ -34,7 +34,28 @@ class _FakeExtractor:
 
 
 def _pipeline(db):
-    return StoryPipeline(db, facts_service=FactSheetService(FactSheetRepository(db), extractor=_FakeExtractor()))
+    facts = FactSheetService(FactSheetRepository(db), extractor=_FakeExtractor())
+    return StoryApiServices(db, facts_service=facts), StoryPipelineWorker(db, facts_service=facts)
+
+
+def _process(services, worker, item_id):
+    job = services.jobs.submit_item(item_id)
+    worker.process_queued_jobs(limit=1)
+    return services.jobs.get_job_status(job["job_id"])
+
+
+def _seed_snapshot(db, item_id, text="Nội dung bài viết đã được chuẩn hóa."):
+    db.source_snapshots.insert_one(
+        {
+            "source_item_id": item_id,
+            "text_content": text,
+            "normalization": {
+                "version": "extract-normalize-v1",
+                "status": "valid",
+                "normalized_at": datetime.now(timezone.utc),
+            },
+        }
+    )
 
 
 def test_pipeline_is_idempotent_and_same_source_not_double_counted():
@@ -52,19 +73,18 @@ def test_pipeline_is_idempotent_and_same_source_not_double_counted():
         "published_at": now,
     }
     db.source_items.insert_one(item)
-    pipeline = _pipeline(db)
-    first = asyncio.run(pipeline.process_new_item("a"))
-    second = asyncio.run(pipeline.process_new_item("a"))
+    _seed_snapshot(db, "a", item["summary_raw"])
+    services, worker = _pipeline(db)
+    first = _process(services, worker, "a")
+    second = _process(services, worker, "a")
     assert first["cluster_id"] == second["cluster_id"]
     assert db.cluster_memberships.count_documents({"active": True}) == 1
     assert db.fact_sheets.count_documents({}) == 1
     assert db.story_clusters.find_one({"cluster_id": first["cluster_id"]})["source_count"] == 1
     assert db.story_clusters.find_one({"cluster_id": first["cluster_id"]})["entities"]["locations"] == ["Hà Nội"]
     assert db.story_clusters.find_one({"cluster_id": first["cluster_id"]})["source_ids"] == ["vnexpress"]
-    # The synchronous pipeline path is unversioned, unlike VerificationWorker's
-    # queued path, which stamps VERIFICATION_VERSION on the same fields.
-    assert "verification_version" not in db.story_clusters.find_one({"cluster_id": first["cluster_id"]})
-    assert "version" not in db.source_items.find_one({"_id": "a"})["content_intelligence"]
+    assert db.story_clusters.find_one({"cluster_id": first["cluster_id"]})["verification_version"] == "verification-v1"
+    assert db.source_items.find_one({"_id": "a"})["content_intelligence"]["version"] == "verification-v1"
 
 
 def test_unclustered_batch_round_robins_across_sources():
@@ -93,7 +113,7 @@ def test_unclustered_batch_round_robins_across_sources():
     assert [item["source_id"] for item in selected].count("nld") == 3
 
 
-def test_pipeline_audit_records_land_in_story_runs_not_sync_runs():
+def test_pipeline_runs_are_tracked_by_durable_jobs_not_sync_runs():
     db = mongomock.MongoClient().db
     # sync's own run_id unique index, to prove story_intelligence's audit
     # writes no longer share this collection and can't collide with it.
@@ -113,17 +133,17 @@ def test_pipeline_audit_records_land_in_story_runs_not_sync_runs():
                 "published_at": now,
             }
         )
+        _seed_snapshot(db, identifier, title)
 
-    pipeline = _pipeline(db)
-    asyncio.run(pipeline.process_new_item("a"))
-    asyncio.run(pipeline.process_new_item("b"))
+    services, worker = _pipeline(db)
+    _process(services, worker, "a")
+    _process(services, worker, "b")
 
     assert db.sync_runs.count_documents({}) == 0
 
-    audits = list(db.story_runs.find({"run_type": "story_intelligence"}))
-    assert len(audits) == 2
-    assert len({audit["run_id"] for audit in audits}) == 2
-    assert all(audit["run_id"].startswith("story_") for audit in audits)
+    assert db.story_runs.count_documents({}) == 0
+    assert db.cluster_jobs.count_documents({"status": "completed"}) == 2
+    assert db.context_jobs.count_documents({"status": {"$in": ["completed", "insufficient_data"]}}) == 2
 
 
 def test_nearby_articles_about_same_person_are_combined_into_one_cluster():
@@ -147,9 +167,10 @@ def test_nearby_articles_about_same_person_are_combined_into_one_cluster():
                 "published_at": published_at,
             }
         )
-    pipeline = _pipeline(db)
-    first = asyncio.run(pipeline.process_new_item("a"))
-    second = asyncio.run(pipeline.process_new_item("b"))
+        _seed_snapshot(db, identifier, title)
+    services, worker = _pipeline(db)
+    first = _process(services, worker, "a")
+    second = _process(services, worker, "b")
     cluster = db.story_clusters.find_one({"cluster_id": first["cluster_id"]})
     sheet = db.fact_sheets.find_one({"cluster_id": first["cluster_id"]}, sort=[("revision", -1)])
     assert second["cluster_id"] == first["cluster_id"]

@@ -7,7 +7,7 @@ Mongo."""
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
-from services.story_pipeline import StoryPipeline
+from services.story_api_services import StoryApiServices
 from api import create_router
 from api.responses import MongoJSONResponse
 from api.routes_dashboard import create_dashboard_router
@@ -16,7 +16,7 @@ from settings.exceptions import StoryIntelligenceError
 
 
 def build_test_client(db, pipeline=None):
-    pipeline = pipeline or StoryPipeline(db)
+    pipeline = pipeline or StoryApiServices(db)
     api = FastAPI()
 
     @api.exception_handler(StoryIntelligenceError)

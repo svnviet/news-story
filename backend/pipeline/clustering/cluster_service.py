@@ -316,8 +316,8 @@ class ClusterService:
     def verify_and_enrich(self, cluster_id: str, version: str | None = None) -> dict:
         """Detect content type/syndication for a cluster's members, persist
         it alongside the recomputed independent-source count and trend, and
-        collect their images. Shared by the synchronous StoryPipeline path
-        and the durable VerificationWorker so both stamp identical writes;
+        collect their images. Used by the durable VerificationWorker so
+        verification writes are versioned consistently;
         `version` is only set by the worker path (VERIFICATION_VERSION)."""
         items = self.memberships.list_for_cluster(cluster_id, include_items=True)
         for item in items:

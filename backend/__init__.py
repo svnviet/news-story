@@ -1,5 +1,5 @@
 """Rule-based story clustering, trend, fact-sheet and scripting pipeline."""
 
-from .services.story_pipeline import StoryPipeline
+from .services.pipeline_job_submitter import PipelineJobSubmitter
 
-__all__ = ["StoryPipeline"]
+__all__ = ["PipelineJobSubmitter"]

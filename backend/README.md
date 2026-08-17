@@ -42,15 +42,32 @@ pytest -q tests/clustering  # equivalent, path-based instead of marker-based
 # nightly / release profiles: see docs/intelligence/test-architecture.md
 ```
 
-Use the shared database client:
+The names reflect one responsibility each:
+
+```text
+API      → PipelineJobSubmitter       (submit/status only)
+Schedule → ScheduledJobSubmitter      (find and submit only)
+Worker   → StoryPipelineWorker        (the only stage executor)
+```
+
+Submit a job and process it:
 
 ```python
 from settings.db import get_db
-from services.story_pipeline import StoryPipeline
+from pipeline.story_pipeline_worker import StoryPipelineWorker
+from services.pipeline_job_submitter import PipelineJobSubmitter
 
-pipeline = StoryPipeline(get_db("core"))
-result = await pipeline.process_new_item(source_item_id)
+db = get_db("core")
+job = PipelineJobSubmitter(db).submit_item(source_item_id)
+StoryPipelineWorker(db).process_queued_jobs()
+result = PipelineJobSubmitter(db).get_job_status(job["job_id"])
 ```
+
+`POST /story-intelligence/process/{source_item_id}` returns `202 Accepted`
+with a durable `job_id`; poll `GET /story-intelligence/pipeline-jobs/{job_id}` for
+stage status. API and schedule never execute stages. The single
+`StoryPipelineWorker` owns feature extraction, clustering, verification, and
+context/FactSheet processing.
 
 Run the HTTP API (the only way anything outside this repo is allowed to
 reach it):
@@ -63,7 +80,7 @@ Run the durable-queue drain (clustering → verification → context/fact-sheet
 stages) on a schedule:
 
 ```bash
-python pipeline_worker.py
+python story_pipeline_worker.py
 ```
 
 Vietnamese entity/fact extraction is local, no-LLM (`pipeline/facts/local_fact_extractor.py`
