@@ -1,11 +1,14 @@
 import type { ClusterDetail, DashboardResponse, ScriptPlan, SourceItemSearchResult, VerificationResult, VideoJob, YoutubeChannel } from './types'
 
-// Calls story_intelligence's FastAPI service directly from the browser (CORS
-// enabled server-side in story_intelligence/api/app.py). See .env.example.
-// window.__ENV__ (public/env.js) wins when set -- that's how the Docker
-// image gets pointed at a different API per deploy without a rebuild, since
-// import.meta.env is baked in at build time.
-const BASE_URL = (window.__ENV__?.STORY_API_URL || import.meta.env.VITE_STORY_API_URL || 'http://127.0.0.1:8002').replace(/\/$/, '')
+// Calls story_intelligence's FastAPI service (CORS enabled server-side in
+// story_intelligence/api/app.py). See .env.example. window.__ENV__ (public/
+// env.js) wins when set -- that's how the Docker image gets pointed at a
+// different API per deploy without a rebuild, since import.meta.env is
+// baked in at build time. STORY_API_URL="" (the empty string, distinct from
+// unset) means "same origin" -- nginx.conf proxies the API paths to
+// story-api internally, so the browser never needs a direct route to it.
+const configuredUrl = window.__ENV__?.STORY_API_URL
+const BASE_URL = (configuredUrl !== undefined ? configuredUrl : (import.meta.env.VITE_STORY_API_URL || 'http://127.0.0.1:8002')).replace(/\/$/, '')
 const TOKEN = window.__ENV__?.STORY_API_TOKEN || import.meta.env.VITE_STORY_API_TOKEN || ''
 
 export class ApiError extends Error {
