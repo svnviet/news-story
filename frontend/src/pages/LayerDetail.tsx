@@ -13,7 +13,7 @@ type LoadState =
 
 const LAYER_TITLES: Record<string, string> = {
   verification: '2. Verification — Kiểm tra độ gắn kết cluster & trend',
-  'fact-sheet': '3. Fact Sheet — LLM-backed fact extraction',
+  'fact-sheet': '3. Fact Sheet — Trích xuất fact theo câu (local, không LLM)',
   'script-plan': '4. Script Plan — Structure/selection cho LLM writer',
 }
 
@@ -48,11 +48,11 @@ const CODE_LAYERS: Record<string, { units: CodeUnit[]; note: string }> = {
   },
   'fact-sheet': {
     units: [
-      { path: 'facts/fact_sheet_service.py', symbol: 'FactSheetService', role: 'điều phối sinh fact sheet, kiểm tra content_hash để tránh gọi lại LLM' },
-      { path: 'facts/llm_fact_extractor.py', symbol: 'LLMFactExtractor', role: 'một lần gọi LLM/cluster: nhận diện + gộp fact trùng nguồn' },
+      { path: 'facts/fact_sheet_service.py', symbol: 'FactSheetService', role: 'điều phối sinh fact sheet, kiểm tra content_hash để tránh sinh lại không cần thiết' },
+      { path: 'facts/local_fact_extractor.py', symbol: 'LocalFactExtractor', role: 'mỗi câu evidence = 1 fact riêng, nguyên văn — không gộp trùng nguồn, không LLM' },
       { path: 'facts/llm_fact_grounder.py', symbol: 'ground_extraction()', role: 'chống bịa: chỉ giữ fact có trích dẫn nguyên văn khớp evidence' },
     ],
-    note: 'Layer 5 tự động (context_jobs) — không có nút trigger thủ công trên UI, worker chạy nền khi cluster có thay đổi.',
+    note: 'Chạy tự động (context_jobs, nền) mỗi khi cluster đổi, hoặc bấm "Tạo lại" ở thẻ "3. Fact Sheet" trên trang cluster để chạy ngay.',
   },
   'script-plan': {
     units: [
@@ -200,6 +200,10 @@ export default function LayerDetail() {
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <StatusBadge label={fact_sheet.status} tone="blue" />
                   <span className="text-gray-500">Revision {fact_sheet.revision}</span>
+                  {fact_sheet.event?.category_id && <span className="text-gray-500">· {fact_sheet.event.category_id}</span>}
+                  {fact_sheet.event?.started_at && (
+                    <span className="text-gray-500">· bắt đầu {new Date(fact_sheet.event.started_at).toLocaleString('vi-VN')}</span>
+                  )}
                 </div>
               </section>
 
@@ -237,6 +241,59 @@ export default function LayerDetail() {
                   ))
                 ) : (
                   <p className="mt-2 text-sm text-gray-400">Không có.</p>
+                )}
+              </section>
+
+              <section className="mt-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+                <h2 className="text-xs font-semibold uppercase text-gray-500">Timeline ({fact_sheet.timeline.length})</h2>
+                {fact_sheet.timeline.length > 0 ? (
+                  <ol className="mt-2 space-y-2 border-l-2 border-gray-200 pl-4">
+                    {fact_sheet.timeline.map((entry, index) => (
+                      <li key={index} className="text-sm">
+                        <span className="font-medium text-gray-700">{entry.date}</span>
+                        <span className="text-gray-600"> — {entry.description}</span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="mt-2 text-sm text-gray-400">Không có mốc thời gian nào được nhận diện.</p>
+                )}
+
+                <h2 className="mt-5 text-xs font-semibold uppercase text-purple-700">Chưa chốt ({fact_sheet.unknowns.length})</h2>
+                {fact_sheet.unknowns.length > 0 ? (
+                  fact_sheet.unknowns.map((unknown, index) => (
+                    <div key={index} className="mt-2 rounded-lg bg-purple-50 p-3 text-sm">
+                      <p className="text-purple-900">{unknown.sentence}</p>
+                      {unknown.note && <p className="mt-1 text-xs text-purple-700">{unknown.note}</p>}
+                    </div>
+                  ))
+                ) : (
+                  <p className="mt-2 text-sm text-gray-400">Không có.</p>
+                )}
+
+                <h2 className="mt-5 text-xs font-semibold uppercase text-gray-500">Nguồn ({fact_sheet.source_summary.length})</h2>
+                {fact_sheet.source_summary.length > 0 ? (
+                  <div className="mt-2 divide-y divide-gray-100">
+                    {fact_sheet.source_summary.map((source, index) => {
+                      const membership = memberships.find((m) => m.source_item_id === source.source_item_id)
+                      return (
+                        <div key={index} className="py-2 text-sm">
+                          {membership ? (
+                            <a href={membership.canonical_url} target="_blank" rel="noopener noreferrer" className="font-medium hover:text-red-600">
+                              {membership.title_raw}
+                            </a>
+                          ) : (
+                            <span className="font-medium text-gray-700">{source.source_item_id}</span>
+                          )}
+                          <p className="mt-1 text-xs text-gray-500">
+                            {source.source_id} · {source.contribution}
+                          </p>
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <p className="mt-2 text-sm text-gray-400">Chưa có.</p>
                 )}
               </section>
             </>

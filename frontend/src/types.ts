@@ -35,14 +35,41 @@ export interface LegacyFact {
   independent_source_count?: number
 }
 
+export interface FactSheetUnknown {
+  type: string
+  source_item_id: string
+  sentence: string
+  note: string
+}
+
+export interface FactSheetSourceSummary {
+  source_id: string
+  source_item_id: string
+  contribution: string
+}
+
+export interface FactSheetTimelineEntry {
+  date: string
+  description: string
+}
+
 export interface FactSheet {
   _id: string
   cluster_id: string
   revision: number
   status: FactSheetStatus
+  event: {
+    title: string
+    category_id?: string | null
+    started_at?: string | null
+    last_updated_at?: string | null
+  }
   confirmed_facts: LegacyFact[]
   single_source_facts: LegacyFact[]
   conflicting_facts: { field: string }[]
+  unknowns: FactSheetUnknown[]
+  timeline: FactSheetTimelineEntry[]
+  source_summary: FactSheetSourceSummary[]
   grounding_diagnostics?: unknown[]
 }
 
