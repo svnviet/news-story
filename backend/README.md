@@ -66,11 +66,12 @@ stages) on a schedule:
 python pipeline_worker.py
 ```
 
-Vietnamese entity/fact extraction is LLM-backed (`pipeline/facts/`, one
-structured Anthropic call per cluster) behind a deterministic
-anti-hallucination grounding gate — every citation must be a verbatim quote
-from the source evidence or it's dropped. Editorial review still matters for
-ambiguous language and nuanced contradictions.
+Vietnamese entity/fact extraction is local, no-LLM (`pipeline/facts/local_fact_extractor.py`
+— every evidence unit becomes its own single-source fact, verbatim, with no
+subject/predicate parsing, cross-source dedup, or conflict/unknown detection)
+behind a deterministic anti-hallucination grounding gate — every citation
+must be a verbatim quote from the source evidence or it's dropped. Editorial
+review still matters for ambiguous language and nuanced contradictions.
 
 ## Script Plan
 

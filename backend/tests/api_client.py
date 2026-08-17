@@ -2,7 +2,7 @@
 news-collection Flask app (see test_flask_dashboard.py's own double for
 that). Mounts story_intelligence's own routers directly against a
 mongomock database so route handlers can be exercised without a live
-Mongo/ANTHROPIC_API_KEY."""
+Mongo."""
 
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient

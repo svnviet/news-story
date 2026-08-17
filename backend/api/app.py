@@ -46,9 +46,7 @@ async def lifespan(app: FastAPI):
     # clustering -> verification -> context) on an interval, in-process --
     # replaces the standalone story-pipeline container. See
     # services/pipeline_scheduler.py.
-    task = asyncio.create_task(
-        run_forever(db, config.STORY_PIPELINE_INTERVAL_SECONDS, bool(config.ANTHROPIC_API_KEY))
-    )
+    task = asyncio.create_task(run_forever(db, config.STORY_PIPELINE_INTERVAL_SECONDS))
     yield
     task.cancel()
 
@@ -73,9 +71,8 @@ def handle_not_found(request: Request, exc: StoryIntelligenceError):
 
 @app.exception_handler(Exception)
 def handle_unexpected_error(request: Request, exc: Exception):
-    # Without a catch-all handler, an unhandled exception (e.g. a missing
-    # ANTHROPIC_API_KEY blowing up fact-sheet/script-plan generation)
-    # propagates past CORSMiddleware entirely and Starlette's own default
+    # Without a catch-all handler, an unhandled exception propagates past
+    # CORSMiddleware entirely and Starlette's own default
     # 500 response carries no CORS headers -- the browser then blocks it as
     # a cross-origin failure, and fetch() throws, so the frontend shows a
     # misleading "cannot connect to the API" instead of the real error.

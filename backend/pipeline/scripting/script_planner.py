@@ -1,8 +1,8 @@
 """Produces a structured Script Plan -- section order, selected facts,
 certainty/attribution, duration budget, constraints -- for a future LLM
 writer to turn into prose. Deliberately writes no Vietnamese sentences
-itself: `sentence_raw` is always a fact's own `sentence` field verbatim
-(already clean, LLM-produced, per facts/llm_fact_extractor.py). Replaces the
+itself: `sentence_raw` is always a fact's own `sentence` field verbatim,
+straight from the evidence text (see facts/local_fact_extractor.py). Replaces the
 old ScriptRenderer/ScriptService, which rendered final prose via YAML phrase
 templates -- redundant, since news-vimo-ai runs its own SCRIPT_GENERATION
 LLM stage on the StoryPlan built from this plan (pipeline/video/story_plan.py).

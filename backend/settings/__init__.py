@@ -50,17 +50,6 @@ class Config:
     # onto a shared/production host.
     VIMO_AI_URL = os.environ.get("VIMO_AI_URL", default="http://127.0.0.1:8000")
     YB_INTEGRATION_URL = os.environ.get("YB_INTEGRATION_URL", default="http://127.0.0.1:8002")
-    # One LLM call per cluster to identify/consolidate facts
-    # (facts/llm_fact_extractor.py). Empty key means the extractor raises at
-    # call time, not at import time -- fine for local dev/tests that inject a
-    # fake extractor, must be set before context_jobs runs for real.
-    ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", default="")
-    FACT_EXTRACTION_MODEL = os.environ.get("FACT_EXTRACTION_MODEL", default="claude-sonnet-5")
-    # "llm" (default) -- LLMFactExtractor, requires ANTHROPIC_API_KEY. "local"
-    # -- LocalFactExtractor (facts/local_fact_extractor.py), no network/API
-    # key needed but much lower quality: no subject/predicate parsing,
-    # cross-source dedup, or conflict/unknown detection.
-    FACT_EXTRACTION_MODE = os.environ.get("FACT_EXTRACTION_MODE", default="llm")
     # How often api/app.py's lifespan task (services/pipeline_scheduler.py)
     # re-runs the feature-extraction/clustering/verification/context stages.
     # Replaces the old standalone story-pipeline container's shell loop.

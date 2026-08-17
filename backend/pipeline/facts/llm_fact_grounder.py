@@ -1,17 +1,17 @@
-"""Deterministic anti-hallucination gate for LLM fact extraction.
+"""Deterministic anti-hallucination gate for fact extraction.
 
-Pure functions, no network/LLM dependency: every citation an LLM claims must
+Pure functions, no network dependency: every citation an extractor claims must
 be a verbatim substring of the evidence unit it cites, or it (and anything
 that depends solely on it) is dropped here. Nothing downstream of this
-module ever trusts an LLM claim on its own word -- this is the mechanical
-trust boundary the whole design leans on.
+module ever trusts an extractor's claim on its own word -- this is the
+mechanical trust boundary the whole design leans on.
 """
 
 from dataclasses import dataclass, field
 
 from domain.evidence import EvidenceUnit
 
-from .llm_fact_extractor import ClusterFactExtraction, ConflictCandidate, UnknownCandidate
+from .local_fact_extractor import ClusterFactExtraction, ConflictCandidate, UnknownCandidate
 
 
 @dataclass(frozen=True)

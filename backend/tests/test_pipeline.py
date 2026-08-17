@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 import mongomock
 
 from pipeline.facts.fact_sheet_service import FactSheetService
-from pipeline.facts.llm_fact_extractor import ClusterFactExtraction, EvidenceCitation, FactCandidate
+from pipeline.facts.local_fact_extractor import ClusterFactExtraction, EvidenceCitation, FactCandidate
 from repositories import ensure_indexes
 from repositories import FactSheetRepository, MembershipRepository, SourceItemRepository
 from services.story_pipeline import StoryPipeline

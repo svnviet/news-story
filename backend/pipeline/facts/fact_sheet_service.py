@@ -4,19 +4,11 @@ import re
 from datetime import datetime, timezone
 
 from pipeline.preprocessing.evidence_builder import EvidenceUnitBuilder
-from settings import Config
 
-from .llm_fact_extractor import LLMFactExtractor
 from .llm_fact_grounder import ground_extraction
 from .local_fact_extractor import LocalFactExtractor
 
-# Bumped from "fact-extraction-v2" because fact identification/consolidation
-# now comes from an LLM call (see llm_fact_extractor.py) instead of the old
-# regex FactCandidateBuilder/FactDeduplicator/ContradictionDetector chain --
-# forces a full re-extraction on first deploy since old content_hash-matched
-# revisions were produced by different logic. See
-# planning/facts-llm-migration.md.
-FACT_EXTRACTION_VERSION = "fact-extraction-v3-llm"
+FACT_EXTRACTION_VERSION = "fact-extraction-v3-local"
 
 _DATE_TOKEN = re.compile(
     r"^(?:(?P<day>\d{1,2})[/-](?P<month>\d{1,2})(?:[/-](?P<year>\d{2,4}))?"
@@ -28,9 +20,7 @@ class FactSheetService:
     def __init__(self, repository=None, extractor=None):
         self.repository = repository
         self.evidence = EvidenceUnitBuilder()
-        self.extractor = extractor or (
-            LocalFactExtractor() if Config.FACT_EXTRACTION_MODE == "local" else LLMFactExtractor()
-        )
+        self.extractor = extractor or LocalFactExtractor()
 
     def generate(self, cluster: dict, items: list[dict], force: bool = False) -> dict:
         # Cost control: this check must happen BEFORE building evidence units

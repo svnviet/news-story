@@ -1,5 +1,5 @@
 from domain.evidence import EvidenceUnit
-from pipeline.facts.llm_fact_extractor import (
+from pipeline.facts.local_fact_extractor import (
     ClusterFactExtraction,
     ConflictCandidate,
     EvidenceCitation,

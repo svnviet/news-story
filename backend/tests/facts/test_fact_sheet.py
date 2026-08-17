@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 
 from pipeline.facts.fact_sheet_service import FactSheetService
-from pipeline.facts.llm_fact_extractor import ClusterFactExtraction, ConflictCandidate, EvidenceCitation, FactCandidate, UnknownCandidate
+from pipeline.facts.local_fact_extractor import ClusterFactExtraction, ConflictCandidate, EvidenceCitation, FactCandidate, UnknownCandidate
 
 
 def cluster():
@@ -18,7 +18,7 @@ def cite(unit) -> EvidenceCitation:
 
 
 class FakeExtractor:
-    """Stands in for LLMFactExtractor -- respond(evidence_units) builds a
+    """Stands in for a real extractor -- respond(evidence_units) builds a
     ClusterFactExtraction using the *real* evidence units FactSheetService
     built, so citations are naturally valid (or deliberately invalid, for the
     hallucination test) without hardcoding hash-derived evidence_ids."""

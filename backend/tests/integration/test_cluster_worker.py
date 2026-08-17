@@ -5,7 +5,7 @@ import mongomock
 from pipeline.clustering.worker import ClusterWorker
 from pipeline.context.worker import ContextWorker
 from pipeline.facts.fact_sheet_service import FactSheetService
-from pipeline.facts.llm_fact_extractor import ClusterFactExtraction, EvidenceCitation, FactCandidate
+from pipeline.facts.local_fact_extractor import ClusterFactExtraction, EvidenceCitation, FactCandidate
 from repositories import FactSheetRepository, ensure_indexes
 from pipeline.verification.worker import VERIFICATION_VERSION, VerificationWorker
 

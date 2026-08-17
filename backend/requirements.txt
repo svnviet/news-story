@@ -5,7 +5,6 @@ beautifulsoup4==4.13.4
 lxml==5.4.0
 
 # story_intelligence
-anthropic==0.121.0
 fastapi==0.115.6
 uvicorn==0.32.1
 scikit-learn==1.5.2

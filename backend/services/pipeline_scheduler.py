@@ -52,7 +52,7 @@ def _extract_features(db, limit=EXTRACTION_LIMIT):
     return counters
 
 
-def run_once(db, anthropic_configured, limit=STAGE_LIMIT):
+def run_once(db, limit=STAGE_LIMIT):
     """One pipeline cycle. Mirrors news-collection main.py's old steps 3-6."""
     features = _extract_features(db)
     logger.info("[pipeline] features: %s", features)
@@ -63,17 +63,13 @@ def run_once(db, anthropic_configured, limit=STAGE_LIMIT):
     verification = VerificationWorker(db).run(limit)
     logger.info("[pipeline] verification: %s", verification)
 
-    if anthropic_configured:
-        context = ContextWorker(db).run(limit)
-        logger.info("[pipeline] context: %s", context)
-    else:
-        logger.info("[pipeline] context skipped: ANTHROPIC_API_KEY not configured")
-        context = {"completed": 0, "failed": 0, "insufficient_data": 0, "missing": 0}
+    context = ContextWorker(db).run(limit)
+    logger.info("[pipeline] context: %s", context)
 
     return {"features": features, "clusters": clusters, "verification": verification, "context": context}
 
 
-async def run_forever(db, interval_seconds, anthropic_configured):
+async def run_forever(db, interval_seconds):
     # Blocking pymongo/worker calls run in a thread so they don't stall the
     # FastAPI event loop (and thus every other request) for the duration of
     # a cycle. MongoClient's connection pool is thread-safe, so sharing `db`
@@ -82,7 +78,7 @@ async def run_forever(db, interval_seconds, anthropic_configured):
     while True:
         logger.info("[pipeline] starting cycle")
         try:
-            await asyncio.to_thread(run_once, db, anthropic_configured)
+            await asyncio.to_thread(run_once, db)
         except Exception:
             logger.exception("[pipeline] cycle failed")
         logger.info("[pipeline] sleeping %ss", interval_seconds)
