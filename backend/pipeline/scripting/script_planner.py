@@ -9,6 +9,8 @@ LLM stage on the StoryPlan built from this plan (pipeline/video/story_plan.py).
 """
 
 import uuid
+import re
+import unicodedata
 from datetime import datetime, timezone
 
 from .duration_validator import ScriptDurationValidator
@@ -57,6 +59,26 @@ def _explanation_certainty(fact):
     return "attributed" if predicate in ATTRIBUTION_PREDICATES else "single_source"
 
 
+def _fact_certainty(fact):
+    return _explanation_certainty(fact) if fact.get("status") == "single_source" else "corroborated"
+
+
+def _distinct_timeline(events):
+    """Collapse date variants that describe the same underlying claim."""
+    kept, token_sets = [], []
+    for event in events:
+        normalized = "".join(
+            char for char in unicodedata.normalize("NFD", event.get("description", "").casefold())
+            if unicodedata.category(char) != "Mn"
+        ).replace("đ", "d")
+        tokens = set(re.findall(r"[a-z0-9]+", normalized))
+        if any(len(tokens & previous) / max(1, len(tokens | previous)) >= 0.65 for previous in token_sets):
+            continue
+        kept.append(event)
+        token_sets.append(tokens)
+    return kept
+
+
 class ScriptPlanner:
     def __init__(self, loader=None, repository=None):
         self.loader = loader or ScriptTemplateLoader()
@@ -83,7 +105,7 @@ class ScriptPlanner:
                 excluded.append({"fact_id": fact.get("fact_id"), "section": role, "reason": "max_items_exceeded"})
             return [_item_from_fact(fact, certainty_fn(fact)) for fact in kept]
 
-        main_event_items = _capped("main_event", [ctx["main_event"]] if ctx["main_event"] else [], lambda f: "corroborated")
+        main_event_items = _capped("main_event", [ctx["main_event"]] if ctx["main_event"] else [], _fact_certainty)
         key_details_items = _capped("key_details", ctx["key_details"], lambda f: "corroborated")
 
         explanation_max = sections_config.get("explanation", {}).get("max_items", 99)
@@ -97,7 +119,9 @@ class ScriptPlanner:
         # the same lead fact, not a separate selection.
         hook_items = [dict(main_event_items[0])] if main_event_items else []
 
-        qualifying_timeline = [event for event in ctx["timeline"] if event.get("description")]
+        qualifying_timeline = _distinct_timeline(
+            [event for event in ctx["timeline"] if event.get("description")]
+        )
         timeline_items = []
         if len(qualifying_timeline) >= 2:
             max_items = sections_config.get("timeline", {}).get("max_items", 3)
@@ -106,8 +130,8 @@ class ScriptPlanner:
                     {
                         "fact_id": None,
                         "sentence_raw": f"{event.get('date', '')}: {event['description']}".strip(": "),
-                        "certainty": "corroborated",
-                        "source_ids": [],
+                        "certainty": "corroborated" if event.get("independent_source_count", 0) >= 2 else "single_source",
+                        "source_ids": event.get("source_item_ids", []),
                         "citations": [],
                     }
                 )

@@ -47,6 +47,36 @@ def test_main_event_and_key_details_split_from_confirmed_facts():
     assert all(item["certainty"] == "corroborated" for item in sections_by_role["key_details"]["items"])
 
 
+def test_current_directive_beats_generic_corroborated_supporting_detail_as_main_event():
+    data = sheet(
+        event={"title": "Thủ tướng yêu cầu chủ động ứng phó mưa lớn, lũ quét", "started_at": "17/8", "category_id": None},
+        confirmed_facts=[
+            {
+                "fact_id": "supporting",
+                "status": "confirmed",
+                "sentence": "Đài Truyền hình Việt Nam tăng cường phổ biến kỹ năng ứng phó mưa lớn, lũ quét.",
+                "priority": {"score": 0.7},
+                "citation_source_item_ids": ["a", "b", "c"],
+            }
+        ],
+        single_source_facts=[
+            {
+                "fact_id": "directive",
+                "status": "single_source",
+                "sentence": "Ngày 17/8, Thủ tướng ban hành công điện yêu cầu chủ động ứng phó mưa lớn, lũ quét.",
+                "priority": {"score": 0.6},
+                "temporal_status": "CURRENT",
+                "citation_source_item_ids": ["d"],
+            }
+        ],
+    )
+
+    plan = ScriptPlanner().build(data)
+    main = next(section for section in plan["sections"] if section["section"] == "main_event")["items"][0]
+    assert main["fact_id"] == "directive"
+    assert main["certainty"] == "single_source"
+
+
 def test_explanation_certainty_splits_attributed_vs_single_source():
     data = sheet(
         single_source_facts=[
@@ -186,6 +216,26 @@ def test_timeline_needs_at_least_two_milestones():
     plan = ScriptPlanner().build(data)
     timeline = next(s for s in plan["sections"] if s["section"] == "timeline")
     assert len(timeline["items"]) == 2
+
+
+def test_timeline_omits_duplicate_date_variants_of_the_same_forecast():
+    data = sheet(
+        timeline=[
+            {
+                "date": "17/8",
+                "description": "Từ đêm 17/8 đến ngày 21/8, Bắc Bộ có thể mưa lớn 150-300mm.",
+                "independent_source_count": 2,
+            },
+            {
+                "date": "21/8",
+                "description": "Từ đêm ngày 17 đến hết 21/8, khu vực Bắc Bộ có thể mưa lớn 150-300mm.",
+                "independent_source_count": 3,
+            },
+        ]
+    )
+
+    plan = ScriptPlanner().build(data)
+    assert not any(section["section"] == "timeline" for section in plan["sections"])
 
 
 def test_max_items_truncation_records_excluded_reason():

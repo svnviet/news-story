@@ -8,12 +8,16 @@ from datetime import datetime, timezone
 
 from .llm_fact_grounder import GroundedFact
 
-FACT_RESOLUTION_VERSION = "fact-resolution-v1"
+FACT_RESOLUTION_VERSION = "fact-resolution-v2"
 
 _DATE = re.compile(r"(?<!\d)(\d{1,2})[./-](\d{1,2})(?:[./-](\d{2,4}))?(?!\d)")
 _QUESTION_PREFIXES = ("ai ", "cái gì ", "khi nào ", "ở đâu ", "vì sao ", "tại sao ", "bao giờ ")
 _UNCERTAIN = ("có thể", "khả năng", "dự kiến", "ước tính", "dự báo")
-_CHANGE = ("kết thúc", "chấm dứt", "kéo dài", "tiếp tục", "gia tăng", "giảm", "tăng")
+_CHANGE = ("kết thúc", "chấm dứt", "kéo dài", "tiếp tục", "gia tăng", "suy giảm")
+_NON_FACT_PATTERNS = (
+    re.compile(r"\s[-–—]\s*(?:ảnh|photo)\s*:", re.IGNORECASE),
+    re.compile(r"^(?:ảnh|hình)\s*(?:minh họa)?\s*:", re.IGNORECASE),
+)
 _REGIONS = {
     "mien bac": "mien_bac",
     "bac bo": "mien_bac",
@@ -152,6 +156,11 @@ class FactResolutionService:
         text = sentence.strip()
         normalized = cls._normalize(text)
         if not text or text.endswith("?") or normalized.startswith(_QUESTION_PREFIXES):
+            return False
+        # Photo captions describe illustrative media and frequently refer to
+        # an older event. They are not article claims and must never become a
+        # fact or a timeline milestone.
+        if any(pattern.search(text) for pattern in _NON_FACT_PATTERNS):
             return False
         # RSS related-link runs usually contain several title-case headlines
         # without sentence punctuation. They are navigation, not one fact.

@@ -9,7 +9,7 @@ from .llm_fact_grounder import ground_extraction
 from .local_fact_extractor import LocalFactExtractor
 from .fact_resolution_service import FACT_RESOLUTION_VERSION, FactResolutionService
 
-FACT_EXTRACTION_VERSION = "fact-extraction-v4-local-resolution"
+FACT_EXTRACTION_VERSION = "fact-extraction-v5-relevance-timeline"
 
 _DATE_TOKEN = re.compile(
     r"^(?:(?P<day>\d{1,2})[/-](?P<month>\d{1,2})(?:[/-](?P<year>\d{2,4}))?"
@@ -168,9 +168,11 @@ class FactSheetService:
                     },
                 }
             )
-        # Confirmed facts first, then by corroboration strength.
-        confirmed.sort(key=lambda fact: -fact["independent_source_count"])
-        single.sort(key=lambda fact: -fact["independent_source_count"])
+        # Preserve the resolver's relevance ranking. Corroboration breaks
+        # ties, but must not replace semantic/event priority entirely.
+        rank = lambda fact: (-fact["priority"]["score"], -fact["independent_source_count"])
+        confirmed.sort(key=rank)
+        single.sort(key=rank)
         for index, fact in enumerate(confirmed + single, 1):
             fact["fact_id"] = f"fact_{index:03d}"
         return confirmed, single
@@ -249,18 +251,42 @@ class FactSheetService:
 
     @staticmethod
     def _build_timeline(facts: list[dict]) -> list[dict]:
-        dated = []
+        by_date: dict[str, dict] = {}
         for fact in facts:
-            token = next((t for t in fact["normalized_value"].split("|") if t and _DATE_TOKEN.match(t)), None)
-            if token:
-                dated.append((FactSheetService._date_sort_key(token), token, fact["sentence"]))
-        dated.sort(key=lambda entry: entry[0])
-        timeline, seen = [], set()
-        for _, date, description in dated:
+            event_time = fact.get("event_time")
+            if event_time:
+                current = by_date.get(event_time)
+                candidate_rank = (fact.get("independent_source_count", 0), (fact.get("priority") or {}).get("score", 0))
+                current_rank = (
+                    current.get("independent_source_count", 0),
+                    (current.get("priority") or {}).get("score", 0),
+                ) if current else (-1, -1)
+                if candidate_rank > current_rank:
+                    by_date[event_time] = fact
+        timeline, seen, semantic_seen = [], set(), []
+        for date, fact in sorted(by_date.items()):
+            description = fact["sentence"]
             if (date, description) in seen:
                 continue
+            tokens = set(FactResolutionService._normalize(description).split())
+            if any(len(tokens & previous) / max(1, len(tokens | previous)) >= 0.65 for previous in semantic_seen):
+                continue
             seen.add((date, description))
-            timeline.append({"date": date, "description": description})
+            semantic_seen.append(tokens)
+            timeline.append(
+                {
+                    "date": next(
+                        (token for token in fact.get("normalized_value", "").split("|") if _DATE_TOKEN.match(token)),
+                        date,
+                    ),
+                    "event_time": date,
+                    "description": description,
+                    "fact_id": fact.get("fact_id"),
+                    "source_item_ids": fact.get("citation_source_item_ids", []),
+                    "independent_source_count": fact.get("independent_source_count", 0),
+                    "temporal_status": fact.get("temporal_status", "UNKNOWN"),
+                }
+            )
         return timeline
 
     @staticmethod

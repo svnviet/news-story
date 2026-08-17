@@ -90,4 +90,50 @@ def test_crawled_weather_cluster_filters_question_resolves_time_and_ranks_change
     assert any(fact["independent_source_count"] >= 2 for fact in sheet["confirmed_facts"])
     assert facts[0]["priority"]["score"] >= facts[-1]["priority"]["score"]
     assert sheet["timeline"]
-    assert sheet["resolution_version"] == "fact-resolution-v1"
+    assert sheet["resolution_version"] == "fact-resolution-v2"
+
+
+def test_photo_caption_is_not_a_fact_or_timeline_milestone():
+    published = datetime(2026, 8, 17, 14, tzinfo=timezone.utc)
+    sentence = "Lực lượng cứu hộ giải cứu người dân sau trận lũ quét hôm 17-7 - Ảnh: Công an Lai Châu"
+    resolved = FactResolutionService().resolve(
+        [
+            GroundedFact(
+                local_id="caption",
+                subject="",
+                predicate="",
+                value=sentence,
+                normalized_value="17-7",
+                sentence=sentence,
+                source_item_ids=["a"],
+            )
+        ],
+        items_by_id={"a": _item("a", "tuoitre", published)},
+        cluster={"canonical_title": "Thủ tướng yêu cầu ứng phó lũ quét", "first_published_at": published},
+    )
+
+    assert resolved == []
+
+
+def test_timeline_collapses_same_forecast_expressed_with_two_date_endpoints():
+    facts = [
+        {
+            "fact_id": "start",
+            "sentence": "Từ đêm 17/8 đến ngày 21/8, Bắc Bộ có thể mưa lớn 150-300mm.",
+            "normalized_value": "17/8|21/8",
+            "event_time": "2026-08-17",
+            "independent_source_count": 2,
+            "priority": {"score": 0.7},
+        },
+        {
+            "fact_id": "end",
+            "sentence": "Từ đêm ngày 17 đến hết 21/8, khu vực Bắc Bộ có thể mưa lớn 150-300mm.",
+            "normalized_value": "21/8",
+            "event_time": "2026-08-21",
+            "independent_source_count": 3,
+            "priority": {"score": 0.75},
+        },
+    ]
+
+    timeline = FactSheetService._build_timeline(facts)
+    assert [entry["fact_id"] for entry in timeline] == ["start"]

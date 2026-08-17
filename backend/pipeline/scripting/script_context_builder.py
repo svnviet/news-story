@@ -21,10 +21,14 @@ class ScriptContextBuilder:
         # Deliberately NOT a `role` classification field on the fact itself;
         # `confirmed`/`single` below are untouched (still the full original
         # lists) so short-news-v1 rendering is unaffected.
-        if confirmed:
-            main_event, key_details, explanation = confirmed[0], confirmed[1:], single
-        elif single:
-            main_event, key_details, explanation = single[0], [], single[1:]
+        candidates = confirmed + single
+        if candidates:
+            main_event = max(
+                candidates,
+                key=lambda fact: self._main_event_score(fact, event.get("title", ""), fact in confirmed),
+            )
+            key_details = [fact for fact in confirmed if fact is not main_event]
+            explanation = [fact for fact in single if fact is not main_event]
         else:
             main_event, key_details, explanation = None, [], []
         return {
@@ -44,6 +48,32 @@ class ScriptContextBuilder:
             "source_names": source_names,
             "content_context": content_context or {},
         }
+
+    @classmethod
+    def _main_event_score(cls, fact: dict, event_title: str, confirmed: bool) -> tuple[float, float, int]:
+        sentence = str(fact.get("sentence") or "")
+        normalized_sentence = cls._normalize(sentence)
+        title_tokens = set(cls._normalize(event_title).split()) - {"va", "tai", "o", "cua", "cho"}
+        overlap = len(title_tokens & set(normalized_sentence.split())) / max(1, len(title_tokens))
+        score = float((fact.get("priority") or {}).get("score", 0.0)) + overlap
+        if confirmed:
+            score += 0.20
+        if fact.get("temporal_status") == "CURRENT":
+            score += 0.25
+        if any(marker in normalized_sentence for marker in ("ban hanh cong dien", "ky cong dien", "yeu cau")):
+            score += 0.35
+        if any(marker in normalized_sentence for marker in ("dai truyen hinh", "dai tieng noi", "van phong chinh phu theo doi")):
+            score -= 0.35
+        return (score, overlap, -len(sentence))
+
+    @staticmethod
+    def _normalize(text: str) -> str:
+        import re
+        import unicodedata
+
+        value = "".join(char for char in unicodedata.normalize("NFD", text.casefold()) if unicodedata.category(char) != "Mn")
+        value = value.replace("đ", "d")
+        return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", value)).strip()
 
     @staticmethod
     def _valid_conflict(conflict: dict) -> bool:
