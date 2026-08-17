@@ -11,7 +11,6 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from pipeline.video import story_plan as story_plan_builder
-from pipeline.video import vimo_client, yb_client
 
 from .responses import MongoJSONResponse
 
@@ -23,13 +22,15 @@ class UploadYoutubeRequest(BaseModel):
 def create_video_router(pipeline, db) -> APIRouter:
     router = APIRouter()
     jobs = pipeline.video_jobs
+    vimo_client = pipeline.vimo_client
+    youtube_client = pipeline.youtube_client
     jobs.ensure_indexes()
 
     def _run_poll(cluster_id, project_id):
         try:
             project = vimo_client.poll_video_project(project_id, lambda p: jobs.record_poll_progress(cluster_id, p))
             if project["status"] == "COMPLETED":
-                jobs.mark_video_ready(cluster_id, vimo_client.get_output(project_id))
+                jobs.mark_video_ready(cluster_id, vimo_client.get_video_project_output(project_id))
             else:
                 jobs.mark_video_failed(cluster_id, project.get("failure_message") or f"status={project['status']}")
         except Exception as exc:
@@ -75,7 +76,11 @@ def create_video_router(pipeline, db) -> APIRouter:
             script_plan = _generate_script_plan(cluster_id)
             plan = story_plan_builder.build_story_plan(db, cluster, script_plan)
         try:
-            project_id = vimo_client.create_video_project(plan, cluster_id)
+            created = vimo_client.create_video_project(
+                plan,
+                idempotency_key=f"story-intelligence:{cluster_id}:v1",
+            )
+            project_id = created["video_project_id"]
         except Exception as exc:
             raise HTTPException(502, f"Không tạo được video: {exc}")
 
@@ -106,7 +111,7 @@ def create_video_router(pipeline, db) -> APIRouter:
     @router.get("/story-intelligence/youtube-channels")
     def list_channels():
         try:
-            return MongoJSONResponse(yb_client.list_active_channels())
+            return MongoJSONResponse(youtube_client.list_active_channels())
         except Exception as exc:
             raise HTTPException(502, f"Không lấy được danh sách kênh YouTube: {exc}")
 
@@ -123,7 +128,7 @@ def create_video_router(pipeline, db) -> APIRouter:
 
         def run():
             try:
-                job_id = yb_client.publish(
+                job_id = youtube_client.publish(
                     cluster_id,
                     job["vimo_project_id"],
                     headline,
@@ -134,7 +139,9 @@ def create_video_router(pipeline, db) -> APIRouter:
                     channel_id=body.channel_id,
                 )
                 jobs.link_upload_job(cluster_id, job_id)
-                result = yb_client.poll_publication_job(job_id, lambda pub_job: jobs.record_upload_progress(cluster_id, pub_job["status"]))
+                result = youtube_client.poll_publication_job(
+                    job_id, lambda pub_job: jobs.record_upload_progress(cluster_id, pub_job["status"])
+                )
                 if result["status"] == "PUBLISHED":
                     youtube_url = (result.get("published_video") or {}).get("youtube_url")
                     jobs.mark_published(cluster_id, youtube_url)

@@ -1,0 +1,115 @@
+"""Validated request/response DTOs for the news-vimo-ai HTTP contract."""
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class StrictDto(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class StoryFact(StrictDto):
+    fact_id: str
+    statement: str
+    source_ids: list[str]
+    certainty: Literal["confirmed", "probable", "uncertain"]
+
+
+class StorySource(StrictDto):
+    source_id: str
+    article_url: str
+    title: str
+    image_urls: list[str]
+
+
+class EditorialProfile(StrictDto):
+    tone: Literal["neutral"]
+    style: Literal["television_news"]
+    sentence_style: Literal["short"]
+    target_wpm: int = Field(ge=100, le=180)
+
+
+class StoryPlan(StrictDto):
+    story_plan_id: str
+    story_plan_version: int
+    language: Literal["vi-VN"]
+    category: str
+    event_type: str
+    headline: str = Field(max_length=160)
+    target_duration_seconds: float = Field(ge=10)
+    facts: list[StoryFact] = Field(min_length=1)
+    sources: list[StorySource] = Field(min_length=1)
+    editorial_profile: EditorialProfile
+
+    @model_validator(mode="after")
+    def validate_fact_sources(self):
+        fact_ids = [fact.fact_id for fact in self.facts]
+        if len(fact_ids) != len(set(fact_ids)):
+            raise ValueError("facts[].fact_id must be unique")
+        source_ids = {source.source_id for source in self.sources}
+        unknown = {source_id for fact in self.facts for source_id in fact.source_ids if source_id not in source_ids}
+        if unknown:
+            raise ValueError(f"facts[].source_ids reference unknown sources: {sorted(unknown)}")
+        return self
+
+
+class CreateVideoProjectRequest(StrictDto):
+    story_plan: StoryPlan
+    output_profile: Literal["youtube_shorts_60s"] = "youtube_shorts_60s"
+    voice_profile: Literal["vi_news_default"] = "vi_news_default"
+
+
+class CreateVideoProjectResponse(StrictDto):
+    video_project_id: str
+    status: Literal["RECEIVED"]
+
+
+class StageRun(StrictDto):
+    id: str
+    stage: str
+    status: str
+    attempt: int
+    inputHash: str | None = None
+    outputHash: str | None = None
+    errorCode: str | None = None
+    errorMessage: str | None = None
+    startedAt: str | None = None
+    finishedAt: str | None = None
+
+
+VideoProjectStatusValue = Literal[
+    "RECEIVED", "SCRIPTING", "SCRIPT_REVIEW_REQUIRED", "SCRIPT_READY", "MEDIA_PROCESSING",
+    "TTS_PROCESSING", "MEDIA_READY", "AUDIO_READY", "TIMELINE_BUILDING", "TIMELINE_READY",
+    "RENDERING", "VALIDATING", "COMPLETED", "FAILED", "CANCELLED",
+]
+
+
+class VideoProjectStatus(StrictDto):
+    video_project_id: str
+    story_plan_id: str
+    story_plan_version: int
+    status: VideoProjectStatusValue
+    current_stage: str | None
+    failure_code: str | None
+    failure_message: str | None
+    script_approved: bool
+    created_at: str
+    updated_at: str
+    completed_at: str | None
+    stage_runs: list[StageRun]
+
+
+class VideoProjectOutput(StrictDto):
+    videoUri: str
+    thumbnailUri: str | None
+    durationMs: int = Field(ge=0)
+    width: int = Field(ge=0)
+    height: int = Field(ge=0)
+    fps: float = Field(ge=0)
+    videoCodec: str
+    audioCodec: str
+    pixelFormat: str
+    fileSize: int = Field(ge=0)
+    contentHash: str
+    validation: dict[str, Any]

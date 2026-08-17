@@ -9,7 +9,6 @@ import mongomock
 
 from api import routes_video
 from repositories import ensure_indexes
-from pipeline.video import vimo_client, yb_client
 
 from tests.api_client import build_test_client
 
@@ -44,7 +43,7 @@ def _seeded_cluster(db):
 def test_get_video_job_returns_null_when_missing():
     db = mongomock.MongoClient().db
     ensure_indexes(db)
-    client, _ = build_test_client(db)
+    client, pipeline = build_test_client(db)
 
     response = client.get("/story-intelligence/clusters/cluster-1/video")
 
@@ -56,7 +55,7 @@ def test_preview_story_plan_stores_draft(monkeypatch):
     db = mongomock.MongoClient().db
     ensure_indexes(db)
     _seeded_cluster(db)
-    client, _ = build_test_client(db)
+    client, pipeline = build_test_client(db)
 
     response = client.post("/story-intelligence/clusters/cluster-1/video/preview")
 
@@ -130,20 +129,24 @@ def test_create_video_polls_to_ready(monkeypatch):
     db = mongomock.MongoClient().db
     ensure_indexes(db)
     _seeded_cluster(db)
-    client, _ = build_test_client(db)
+    client, pipeline = build_test_client(db)
 
     monkeypatch.setattr(routes_video.threading, "Thread", _SyncThread)
-    monkeypatch.setattr(vimo_client, "create_video_project", lambda plan, cluster_id: "vimo-project-1")
+    monkeypatch.setattr(
+        pipeline.vimo_client,
+        "create_video_project",
+        lambda plan, *, idempotency_key: {"video_project_id": "vimo-project-1", "status": "RECEIVED"},
+    )
 
     def fake_poll(project_id, on_update):
         project = {"status": "COMPLETED", "current_stage": "DONE", "stage_runs": []}
         on_update(project)
         return project
 
-    monkeypatch.setattr(vimo_client, "poll_video_project", fake_poll)
+    monkeypatch.setattr(pipeline.vimo_client, "poll_video_project", fake_poll)
     monkeypatch.setattr(
-        vimo_client,
-        "get_output",
+        pipeline.vimo_client,
+        "get_video_project_output",
         lambda project_id: {"videoUri": "/tmp/video.mp4", "contentHash": "abc123", "fileSize": 1024, "durationMs": 15000},
     )
 
@@ -161,12 +164,12 @@ def test_create_video_marks_failed_on_vimo_error(monkeypatch):
     db = mongomock.MongoClient().db
     ensure_indexes(db)
     _seeded_cluster(db)
-    client, _ = build_test_client(db)
+    client, pipeline = build_test_client(db)
 
-    def raise_error(plan, cluster_id):
+    def raise_error(plan, *, idempotency_key):
         raise RuntimeError("vimo-ai unreachable")
 
-    monkeypatch.setattr(vimo_client, "create_video_project", raise_error)
+    monkeypatch.setattr(pipeline.vimo_client, "create_video_project", raise_error)
 
     response = client.post("/story-intelligence/clusters/cluster-1/video/create")
 
@@ -177,8 +180,12 @@ def test_create_video_marks_failed_on_vimo_error(monkeypatch):
 def test_list_channels_returns_yb_client_result(monkeypatch):
     db = mongomock.MongoClient().db
     ensure_indexes(db)
-    client, _ = build_test_client(db)
-    monkeypatch.setattr(yb_client, "list_active_channels", lambda: [{"channel_id": "c1", "name": "Kênh 1"}])
+    client, pipeline = build_test_client(db)
+    monkeypatch.setattr(
+        pipeline.youtube_client,
+        "list_active_channels",
+        lambda: [{"channel_id": "c1", "name": "Kênh 1"}],
+    )
 
     response = client.get("/story-intelligence/youtube-channels")
 
@@ -201,11 +208,11 @@ def test_upload_youtube_publishes_and_marks_published(monkeypatch):
             "duration_seconds": 15.0,
         }
     )
-    client, _ = build_test_client(db)
+    client, pipeline = build_test_client(db)
 
     monkeypatch.setattr(routes_video.threading, "Thread", _SyncThread)
     monkeypatch.setattr(
-        yb_client,
+        pipeline.youtube_client,
         "publish",
         lambda cluster_id, project_id, headline, path, checksum, size, duration, channel_id=None: "yb-job-1",
     )
@@ -215,7 +222,7 @@ def test_upload_youtube_publishes_and_marks_published(monkeypatch):
         on_update(result)
         return result
 
-    monkeypatch.setattr(yb_client, "poll_publication_job", fake_poll)
+    monkeypatch.setattr(pipeline.youtube_client, "poll_publication_job", fake_poll)
 
     response = client.post("/story-intelligence/clusters/cluster-1/video/upload-youtube")
 
