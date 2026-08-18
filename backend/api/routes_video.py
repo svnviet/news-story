@@ -6,6 +6,7 @@ see video/story_plan.py for how a cluster maps into vimo-ai's StoryPlan.
 """
 
 import threading
+import uuid
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -31,6 +32,8 @@ def create_video_router(pipeline, db) -> APIRouter:
             project = vimo_client.poll_video_project(project_id, lambda p: jobs.record_poll_progress(cluster_id, p))
             if project["status"] == "COMPLETED":
                 jobs.mark_video_ready(cluster_id, vimo_client.get_video_project_output(project_id))
+            elif project["status"] == "SCRIPT_READY" and not project.get("script_approved"):
+                jobs.mark_script_ready(cluster_id)
             else:
                 jobs.mark_video_failed(cluster_id, project.get("failure_message") or f"status={project['status']}")
         except Exception as exc:
@@ -101,12 +104,46 @@ def create_video_router(pipeline, db) -> APIRouter:
         if not project_id or not stage:
             raise HTTPException(409, "Missing project/stage -- create the video again from scratch")
         try:
-            vimo_client.retry_video_project(project_id, stage)
+            vimo_client.retry_video_project(
+                project_id,
+                stage,
+                idempotency_key=f"story-intelligence:retry:{project_id}:{stage}:{uuid.uuid4()}",
+            )
         except Exception as exc:
             raise HTTPException(502, f"Không thử lại được: {exc}")
         jobs.mark_retrying(cluster_id)
         threading.Thread(target=_run_poll, args=(cluster_id, project_id), daemon=True).start()
         return MongoJSONResponse({"status": "GENERATING"})
+
+    @router.post("/story-intelligence/clusters/{cluster_id}/video/approve-script")
+    def approve_script(cluster_id: str):
+        job = jobs.get(cluster_id)
+        if not job or job.get("status") != "SCRIPT_READY" or not job.get("vimo_project_id"):
+            raise HTTPException(409, "Script is not ready for approval")
+        project_id = job["vimo_project_id"]
+        try:
+            vimo_client.approve_script(
+                project_id,
+                idempotency_key=f"story-intelligence:approve-script:{project_id}:{uuid.uuid4()}",
+            )
+        except Exception as exc:
+            raise HTTPException(502, f"Không duyệt được script: {exc}")
+        jobs.mark_retrying(cluster_id)
+        threading.Thread(target=_run_poll, args=(cluster_id, project_id), daemon=True).start()
+        return MongoJSONResponse({"status": "GENERATING", "script_approved": True})
+
+    @router.get("/story-intelligence/clusters/{cluster_id}/video/script")
+    def get_generated_script(cluster_id: str):
+        job = jobs.get(cluster_id)
+        if not job or not job.get("vimo_project_id"):
+            raise HTTPException(404, "Video project not found")
+        try:
+            script = vimo_client.get_script(job["vimo_project_id"])
+        except Exception as exc:
+            raise HTTPException(502, f"Không lấy được script: {exc}")
+        if script is None:
+            raise HTTPException(404, "Generated script not ready")
+        return MongoJSONResponse(script)
 
     @router.get("/story-intelligence/youtube-channels")
     def list_channels():

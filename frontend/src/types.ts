@@ -159,7 +159,7 @@ export interface StageRun {
   errorMessage?: string | null
 }
 
-export type VideoJobStatus = 'DRAFT' | 'GENERATING' | 'VIDEO_READY' | 'VIDEO_FAILED' | 'UPLOADING' | 'UPLOAD_FAILED' | 'PUBLISHED'
+export type VideoJobStatus = 'DRAFT' | 'GENERATING' | 'SCRIPT_READY' | 'VIDEO_READY' | 'VIDEO_FAILED' | 'UPLOADING' | 'UPLOAD_FAILED' | 'PUBLISHED'
 
 export interface VideoJob {
   cluster_id: string
@@ -179,6 +179,31 @@ export interface YoutubeChannel {
   channel_id: string
   title: string
   account_id: string
+}
+
+export interface VideoScriptScene {
+  scene_id: string
+  order: number
+  narration: string
+  headline: string
+  subtitle: string
+  fact_ids: string[]
+  target_duration_seconds: number
+  visual_intent: {
+    type: 'documentary_image' | 'information_card'
+    subject: string
+    location?: string
+    keywords: string[]
+    avoid?: string[]
+  }
+}
+
+export interface GeneratedVideoScript {
+  story_plan_id: string
+  version: number
+  language: 'vi-VN'
+  estimated_duration_seconds: number
+  scenes: VideoScriptScene[]
 }
 
 export interface ClusterDetail {

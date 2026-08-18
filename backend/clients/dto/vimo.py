@@ -113,3 +113,53 @@ class VideoProjectOutput(StrictDto):
     fileSize: int = Field(ge=0)
     contentHash: str
     validation: dict[str, Any]
+
+
+class VisualIntent(StrictDto):
+    type: Literal["documentary_image", "information_card"]
+    subject: str = Field(min_length=1)
+    location: str | None = None
+    keywords: list[str] = Field(min_length=1)
+    avoid: list[str] = Field(default_factory=list)
+
+
+class ScriptScene(StrictDto):
+    scene_id: str = Field(pattern=r"^scene_\d{2}$")
+    order: int = Field(gt=0)
+    narration: str = Field(min_length=1)
+    headline: str = Field(min_length=1, max_length=60)
+    subtitle: str = Field(min_length=1, max_length=100)
+    fact_ids: list[str] = Field(min_length=1)
+    target_duration_seconds: int = Field(ge=1, le=20)
+    visual_intent: VisualIntent
+
+
+class StructuredScript(StrictDto):
+    story_plan_id: str
+    version: int = Field(gt=0)
+    language: Literal["vi-VN"]
+    estimated_duration_seconds: float = Field(gt=0)
+    scenes: list[ScriptScene] = Field(min_length=1, max_length=10)
+
+
+PipelineStage = Literal[
+    "SCRIPT_GENERATION", "IMAGE_MAPPING", "IMAGE_ACQUISITION", "TTS_GENERATION",
+    "TIMELINE_ASSEMBLY", "VIDEO_RENDERING", "OUTPUT_VALIDATION",
+]
+
+
+class ApproveScriptResponse(StrictDto):
+    video_project_id: str
+    status: Literal["SCRIPT_READY"]
+    script_approved: Literal[True]
+
+
+class RetryStageResponse(StrictDto):
+    video_project_id: str
+    status: Literal["RECEIVED"]
+    retry_stage: PipelineStage
+
+
+class CancelVideoProjectResponse(StrictDto):
+    video_project_id: str
+    status: Literal["CANCELLED"]

@@ -1,4 +1,4 @@
-import type { ClusterDetail, DashboardResponse, ScriptPlan, SourceItemSearchResult, VerificationResult, VideoJob, YoutubeChannel } from './types'
+import type { ClusterDetail, DashboardResponse, GeneratedVideoScript, ScriptPlan, SourceItemSearchResult, VerificationResult, VideoJob, YoutubeChannel } from './types'
 
 // Calls story_intelligence's FastAPI service (CORS enabled server-side in
 // story_intelligence/api/app.py). See .env.example. window.__ENV__ (public/
@@ -102,6 +102,14 @@ export function createVideo(clusterId: string): Promise<VideoJob> {
 
 export function retryVideo(clusterId: string): Promise<VideoJob> {
   return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/retry`, { method: 'POST' })
+}
+
+export function getGeneratedVideoScript(clusterId: string): Promise<GeneratedVideoScript> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/script`)
+}
+
+export function approveVideoScript(clusterId: string): Promise<VideoJob> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/approve-script`, { method: 'POST' })
 }
 
 export function listYoutubeChannels(): Promise<YoutubeChannel[]> {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { createVideo, listYoutubeChannels, previewStoryPlan, retryVideo, uploadYoutube } from '../api'
-import type { VideoJob, VideoPipelineStage, YoutubeChannel } from '../types'
+import { approveVideoScript, createVideo, getGeneratedVideoScript, listYoutubeChannels, previewStoryPlan, retryVideo, uploadYoutube } from '../api'
+import type { GeneratedVideoScript, VideoJob, VideoPipelineStage, YoutubeChannel } from '../types'
 import ActionButton from './ActionButton'
 import LayerCard from './LayerCard'
 
@@ -124,77 +124,109 @@ function ChannelPicker({ onUpload, label }: { onUpload: (channelId?: string) => 
 const VIDEO_DONE_STATUSES: VideoJob['status'][] = ['VIDEO_READY', 'UPLOADING', 'UPLOAD_FAILED', 'PUBLISHED']
 
 export default function VideoPipeline({ clusterId, videoJob, canCreate, onChanged }: { clusterId: string; videoJob: VideoJob | null; canCreate: boolean; onChanged: () => void }) {
+  const [generatedScript, setGeneratedScript] = useState<GeneratedVideoScript | null>(null)
+  const [scriptError, setScriptError] = useState<string | null>(null)
   const status = videoJob?.status
   const hasPreview = Boolean(videoJob?.story_plan_preview)
   const videoDone = status !== undefined && VIDEO_DONE_STATUSES.includes(status)
   const videoInProgress = status === 'GENERATING'
   const videoBroke = status === 'VIDEO_FAILED'
 
+  useEffect(() => {
+    if (status !== 'SCRIPT_READY') {
+      setGeneratedScript(null)
+      setScriptError(null)
+      return
+    }
+    getGeneratedVideoScript(clusterId)
+      .then(setGeneratedScript)
+      .catch((error: unknown) => setScriptError(error instanceof Error ? error.message : 'Không tải được script.'))
+  }, [clusterId, status])
+
   return (
     <>
       <LayerCard
         step={6}
-        title="StoryPlan Preview"
-        badgeLabel={hasPreview ? 'READY' : 'NOT BUILT'}
-        badgeTone={hasPreview ? 'green' : 'gray'}
+        title="Video Generation"
+        badgeLabel={videoDone ? 'READY' : status === 'SCRIPT_READY' ? 'REVIEW SCRIPT' : videoInProgress ? 'GENERATING' : videoBroke ? 'FAILED' : hasPreview ? 'INPUT READY' : 'PENDING'}
+        badgeTone={videoDone ? 'green' : status === 'SCRIPT_READY' ? 'amber' : videoInProgress ? 'blue' : videoBroke ? 'red' : 'gray'}
       >
-        <ActionButton
-          label={hasPreview ? 'Build lại' : 'Build StoryPlan'}
-          pendingLabel="Đang build…"
-          onRun={() => previewStoryPlan(clusterId).then(onChanged)}
-        />
-        {!canCreate && <p className="mt-1 text-[11px] text-amber-600">Cần Fact Sheet trước để có nội dung cho StoryPlan.</p>}
-        {videoJob?.story_plan_preview && (
-          <pre className="mt-2 max-h-64 overflow-auto rounded-lg border bg-gray-50 p-3 text-xs text-gray-700">
-            {JSON.stringify(videoJob.story_plan_preview, null, 2)}
-          </pre>
-        )}
+        <div className="grid gap-3 lg:grid-cols-3">
+          <div className={`rounded-lg border p-4 ${hasPreview ? 'border-green-200 bg-green-50/40' : 'border-gray-200'}`}>
+            <p className="text-xs font-semibold uppercase text-gray-500">1. Verify input</p>
+            <p className="mt-1 text-sm text-gray-700">Review StoryPlan, facts, sources và thời lượng trước khi gửi Vimo.</p>
+            <ActionButton
+              className="mt-3"
+              label={hasPreview ? 'Build lại StoryPlan' : 'Build StoryPlan'}
+              pendingLabel="Đang build…"
+              onRun={() => previewStoryPlan(clusterId).then(onChanged)}
+            />
+            {!canCreate && <p className="mt-1 text-[11px] text-amber-600">Cần Fact Sheet trước.</p>}
+            {videoJob?.story_plan_preview && (
+              <details className="mt-3">
+                <summary className="cursor-pointer text-xs font-medium text-blue-700">Xem StoryPlan JSON để verify</summary>
+                <pre className="mt-2 max-h-64 overflow-auto rounded-lg border bg-white p-3 text-xs text-gray-700">{JSON.stringify(videoJob.story_plan_preview, null, 2)}</pre>
+              </details>
+            )}
+            {hasPreview && (status === undefined || status === 'DRAFT') && (
+              <ActionButton className="mt-3" label="Xác nhận & tạo script" pendingLabel="Đang gửi…" onRun={() => createVideo(clusterId).then(onChanged)} />
+            )}
+          </div>
+
+          <div className={`rounded-lg border p-4 ${status === 'SCRIPT_READY' ? 'border-amber-300 bg-amber-50' : 'border-gray-200'}`}>
+            <p className="text-xs font-semibold uppercase text-gray-500">2. Review script</p>
+            {status === 'SCRIPT_READY' ? (
+              <div className="mt-2">
+                <p className="text-sm font-medium text-amber-800">Pipeline đang dừng, chưa tốn chi phí ảnh/TTS/render.</p>
+                {scriptError && <p className="mt-2 text-xs text-red-600">{scriptError}</p>}
+                {!generatedScript && !scriptError && <p className="mt-2 text-xs text-gray-500">Đang tải script…</p>}
+                {generatedScript && (
+                  <div className="mt-3 max-h-80 space-y-2 overflow-auto">
+                    {generatedScript.scenes.map((scene) => (
+                      <div key={scene.scene_id} className="rounded border border-amber-200 bg-white p-3">
+                        <p className="text-xs font-semibold text-gray-500">Scene {scene.order} · {scene.target_duration_seconds}s</p>
+                        <p className="mt-1 text-sm font-medium">{scene.headline}</p>
+                        <p className="mt-1 text-sm text-gray-700">{scene.narration}</p>
+                        <p className="mt-1 text-[11px] text-gray-400">Facts: {scene.fact_ids.join(', ')}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <ActionButton className="mt-3" label="Duyệt script & tiếp tục" pendingLabel="Đang duyệt…" onRun={() => approveVideoScript(clusterId).then(onChanged)} />
+              </div>
+            ) : videoInProgress && videoJob?.current_stage === 'SCRIPT_GENERATION' ? (
+              <p className="mt-2 text-sm text-blue-700">Vimo đang tạo và kiểm tra grounding của script…</p>
+            ) : status === undefined || status === 'DRAFT' ? (
+              <p className="mt-2 text-xs text-gray-400">Chưa tạo script.</p>
+            ) : (
+              <p className="mt-2 text-sm text-green-700">Script đã được duyệt.</p>
+            )}
+          </div>
+
+          <div className={`rounded-lg border p-4 ${videoDone ? 'border-green-200 bg-green-50/40' : 'border-gray-200'}`}>
+            <p className="text-xs font-semibold uppercase text-gray-500">3. Render & validate</p>
+            {videoInProgress && videoJob?.current_stage !== 'SCRIPT_GENERATION' ? (
+              <p className="mt-2 text-sm text-blue-700">Đang chạy: <strong>{videoJob?.current_stage ?? '...'}</strong></p>
+            ) : videoBroke && videoJob ? (
+              <div className="mt-2">
+                <p className="text-sm text-red-600">{videoJob.error_message ?? 'Pipeline thất bại.'}</p>
+                {videoJob.current_stage && <ActionButton className="mt-3" label={`Retry ${videoJob.current_stage}`} pendingLabel="Đang retry…" onRun={() => retryVideo(clusterId).then(onChanged)} />}
+              </div>
+            ) : videoDone ? (
+              <div className="mt-2">
+                <p className="text-sm text-green-700">Video đã sẵn sàng ({videoJob?.duration_seconds ? Math.round(videoJob.duration_seconds) : '?'}s).</p>
+                <p className="mt-1 break-all font-mono text-xs text-gray-400">{videoJob?.video_uri}</p>
+              </div>
+            ) : (
+              <p className="mt-2 text-xs text-gray-400">Chờ script được duyệt.</p>
+            )}
+          </div>
+        </div>
+        {videoJob?.stage_runs && videoJob.stage_runs.length > 0 && <Stepper job={videoJob} />}
       </LayerCard>
 
       <LayerCard
         step={7}
-        title="Video Generation"
-        badgeLabel={videoDone ? 'READY' : videoInProgress ? 'GENERATING' : videoBroke ? 'FAILED' : 'PENDING'}
-        badgeTone={videoDone ? 'green' : videoInProgress ? 'blue' : videoBroke ? 'red' : 'gray'}
-      >
-        {!hasPreview ? (
-          <p className="text-xs text-gray-400">Cần build StoryPlan trước (bước 6).</p>
-        ) : status === undefined || status === 'DRAFT' ? (
-          <ActionButton label="Tạo video" pendingLabel="Đang gửi…" onRun={() => createVideo(clusterId).then(onChanged)} />
-        ) : videoInProgress ? (
-          <div>
-            <p className="text-sm text-gray-600">
-              Đang tạo video (vimo-ai)… giai đoạn hiện tại: <strong>{videoJob?.current_stage ?? '...'}</strong>
-            </p>
-            {videoJob && videoJob.stage_runs && videoJob.stage_runs.length > 0 && <Stepper job={videoJob} />}
-          </div>
-        ) : videoBroke && videoJob ? (
-          <div>
-            {videoJob.stage_runs && videoJob.stage_runs.length > 0 ? (
-              <Stepper job={videoJob} />
-            ) : (
-              <p className="text-sm text-red-600">Tạo video thất bại: {videoJob.error_message}</p>
-            )}
-            {videoJob.current_stage ? (
-              <>
-                <ActionButton className="mt-3" label={`Thử lại giai đoạn ${videoJob.current_stage}`} pendingLabel="Đang thử lại…" onRun={() => retryVideo(clusterId).then(onChanged)} />
-                <p className="mt-1 text-[11px] text-gray-400">Chỉ hữu ích nếu nguyên nhân lỗi đã được khắc phục -- lỗi xác định (như word count không khớp) sẽ lặp lại y hệt.</p>
-              </>
-            ) : (
-              <ActionButton className="mt-3" label="Tạo lại từ đầu" pendingLabel="Đang tạo…" onRun={() => createVideo(clusterId).then(onChanged)} />
-            )}
-          </div>
-        ) : videoJob ? (
-          <div>
-            <p className="text-sm text-green-700">Video đã sẵn sàng ({videoJob.duration_seconds ? Math.round(videoJob.duration_seconds) : '?'}s).</p>
-            <p className="mt-1 break-all font-mono text-xs text-gray-400">{videoJob.video_uri}</p>
-            {videoJob.stage_runs && videoJob.stage_runs.length > 0 && <Stepper job={videoJob} />}
-          </div>
-        ) : null}
-      </LayerCard>
-
-      <LayerCard
-        step={8}
         title="YouTube Upload"
         badgeLabel={status === 'PUBLISHED' ? 'PUBLISHED' : status === 'UPLOADING' ? 'UPLOADING' : status === 'UPLOAD_FAILED' ? 'FAILED' : 'PENDING'}
         badgeTone={status === 'PUBLISHED' ? 'green' : status === 'UPLOADING' ? 'blue' : status === 'UPLOAD_FAILED' ? 'red' : 'gray'}

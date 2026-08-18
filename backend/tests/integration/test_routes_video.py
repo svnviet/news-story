@@ -24,6 +24,14 @@ class _SyncThread:
         self._target(*self._args)
 
 
+class _NoStartThread:
+    def __init__(self, target, args=(), daemon=None):
+        pass
+
+    def start(self):
+        pass
+
+
 def _seeded_cluster(db):
     now = datetime.now(timezone.utc)
     db.source_items.insert_one({"_id": "a", "source_id": "vnexpress", "title_raw": "Hà Nội tạm đóng tuyến đường X"})
@@ -175,6 +183,45 @@ def test_create_video_marks_failed_on_vimo_error(monkeypatch):
 
     assert response.status_code == 502
     assert db.cluster_video_jobs.count_documents({"cluster_id": "cluster-1", "status": "GENERATING"}) == 0
+
+
+def test_script_can_be_reviewed_and_approved_before_rendering(monkeypatch):
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seeded_cluster(db)
+    db.cluster_video_jobs.insert_one(
+        {"cluster_id": "cluster-1", "status": "SCRIPT_READY", "vimo_project_id": "vimo-project-1"}
+    )
+    client, pipeline = build_test_client(db)
+    script = {
+        "story_plan_id": "cluster-1",
+        "version": 1,
+        "language": "vi-VN",
+        "estimated_duration_seconds": 15,
+        "scenes": [],
+    }
+    monkeypatch.setattr(pipeline.vimo_client, "get_script", lambda project_id: script)
+
+    reviewed = client.get("/story-intelligence/clusters/cluster-1/video/script")
+
+    assert reviewed.status_code == 200
+    assert reviewed.json()["story_plan_id"] == "cluster-1"
+
+    approved_calls = []
+    monkeypatch.setattr(
+        pipeline.vimo_client,
+        "approve_script",
+        lambda project_id, *, idempotency_key: approved_calls.append((project_id, idempotency_key)),
+    )
+    monkeypatch.setattr(routes_video.threading, "Thread", _NoStartThread)
+
+    approved = client.post("/story-intelligence/clusters/cluster-1/video/approve-script")
+
+    assert approved.status_code == 200
+    assert approved.json() == {"status": "GENERATING", "script_approved": True}
+    assert approved_calls[0][0] == "vimo-project-1"
+    assert approved_calls[0][1].startswith("story-intelligence:approve-script:vimo-project-1:")
+    assert db.cluster_video_jobs.find_one({"cluster_id": "cluster-1"})["status"] == "GENERATING"
 
 
 def test_list_channels_returns_yb_client_result(monkeypatch):

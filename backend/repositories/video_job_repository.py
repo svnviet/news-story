@@ -59,6 +59,9 @@ class VideoJobRepository:
             },
         )
 
+    def mark_script_ready(self, cluster_id):
+        return self._set(cluster_id, {"status": "SCRIPT_READY", "error_message": None})
+
     def mark_video_failed(self, cluster_id, error_message):
         return self._set(cluster_id, {"status": "VIDEO_FAILED", "error_message": error_message})
 
