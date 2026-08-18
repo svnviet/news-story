@@ -48,6 +48,30 @@ def _seeded_cluster(db):
     )
 
 
+def _seed_fact_sheet(db):
+    db.fact_sheets.insert_one(
+        {
+            "cluster_id": "cluster-1",
+            "revision": 1,
+            "status": "draft",
+            "event": {"title": "Hà Nội tạm đóng tuyến đường X", "category_id": None},
+            "confirmed_facts": [
+                {
+                    "fact_id": "fact_001",
+                    "sentence": "Tuyến đường X sẽ tạm đóng trong ba ngày.",
+                    "citation_source_item_ids": ["a"],
+                    "independent_source_count": 2,
+                }
+            ],
+            "single_source_facts": [],
+            "conflicting_facts": [],
+            "unknowns": [],
+            "timeline": [],
+            "source_summary": [{"source_item_id": "a", "source_id": "vnexpress"}],
+        }
+    )
+
+
 def test_get_video_job_returns_null_when_missing():
     db = mongomock.MongoClient().db
     ensure_indexes(db)
@@ -63,6 +87,7 @@ def test_preview_story_plan_stores_draft(monkeypatch):
     db = mongomock.MongoClient().db
     ensure_indexes(db)
     _seeded_cluster(db)
+    _seed_fact_sheet(db)
     client, pipeline = build_test_client(db)
 
     response = client.post("/story-intelligence/clusters/cluster-1/video/preview")
@@ -137,6 +162,7 @@ def test_create_video_polls_to_ready(monkeypatch):
     db = mongomock.MongoClient().db
     ensure_indexes(db)
     _seeded_cluster(db)
+    _seed_fact_sheet(db)
     client, pipeline = build_test_client(db)
 
     monkeypatch.setattr(routes_video.threading, "Thread", _SyncThread)
@@ -172,6 +198,7 @@ def test_create_video_marks_failed_on_vimo_error(monkeypatch):
     db = mongomock.MongoClient().db
     ensure_indexes(db)
     _seeded_cluster(db)
+    _seed_fact_sheet(db)
     client, pipeline = build_test_client(db)
 
     def raise_error(plan, *, idempotency_key):
@@ -183,6 +210,39 @@ def test_create_video_marks_failed_on_vimo_error(monkeypatch):
 
     assert response.status_code == 502
     assert db.cluster_video_jobs.count_documents({"cluster_id": "cluster-1", "status": "GENERATING"}) == 0
+
+
+def test_story_and_video_can_be_regenerated_without_overwriting_history(monkeypatch):
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seeded_cluster(db)
+    _seed_fact_sheet(db)
+    client, pipeline = build_test_client(db)
+    monkeypatch.setattr(routes_video.threading, "Thread", _NoStartThread)
+
+    project_ids = iter(("vimo-project-1", "vimo-project-2"))
+    monkeypatch.setattr(
+        pipeline.vimo_client,
+        "create_video_project",
+        lambda plan, *, idempotency_key: {"video_project_id": next(project_ids), "status": "RECEIVED"},
+    )
+
+    assert client.post("/story-intelligence/clusters/cluster-1/video/preview").status_code == 200
+    first = client.post("/story-intelligence/clusters/cluster-1/video/create").json()
+    assert client.post("/story-intelligence/clusters/cluster-1/video/preview").status_code == 200
+    second = client.post("/story-intelligence/clusters/cluster-1/video/create").json()
+
+    assert first["story_generation_id"] != second["story_generation_id"]
+    assert first["video_generation_id"] != second["video_generation_id"]
+    assert db.cluster_story_generations.count_documents({"cluster_id": "cluster-1"}) == 2
+    assert db.cluster_video_generations.count_documents({"cluster_id": "cluster-1"}) == 2
+    first_video = db.cluster_video_generations.find_one({"video_generation_id": first["video_generation_id"]})
+    assert first_video["story_generation_id"] == first["story_generation_id"]
+
+    history = client.get("/story-intelligence/clusters/cluster-1/generations")
+    assert history.status_code == 200
+    assert len(history.json()["stories"]) == 2
+    assert len(history.json()["videos"]) == 2
 
 
 def test_script_can_be_reviewed_and_approved_before_rendering(monkeypatch):

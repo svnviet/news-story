@@ -5,18 +5,17 @@ create-video/retry-video/upload-youtube routes), adapted for clusters --
 see video/story_plan.py for how a cluster maps into vimo-ai's StoryPlan.
 """
 
+import hashlib
+import json
 import threading
 import uuid
-from pathlib import Path
 
 import requests
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from pipeline.video import story_plan as story_plan_builder
-from settings import Config
-
 from .responses import MongoJSONResponse
 
 
@@ -47,46 +46,86 @@ def create_video_router(pipeline, db) -> APIRouter:
     youtube_client = pipeline.youtube_client
     jobs.ensure_indexes()
 
-    def _run_poll(cluster_id, project_id):
+    def _run_poll(cluster_id, project_id, video_generation_id):
         try:
-            project = vimo_client.poll_video_project(project_id, lambda p: jobs.record_poll_progress(cluster_id, p))
+            project = vimo_client.poll_video_project(
+                project_id, lambda p: jobs.record_poll_progress(cluster_id, p, video_generation_id)
+            )
             if project["status"] == "COMPLETED":
-                jobs.mark_video_ready(cluster_id, vimo_client.get_video_project_output(project_id))
+                jobs.mark_video_ready(cluster_id, vimo_client.get_video_project_output(project_id), video_generation_id)
             elif project["status"] == "SCRIPT_READY" and not project.get("script_approved"):
-                jobs.mark_script_ready(cluster_id)
+                script = vimo_client.get_script(project_id)
+                if script:
+                    jobs.record_script(cluster_id, script, video_generation_id)
+                jobs.mark_script_ready(cluster_id, video_generation_id)
             else:
-                jobs.mark_video_failed(cluster_id, project.get("failure_message") or f"status={project['status']}")
+                jobs.mark_video_failed(
+                    cluster_id, project.get("failure_message") or f"status={project['status']}", video_generation_id
+                )
         except Exception as exc:
-            jobs.mark_video_failed(cluster_id, str(exc))
+            jobs.mark_video_failed(cluster_id, str(exc), video_generation_id)
 
     @router.get("/story-intelligence/clusters/{cluster_id}/video")
     def get_video_job(cluster_id: str):
         return MongoJSONResponse(jobs.get(cluster_id))
 
+    @router.get("/story-intelligence/clusters/{cluster_id}/generations")
+    def get_generation_history(cluster_id: str):
+        if not pipeline.clusters.get(cluster_id):
+            raise HTTPException(404, "Cluster not found")
+        return MongoJSONResponse(jobs.history(cluster_id))
+
+    def _stream_vimo_video(project_id, request, download=False):
+        try:
+            upstream = vimo_client.stream_video(
+                project_id, range_header=request.headers.get("range"), download=download
+            )
+        except Exception as exc:
+            raise _service_error(exc, "Không tải được video từ Vimo") from exc
+
+        def chunks():
+            try:
+                yield from upstream.iter_content(chunk_size=1024 * 256)
+            finally:
+                upstream.close()
+
+        forwarded = {
+            key: value for key, value in upstream.headers.items()
+            if key.casefold() in {"content-length", "content-range", "accept-ranges", "content-disposition"}
+        }
+        return StreamingResponse(chunks(), status_code=upstream.status_code, media_type="video/mp4", headers=forwarded)
+
     @router.get("/story-intelligence/clusters/{cluster_id}/video/file")
-    def get_video_file(cluster_id: str):
-        """Streams the rendered MP4 so the review UI can play it directly.
-        story-api has no network access to vimo-ai's storage layer (see
-        VIMO_AI_URL's docstring) -- video_uri is a path on the same shared
-        volume yb-integration reads from to upload to YouTube, so this just
-        reads it off disk. FileResponse handles Range requests (seeking)
-        natively."""
+    def get_video_file(cluster_id: str, request: Request):
         job = jobs.get(cluster_id)
-        if not job or not job.get("video_uri"):
+        if not job or not job.get("vimo_project_id") or job.get("status") not in ("VIDEO_READY", "UPLOADING", "UPLOAD_FAILED", "PUBLISHED"):
             raise HTTPException(404, "Video not ready")
-        root = Path(Config.VIMO_ARTIFACT_ROOT).resolve()
-        path = Path(job["video_uri"]).resolve()
-        if root not in path.parents:
-            raise HTTPException(404, "Video not ready")
-        if not path.is_file():
-            raise HTTPException(404, "Video file missing on disk")
-        return FileResponse(path, media_type="video/mp4", filename=f"{cluster_id}.mp4")
+        return _stream_vimo_video(job["vimo_project_id"], request)
+
+    @router.get("/story-intelligence/clusters/{cluster_id}/videos/{video_generation_id}")
+    def get_video_generation(cluster_id: str, video_generation_id: str):
+        generation = jobs.get_video_generation(cluster_id, video_generation_id)
+        if not generation:
+            raise HTTPException(404, "Video generation not found")
+        if not generation.get("script_snapshot") and generation.get("vimo_project_id"):
+            try:
+                script = vimo_client.get_script(generation["vimo_project_id"])
+                if script:
+                    jobs.record_script(cluster_id, script, video_generation_id)
+                    generation["script_snapshot"] = script
+            except Exception:
+                pass
+        return MongoJSONResponse(generation)
+
+    @router.get("/story-intelligence/clusters/{cluster_id}/videos/{video_generation_id}/file")
+    def get_generation_video_file(cluster_id: str, video_generation_id: str, request: Request, download: bool = False):
+        generation = jobs.get_video_generation(cluster_id, video_generation_id)
+        if not generation or not generation.get("vimo_project_id") or generation.get("status") not in ("VIDEO_READY", "UPLOADING", "UPLOAD_FAILED", "PUBLISHED"):
+            raise HTTPException(404, "Video generation not ready")
+        return _stream_vimo_video(generation["vimo_project_id"], request, download)
 
     def _generate_script_plan(cluster_id):
-        """Script Plan first, then StoryPlan is built from its selected
-        content -- see pipeline/video/story_plan.py's module docstring.
-        Returns None when there's no fact sheet yet (build_story_plan
-        degrades to the cluster headline in that case, same as before)."""
+        """Editorial Plan first, then Vimo StoryPlan only changes its shape."""
         fact_sheet = pipeline.facts.repository.get_latest(cluster_id)
         if not fact_sheet:
             return None
@@ -101,23 +140,13 @@ def create_video_router(pipeline, db) -> APIRouter:
         if not cluster:
             raise HTTPException(404, "Cluster not found")
         script_plan = _generate_script_plan(cluster_id)
-        plan = story_plan_builder.build_story_plan(db, cluster, script_plan)
-        existing_job = jobs.get(cluster_id)
-        if existing_job and existing_job.get("vimo_project_id"):
-            # A video has already been submitted for this cluster (create or
-            # approve-script already ran) -- return the freshly built plan
-            # for display, but don't persist it or touch status. Previously
-            # this unconditionally called set_draft(), which reset status
-            # back to DRAFT and overwrote the stored story_plan_preview even
-            # for an already-GENERATING/VIDEO_READY job: the UI lost track
-            # of the real state, and a later /video/create retry rebuilt the
-            # plan fresh and submitted it under the same per-cluster
-            # idempotency key as the original, 409ing against vimo-ai
-            # (IDEMPOTENCY_KEY_REUSED) because the payload no longer matched
-            # byte-for-byte.
-            return MongoJSONResponse({"status": existing_job.get("status", "DRAFT"), "story_plan_preview": plan})
-        jobs.set_draft(cluster_id, plan)
-        return MongoJSONResponse({"status": "DRAFT", "story_plan_preview": plan})
+        try:
+            plan = story_plan_builder.build_story_plan(db, cluster, script_plan)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        # Always append a new story snapshot. Completed/failed video attempts
+        # remain linked to the previous story generation.
+        return MongoJSONResponse(jobs.set_draft(cluster_id, plan, script_plan))
 
     @router.post("/story-intelligence/clusters/{cluster_id}/video/create")
     def create_video(cluster_id: str):
@@ -130,19 +159,32 @@ def create_video_router(pipeline, db) -> APIRouter:
         plan = (existing_job or {}).get("story_plan_preview")
         if not plan:
             script_plan = _generate_script_plan(cluster_id)
-            plan = story_plan_builder.build_story_plan(db, cluster, script_plan)
+            try:
+                plan = story_plan_builder.build_story_plan(db, cluster, script_plan)
+            except ValueError as exc:
+                raise HTTPException(409, str(exc)) from exc
+            jobs.set_draft(cluster_id, plan, script_plan)
         try:
+            # Bind idempotency to the reviewed StoryPlan snapshot. Reusing a
+            # cluster-wide `:v1` key made a new Editorial Plan collide with
+            # the old payload after the cluster/fact sheet changed.
+            plan_hash = hashlib.sha256(
+                json.dumps(plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            ).hexdigest()[:16]
+            story_generation_id = (jobs.get(cluster_id) or {}).get("story_generation_id") or "legacy"
             created = vimo_client.create_video_project(
                 plan,
-                idempotency_key=f"story-intelligence:{cluster_id}:v1",
+                idempotency_key=f"story-intelligence:{cluster_id}:{story_generation_id}:{plan_hash}",
             )
             project_id = created["video_project_id"]
         except Exception as exc:
             raise _service_error(exc, "Không tạo được video") from exc
 
-        jobs.set_generating(cluster_id, project_id, plan)
-        threading.Thread(target=_run_poll, args=(cluster_id, project_id), daemon=True).start()
-        return MongoJSONResponse({"status": "GENERATING", "vimo_project_id": project_id})
+        job = jobs.set_generating(cluster_id, project_id, plan)
+        threading.Thread(
+            target=_run_poll, args=(cluster_id, project_id, job["video_generation_id"]), daemon=True
+        ).start()
+        return MongoJSONResponse(job)
 
     @router.post("/story-intelligence/clusters/{cluster_id}/video/retry")
     def retry_video(cluster_id: str):
@@ -165,7 +207,9 @@ def create_video_router(pipeline, db) -> APIRouter:
         except Exception as exc:
             raise _service_error(exc, "Không thử lại được") from exc
         jobs.mark_retrying(cluster_id)
-        threading.Thread(target=_run_poll, args=(cluster_id, project_id), daemon=True).start()
+        threading.Thread(
+            target=_run_poll, args=(cluster_id, project_id, job.get("video_generation_id")), daemon=True
+        ).start()
         return MongoJSONResponse({"status": "GENERATING"})
 
     @router.post("/story-intelligence/clusters/{cluster_id}/video/approve-script")
@@ -182,7 +226,9 @@ def create_video_router(pipeline, db) -> APIRouter:
         except Exception as exc:
             raise _service_error(exc, "Không duyệt được script") from exc
         jobs.mark_retrying(cluster_id)
-        threading.Thread(target=_run_poll, args=(cluster_id, project_id), daemon=True).start()
+        threading.Thread(
+            target=_run_poll, args=(cluster_id, project_id, job.get("video_generation_id")), daemon=True
+        ).start()
         return MongoJSONResponse({"status": "GENERATING", "script_approved": True})
 
     @router.get("/story-intelligence/clusters/{cluster_id}/video/script")

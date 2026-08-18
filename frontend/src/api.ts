@@ -116,6 +116,19 @@ export function getVideoFileUrl(clusterId: string): string {
   return `${BASE_URL}/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/file`
 }
 
+export function getGenerationHistory(clusterId: string): Promise<import('./types').GenerationHistory> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/generations`)
+}
+
+export function getVideoGeneration(clusterId: string, videoGenerationId: string): Promise<import('./types').VideoGeneration> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/videos/${encodeURIComponent(videoGenerationId)}`)
+}
+
+export function getGenerationVideoFileUrl(clusterId: string, videoGenerationId: string, download = false): string {
+  const base = `${BASE_URL}/story-intelligence/clusters/${encodeURIComponent(clusterId)}/videos/${encodeURIComponent(videoGenerationId)}/file`
+  return download ? `${base}?download=true` : base
+}
+
 export function approveVideoScript(clusterId: string): Promise<VideoJob> {
   return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/approve-script`, { method: 'POST' })
 }

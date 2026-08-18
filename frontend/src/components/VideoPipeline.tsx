@@ -1,91 +1,9 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { approveVideoScript, createVideo, getGeneratedVideoScript, getVideoFileUrl, listYoutubeChannels, previewStoryPlan, retryVideo, uploadYoutube } from '../api'
-import type { GeneratedVideoScript, VideoJob, VideoPipelineStage, YoutubeChannel } from '../types'
+import type { GeneratedVideoScript, VideoJob, YoutubeChannel } from '../types'
 import ActionButton from './ActionButton'
 import LayerCard from './LayerCard'
-
-// Mirrors news-collection's web/app.py VIMO_PIPELINE_STAGES, which itself
-// mirrors Vimo-ai's pipelineStageSchema (packages/contracts/src/video.contracts.ts).
-const PIPELINE_STAGES: VideoPipelineStage[] = [
-  'SCRIPT_GENERATION',
-  'IMAGE_MAPPING',
-  'IMAGE_ACQUISITION',
-  'TTS_GENERATION',
-  'TIMELINE_ASSEMBLY',
-  'VIDEO_RENDERING',
-  'OUTPUT_VALIDATION',
-]
-
-const STAGE_LABELS: Record<VideoPipelineStage, string> = {
-  SCRIPT_GENERATION: 'Script Generation',
-  IMAGE_MAPPING: 'Image Mapping',
-  IMAGE_ACQUISITION: 'Image Acquisition',
-  TTS_GENERATION: 'Tts Generation',
-  TIMELINE_ASSEMBLY: 'Timeline Assembly',
-  VIDEO_RENDERING: 'Video Rendering',
-  OUTPUT_VALIDATION: 'Output Validation',
-}
-
-const STATE_LABELS: Record<string, string> = {
-  SUCCEEDED: 'Thành công',
-  FAILED: 'Thất bại',
-  CANCELLED: 'Đã hủy',
-  RUNNING: 'Đang chạy',
-  QUEUED: 'Đang chờ',
-  SKIPPED: 'Bỏ qua',
-  PENDING: 'Chưa chạy',
-}
-
-function Stepper({ job }: { job: VideoJob }) {
-  const byStage = new Map((job.stage_runs ?? []).map((run) => [run.stage, run]))
-  const failedRun = (job.stage_runs ?? []).find((run) => run.status === 'FAILED' && run.errorMessage)
-  return (
-    <div className="mt-3">
-      <ol className="flex flex-wrap items-start gap-x-1 gap-y-3">
-        {PIPELINE_STAGES.map((stage, index) => {
-          const run = byStage.get(stage)
-          const status = run?.status ?? 'PENDING'
-          const circleTone =
-            status === 'SUCCEEDED'
-              ? 'bg-green-100 text-green-700'
-              : status === 'FAILED'
-                ? 'bg-red-100 text-red-700'
-                : status === 'RUNNING' || status === 'QUEUED'
-                  ? 'bg-blue-100 text-blue-700 animate-pulse'
-                  : 'bg-gray-100 text-gray-400'
-          const textTone =
-            status === 'SUCCEEDED'
-              ? 'text-green-600'
-              : status === 'FAILED' || status === 'CANCELLED'
-                ? 'text-red-600'
-                : status === 'RUNNING' || status === 'QUEUED'
-                  ? 'text-blue-600'
-                  : 'text-gray-400'
-          const glyph = status === 'SUCCEEDED' ? '✓' : status === 'FAILED' || status === 'CANCELLED' ? '✕' : status === 'SKIPPED' ? '–' : String(index + 1)
-          return (
-            <li key={stage} className="flex items-center">
-              <div className="flex flex-col items-center gap-1" title={stage}>
-                <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${circleTone}`}>{glyph}</span>
-                <span className="max-w-[5.5rem] text-center text-[10px] leading-tight text-gray-500">{STAGE_LABELS[stage]}</span>
-                <span className={`max-w-[5.5rem] text-center text-[9px] font-semibold uppercase leading-tight ${textTone}`}>
-                  {STATE_LABELS[status] ?? status}
-                </span>
-              </div>
-              {index < PIPELINE_STAGES.length - 1 && (
-                <span className={`mx-1 mb-6 h-px w-4 self-center sm:w-8 ${status === 'SUCCEEDED' ? 'bg-green-300' : 'bg-gray-200'}`} />
-              )}
-            </li>
-          )
-        })}
-      </ol>
-      {failedRun && (
-        <p className="mt-1 text-xs text-red-600">
-          <strong>{STAGE_LABELS[failedRun.stage]}:</strong> {failedRun.errorMessage}
-        </p>
-      )}
-    </div>
-  )
-}
 
 function ChannelPicker({ onUpload, label }: { onUpload: (channelId?: string) => Promise<unknown>; label: string }) {
   const [channels, setChannels] = useState<YoutubeChannel[] | null>(null)
@@ -157,13 +75,19 @@ export default function VideoPipeline({ clusterId, videoJob, canCreate, onChange
         badgeLabel={videoDone ? 'READY' : status === 'SCRIPT_READY' ? 'REVIEW SCRIPT' : videoInProgress ? 'GENERATING' : videoBroke ? 'FAILED' : hasPreview ? 'INPUT READY' : 'PENDING'}
         badgeTone={videoDone ? 'green' : status === 'SCRIPT_READY' ? 'amber' : videoInProgress ? 'blue' : videoBroke ? 'red' : 'gray'}
       >
+        <div className="mb-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
+          <strong>Lịch sử:</strong> {videoJob?.story_generation_count ?? 0} story · {videoJob?.video_generation_count ?? 0} video
+          {videoJob?.story_generated_at && <> · Story mới nhất {new Date(videoJob.story_generated_at).toLocaleString('vi-VN')}</>}
+          {videoJob?.video_started_at && <> · Video mới nhất {new Date(videoJob.video_started_at).toLocaleString('vi-VN')}</>}
+          {' · '}<Link className="font-semibold text-blue-700 hover:underline" to={`/clusters/${clusterId}/history`}>Xem lịch sử</Link>
+        </div>
         <div className="grid gap-3 lg:grid-cols-3">
           <div className={`rounded-lg border p-4 ${hasPreview ? 'border-green-200 bg-green-50/40' : 'border-gray-200'}`}>
-            <p className="text-xs font-semibold uppercase text-gray-500">1. Verify input</p>
+            <p className="text-xs font-semibold uppercase text-gray-500">1. Vimo Input Review</p>
             <p className="mt-1 text-sm text-gray-700">Review StoryPlan, facts, sources và thời lượng trước khi gửi Vimo.</p>
             <ActionButton
               className="mt-3"
-              label={hasPreview ? 'Build lại StoryPlan' : 'Build StoryPlan'}
+              label={hasPreview ? 'Tạo lại Story' : 'Tạo Story'}
               pendingLabel="Đang build…"
               onRun={() => previewStoryPlan(clusterId).then(onChanged)}
             />
@@ -174,8 +98,8 @@ export default function VideoPipeline({ clusterId, videoJob, canCreate, onChange
                 <pre className="mt-2 max-h-64 overflow-auto rounded-lg border bg-white p-3 text-xs text-gray-700">{JSON.stringify(videoJob.story_plan_preview, null, 2)}</pre>
               </details>
             )}
-            {hasPreview && (status === undefined || status === 'DRAFT') && (
-              <ActionButton className="mt-3" label="Xác nhận & tạo script" pendingLabel="Đang gửi…" onRun={() => createVideo(clusterId).then(onChanged)} />
+            {hasPreview && status === 'DRAFT' && (
+              <ActionButton className="mt-3" label="Tạo Video từ Story này" pendingLabel="Đang gửi Vimo…" onRun={() => createVideo(clusterId).then(onChanged)} />
             )}
           </div>
 
@@ -234,7 +158,6 @@ export default function VideoPipeline({ clusterId, videoJob, canCreate, onChange
             )}
           </div>
         </div>
-        {videoJob?.stage_runs && videoJob.stage_runs.length > 0 && <Stepper job={videoJob} />}
       </LayerCard>
 
       <LayerCard

@@ -111,7 +111,7 @@ export default function ClusterDetail() {
 
         <LayerCard
           step={4}
-          title="Script Plan"
+          title="Editorial Plan"
           badgeLabel={script_plan ? script_plan.status : 'NOT GENERATED'}
           badgeTone={script_plan ? SCRIPT_PLAN_TONE[script_plan.status] ?? 'amber' : 'gray'}
           code="scripting/script_planner.py · ScriptPlanner"
@@ -119,7 +119,7 @@ export default function ClusterDetail() {
         >
           {fact_sheet ? (
             <ActionButton
-              label={script_plan ? 'Tạo lại' : 'Tạo Script Plan'}
+              label={script_plan ? 'Tạo lại' : 'Tạo Editorial Plan'}
               pendingLabel="Đang tạo…"
               onRun={() => generateScriptPlan(cluster.cluster_id).then(() => load(true))}
             />

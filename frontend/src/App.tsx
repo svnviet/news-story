@@ -2,6 +2,8 @@ import { Route, Routes } from 'react-router-dom'
 import Dashboard from './pages/Dashboard'
 import ClusterDetail from './pages/ClusterDetail'
 import LayerDetail from './pages/LayerDetail'
+import GenerationHistoryPage from './pages/GenerationHistoryPage'
+import VideoGenerationDetail from './pages/VideoGenerationDetail'
 
 export default function App() {
   return (
@@ -9,6 +11,8 @@ export default function App() {
       <Route path="/" element={<Dashboard />} />
       <Route path="/clusters/:clusterId" element={<ClusterDetail />} />
       <Route path="/clusters/:clusterId/layer/:layer" element={<LayerDetail />} />
+      <Route path="/clusters/:clusterId/history" element={<GenerationHistoryPage />} />
+      <Route path="/clusters/:clusterId/videos/:videoGenerationId" element={<VideoGenerationDetail />} />
       <Route path="*" element={<p className="p-8 text-center text-sm text-gray-500">Không tìm thấy trang.</p>} />
     </Routes>
   )

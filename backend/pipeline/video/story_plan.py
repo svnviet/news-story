@@ -1,125 +1,130 @@
-"""Map a story_intelligence cluster + its Script Plan into news-vimo-ai's
-StoryPlan contract (packages/contracts/src/video.contracts.ts in the
-Vimo-ai repo) -- the input vimo-ai's own SCRIPT_GENERATION LLM stage
-consumes. news-story's pipeline stops here: it does not write final
-Vietnamese prose itself (see pipeline/scripting/script_planner.py) --
-vimo-ai's SCRIPT_GENERATION stage is the only place that happens.
+"""Losslessly adapt an Editorial Plan to vimo-ai's StoryPlan contract.
 
-The Script Plan (pipeline/scripting/script_planner.py -- ScriptPlanner) is
-generated first; StoryPlan.facts are built directly from its selected
-items (sentence_raw/fact_id/source_ids already resolved per item, no
-citations-by-segment lookup needed).
-
-Deliberately does not import from sync/ (story_intelligence/CLAUDE.md
-forbids it except for VietnameseKeywordExtractor) -- duplicates the small
-amount of vimo-ai-specific formatting logic sync/vimo_client.py also has
-(same 5-scene/word-count formula) rather than sharing it across the
-package boundary.
+The Editorial Plan owns every content decision: selection, wording, order,
+certainty, provenance, and duration.  This module only changes the JSON shape.
+It must never rewrite, truncate, re-rank, or invent editorial content.
 """
 
-MAX_FACTS = 10
+from repositories.source_item_repository import mongo_id
+
+
 TARGET_WPM = 140
-# Mirrors vimo-ai's FakeScriptGenerator (server/src/video/fake-providers.ts):
-# always 5 scenes, cycling through facts by index.
-_SCENE_COUNT = 5
+
+_CERTAINTY_TO_STORY_PLAN = {
+    "corroborated": "confirmed",
+    "single_source": "probable",
+    "attributed": "probable",
+    "disputed": "uncertain",
+    "uncertain": "uncertain",
+}
 
 
-def _estimated_target_duration_seconds(facts, target_wpm=TARGET_WPM):
-    """Word count of the 5-scene narration the (fake) generator will produce
-    from these facts, converted to a target_duration_seconds that keeps the
-    validator's word-count-vs-duration ratio near 1.0."""
-    word_count = 0
-    for index in range(_SCENE_COUNT):
-        fact = facts[index % len(facts)]
-        narration = f"Thông tin thứ {index + 1}: {fact['statement']}."
-        word_count += len(narration.split())
-    seconds = round(word_count / target_wpm * 60)
-    return max(20, min(60, seconds))
+def _selected_items(plan):
+    """Yield selected items once, in the exact order chosen by the planner.
+
+    ``hook`` is a presentation instruction which mirrors ``main_event`` and
+    is therefore not a second fact. Closing can likewise point at an already
+    selected uncertainty; identical fact IDs are emitted once. A reused ID
+    with different wording is rejected instead of silently changing content.
+    """
+    seen = {}
+    for section in plan.get("sections") or []:
+        section_name = section.get("section")
+        if section_name == "hook":
+            continue
+        for index, item in enumerate(section.get("items") or [], start=1):
+            statement = item.get("sentence_raw")
+            if not statement:
+                continue
+            fact_id = item.get("fact_id") or f"{section_name}_{index:02d}"
+            if fact_id in seen:
+                if seen[fact_id] != statement:
+                    raise ValueError(f"Editorial Plan reuses fact_id {fact_id!r} with different text")
+                continue
+            seen[fact_id] = statement
+            yield fact_id, item
 
 
-# Script Plan certainty (5 values, see script_planner.py) -> StoryPlan's
-# 2-value certainty enum vimo-ai actually accepts. "corroborated" is the
-# only multi-source-backed value; everything else (single_source/attributed/
-# disputed/uncertain) is "uncertain" from vimo-ai's point of view.
-_CERTAINTY_TO_STORY_PLAN = {"corroborated": "confirmed"}
+def _build_sources(db, source_ids, headline):
+    converted_ids = [mongo_id(source_id) for source_id in source_ids]
+    source_documents = {
+        str(document["_id"]): document
+        for document in db.source_items.find({"_id": {"$in": converted_ids}})
+    }
+    images_by_source = {source_id: [] for source_id in source_ids}
+    if converted_ids:
+        images = db.cluster_images.find({"source_item_id": {"$in": converted_ids}}).sort("position", 1)
+        for image in images:
+            source_id = str(image.get("source_item_id"))
+            image_url = image.get("image_url")
+            if source_id in images_by_source and image_url:
+                images_by_source[source_id].append(image_url)
+
+    # Missing source metadata must not cause provenance to be replaced by the
+    # cluster ID. Keep the real citation ID and provide schema-safe metadata;
+    # this makes the missing record visible without corrupting attribution.
+    return [
+        {
+            "source_id": source_id,
+            "article_url": (source_documents.get(source_id) or {}).get("canonical_url") or "https://example.com",
+            "title": (source_documents.get(source_id) or {}).get("title_raw") or headline,
+            "image_urls": images_by_source[source_id],
+        }
+        for source_id in source_ids
+    ]
 
 
 def build_story_plan(db, cluster, plan):
-    """cluster: story_clusters document. plan: a script_plans document
-    (ScriptPlanner.generate() output) -- StoryPlan.facts come directly from
-    its selected `sections[].items[]` (each item already carries its own
-    sentence_raw/fact_id/source_ids, no separate citations lookup needed).
-    `plan` may be None/insufficient (no crash -- falls back to the headline,
-    same as the old no-fact-sheet case)."""
-    cluster_id = cluster["cluster_id"]
-    headline = (cluster.get("canonical_title") or "").strip()[:160] or "Untitled"
+    """Convert an existing Editorial Plan without making content decisions."""
+    if not plan:
+        raise ValueError("Editorial Plan is required before building a Vimo StoryPlan")
 
-    facts = [
-        {
-            "fact_id": item.get("fact_id") or f"{section['section']}_{index:02d}",
-            # Kept short: only the first ~5 facts ever reach the (fake)
-            # generator's narration (see _estimated_target_duration_seconds).
-            "statement": item["sentence_raw"].strip()[:220],
-            # Must match the single sources[] entry's "source_id" below
-            # (cluster_id) -- vimo-ai validates every fact.source_ids value
-            # resolves to a sources[] entry, and rejects the request
-            # otherwise ("Unknown source_id"). item.get("source_ids") holds
-            # the underlying per-article MongoDB item ids (see
-            # fact_sheet_service.py's citation_source_item_ids), which don't
-            # appear in sources[] under the current one-representative-
-            # article-per-cluster simplification (see the comment below) --
-            # using them here was the bug, not just their bson.ObjectId type.
-            "source_ids": [cluster_id],
-            "certainty": _CERTAINTY_TO_STORY_PLAN.get(item.get("certainty"), "uncertain"),
-        }
-        for section in (plan or {}).get("sections") or []
-        # "hook" deliberately excluded -- its item is a mirror of
-        # main_event's top fact (script_planner.py), same fact_id, would
-        # duplicate it here. "conflicting_information"/"unknown"/"closing"
-        # also excluded -- disputed or explicitly uncertain content isn't
-        # narration-ready. "timeline" IS included: it's ScriptPlanner's own
-        # curated dated milestones (script_planner.py's _distinct_timeline),
-        # not raw/unreviewed content, and previously being dropped here left
-        # StoryPlan with only whatever facts main_event/key_details/
-        # explanation had -- as little as a single fact when those sections
-        # were thin or empty, even though the plan had more to say.
-        if section["section"] in ("main_event", "key_details", "explanation", "timeline")
-        for index, item in enumerate(section["items"], start=1)
-        if item.get("sentence_raw")
-    ][:MAX_FACTS]
+    headline = cluster.get("canonical_title") or ""
+    if not headline:
+        raise ValueError("Cluster headline is required")
+    if len(headline) > 160:
+        raise ValueError("Cluster headline exceeds Vimo's 160-character limit")
+
+    facts = []
+    all_source_ids = []
+    for fact_id, item in _selected_items(plan):
+        source_ids = list(dict.fromkeys(str(source_id) for source_id in item.get("source_ids") or []))
+        facts.append(
+            {
+                "fact_id": str(fact_id),
+                # Deliberately verbatim: Step 6.1 is not another writer.
+                "statement": item["sentence_raw"],
+                "source_ids": source_ids,
+                "certainty": _CERTAINTY_TO_STORY_PLAN.get(item.get("certainty"), "uncertain"),
+            }
+        )
+        for source_id in source_ids:
+            if source_id not in all_source_ids:
+                all_source_ids.append(source_id)
+
     if not facts:
-        # No plan yet, or every section was empty -- fall back to the
-        # headline so the StoryPlan schema's "facts: min 1" is still met.
-        facts = [{"fact_id": "fact_01", "statement": headline, "source_ids": [cluster_id], "certainty": "uncertain"}]
+        raise ValueError("Editorial Plan contains no selected facts")
 
-    representative = db.source_items.find_one({"_id": cluster.get("representative_item_id")}) or {}
-    images = list(db.cluster_images.find({"cluster_id": cluster_id}).sort("position", 1))
-    image_urls = [image["image_url"] for image in images if image.get("image_url")]
+    duration = plan.get("duration") or {}
+    target_duration = duration.get("recommended_seconds")
+    if target_duration is None:
+        target_duration = duration.get("preferred_seconds")
+    if target_duration is None:
+        raise ValueError("Editorial Plan target duration is required")
 
     return {
         "story_plan": {
-            "story_plan_id": cluster_id,
-            "story_plan_version": 1,
+            "story_plan_id": cluster["cluster_id"],
+            # The Fact Sheet revision is the stable content revision from
+            # which this Editorial Plan was generated.
+            "story_plan_version": int(plan.get("fact_sheet_revision") or 1),
             "language": "vi-VN",
-            "category": cluster.get("category_id") or "general",
+            "category": cluster.get("category_id") or plan.get("category_id") or "general",
             "event_type": "story-cluster",
             "headline": headline,
-            "target_duration_seconds": _estimated_target_duration_seconds(facts),
+            "target_duration_seconds": target_duration,
             "facts": facts,
-            # Simplification: attributes every fact (regardless of which
-            # article(s) it was actually confirmed from -- Fact.
-            # citation_source_item_ids) to the cluster's single
-            # representative article. Multi-source per-fact provenance
-            # would need a sources[] entry per cited article; not needed
-            # for vimo-ai to accept and process the plan.
-            "sources": [
-                {
-                    "source_id": cluster_id,
-                    "article_url": representative.get("canonical_url") or "https://example.com",
-                    "title": headline,
-                    "image_urls": image_urls,
-                }
-            ],
+            "sources": _build_sources(db, all_source_ids, headline),
             "editorial_profile": {
                 "tone": "neutral",
                 "style": "television_news",

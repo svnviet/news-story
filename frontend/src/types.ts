@@ -164,6 +164,12 @@ export type VideoJobStatus = 'DRAFT' | 'GENERATING' | 'SCRIPT_READY' | 'VIDEO_RE
 export interface VideoJob {
   cluster_id: string
   status: VideoJobStatus
+  story_generation_id?: string
+  video_generation_id?: string
+  story_generation_count?: number
+  video_generation_count?: number
+  story_generated_at?: string
+  video_started_at?: string
   vimo_project_id?: string
   current_stage?: VideoPipelineStage | null
   stage_runs?: StageRun[]
@@ -173,6 +179,32 @@ export interface VideoJob {
   upload_status?: string
   youtube_url?: string
   story_plan_preview?: Record<string, unknown> | null
+}
+
+export interface StoryGeneration {
+  story_generation_id: string
+  cluster_id: string
+  status: string
+  fact_sheet_revision?: number | null
+  editorial_plan_id?: string | null
+  story_plan_snapshot: Record<string, unknown>
+  created_at: string
+}
+
+export interface VideoGeneration extends VideoJob {
+  video_generation_id: string
+  story_generation_id: string
+  created_at: string
+  completed_at?: string | null
+  failed_at?: string | null
+  script_snapshot?: GeneratedVideoScript | null
+  story_plan_snapshot?: Record<string, unknown>
+  status_history?: Array<{ status: string; at: string }>
+}
+
+export interface GenerationHistory {
+  stories: StoryGeneration[]
+  videos: VideoGeneration[]
 }
 
 export interface YoutubeChannel {

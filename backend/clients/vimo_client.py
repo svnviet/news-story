@@ -65,6 +65,13 @@ class VimoClient:
         body = self.http.request_json("GET", f"/v1/video-projects/{project_id}/output")
         return VideoProjectOutput.model_validate(body).model_dump(mode="json")
 
+    def stream_video(self, project_id: str, *, range_header: str | None = None, download: bool = False):
+        headers = {"Range": range_header} if range_header else {}
+        suffix = "?download=1" if download else ""
+        return self.http.request(
+            "GET", f"/v1/video-projects/{project_id}/video{suffix}", headers=headers, stream=True, timeout=60
+        )
+
     def get_script(self, project_id: str) -> dict | None:
         body = self.http.request_optional_json("GET", f"/v1/video-projects/{project_id}/script")
         return StructuredScript.model_validate(body).model_dump(mode="json") if body is not None else None

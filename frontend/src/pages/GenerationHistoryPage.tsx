@@ -1,0 +1,57 @@
+import { useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { getGenerationHistory } from '../api'
+import type { GenerationHistory } from '../types'
+
+function time(value?: string | null) {
+  return value ? new Date(value).toLocaleString('vi-VN') : '—'
+}
+
+export default function GenerationHistoryPage() {
+  const { clusterId = '' } = useParams()
+  const [history, setHistory] = useState<GenerationHistory | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    getGenerationHistory(clusterId).then(setHistory).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Không tải được lịch sử.'))
+  }, [clusterId])
+
+  return (
+    <main className="mx-auto max-w-6xl p-4 md:p-8">
+      <Link className="text-sm text-blue-700 hover:underline" to={`/clusters/${clusterId}`}>← Cluster detail</Link>
+      <h1 className="mt-3 text-2xl font-bold">Story & Video History</h1>
+      <p className="mt-1 break-all text-xs text-gray-500">Cluster: {clusterId}</p>
+      {error && <p className="mt-4 text-sm text-red-600">{error}</p>}
+      {!history && !error && <p className="mt-4 text-sm text-gray-500">Đang tải…</p>}
+      {history && (
+        <div className="mt-6 grid gap-6 lg:grid-cols-2">
+          <section className="rounded-xl border bg-white p-5 shadow-sm">
+            <h2 className="font-bold">Stories ({history.stories.length})</h2>
+            <div className="mt-3 space-y-3">
+              {history.stories.map((story) => (
+                <details key={story.story_generation_id} className="rounded-lg border p-3">
+                  <summary className="cursor-pointer text-sm font-semibold">{story.story_generation_id}</summary>
+                  <p className="mt-2 text-xs text-gray-500">{story.status} · FactSheet rev {story.fact_sheet_revision ?? '?'} · {time(story.created_at)}</p>
+                  <pre className="mt-2 max-h-64 overflow-auto rounded bg-gray-50 p-3 text-xs">{JSON.stringify(story.story_plan_snapshot, null, 2)}</pre>
+                </details>
+              ))}
+              {history.stories.length === 0 && <p className="text-sm text-gray-400">Chưa có story.</p>}
+            </div>
+          </section>
+          <section className="rounded-xl border bg-white p-5 shadow-sm">
+            <h2 className="font-bold">Videos ({history.videos.length})</h2>
+            <div className="mt-3 space-y-3">
+              {history.videos.map((video) => (
+                <Link key={video.video_generation_id} to={`/clusters/${clusterId}/videos/${video.video_generation_id}`} className="block rounded-lg border p-3 hover:border-blue-300 hover:bg-blue-50/30">
+                  <p className="text-sm font-semibold">{video.video_generation_id}</p>
+                  <p className="mt-1 text-xs text-gray-500">{video.status} · {time(video.created_at)} · Story {video.story_generation_id}</p>
+                </Link>
+              ))}
+              {history.videos.length === 0 && <p className="text-sm text-gray-400">Chưa có video.</p>}
+            </div>
+          </section>
+        </div>
+      )}
+    </main>
+  )
+}

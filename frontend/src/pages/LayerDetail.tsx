@@ -14,7 +14,7 @@ type LoadState =
 const LAYER_TITLES: Record<string, string> = {
   verification: '2. Verification — Kiểm tra độ gắn kết cluster & trend',
   'fact-sheet': '3. Fact Sheet — Trích xuất fact theo câu (local, không LLM)',
-  'script-plan': '4. Script Plan — Structure/selection cho LLM writer',
+  'script-plan': '4. Editorial Plan — Chọn nội dung cho LLM writer',
 }
 
 const SCRIPT_PLAN_STATUS_TONE: Record<string, 'green' | 'amber' | 'red' | 'blue' | 'gray'> = {
@@ -306,7 +306,7 @@ export default function LayerDetail() {
           {!script_plan ? (
             <section className="mt-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
               <p className="rounded-lg bg-amber-50 p-4 text-sm text-amber-800">
-                Chưa có Script Plan — cần Fact Sheet trước, sau đó bấm "Tạo Script Plan" ở thẻ "4. Script Plan" trên trang cluster.
+                Chưa có Editorial Plan — cần Fact Sheet trước, sau đó bấm "Tạo Editorial Plan" ở thẻ "4. Editorial Plan" trên trang cluster.
               </p>
             </section>
           ) : (
