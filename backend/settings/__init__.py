@@ -50,6 +50,13 @@ class Config:
     # onto a shared/production host.
     VIMO_AI_URL = os.environ.get("VIMO_AI_URL", default="http://127.0.0.1:8000")
     YB_INTEGRATION_URL = os.environ.get("YB_INTEGRATION_URL", default="http://127.0.0.1:8002")
+    # Shared volume vimo-ai renders land in (same one yb-integration reads
+    # from to upload to YouTube, and news-collection's Flask app mounts
+    # under the same env var name). video_uri on a job doc is an absolute
+    # path under this root -- routes_video.py's /video/file route serves it
+    # to the browser directly, since story-api is otherwise never given
+    # network access to vimo-ai's storage layer.
+    VIMO_ARTIFACT_ROOT = os.environ.get("VIMO_ARTIFACT_ROOT", default="/shared/artifacts")
     # How often api/app.py's single StoryPipelineWorker checks scheduled
     # inputs and drains clustering/verification/context queues.
     # Replaces the old standalone story-pipeline container's shell loop.

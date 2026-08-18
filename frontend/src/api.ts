@@ -108,6 +108,14 @@ export function getGeneratedVideoScript(clusterId: string): Promise<GeneratedVid
   return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/script`)
 }
 
+// Plain URL, not a request() call -- this is a <video> src, which can't
+// carry the STORY_API_TOKEN header request() attaches. Fine as long as
+// that token stays unset (see settings/__init__.py's docstring); once it's
+// set this route needs a token-in-query fallback on the backend.
+export function getVideoFileUrl(clusterId: string): string {
+  return `${BASE_URL}/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/file`
+}
+
 export function approveVideoScript(clusterId: string): Promise<VideoJob> {
   return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/approve-script`, { method: 'POST' })
 }

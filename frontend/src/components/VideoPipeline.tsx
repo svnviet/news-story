@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { approveVideoScript, createVideo, getGeneratedVideoScript, listYoutubeChannels, previewStoryPlan, retryVideo, uploadYoutube } from '../api'
+import { approveVideoScript, createVideo, getGeneratedVideoScript, getVideoFileUrl, listYoutubeChannels, previewStoryPlan, retryVideo, uploadYoutube } from '../api'
 import type { GeneratedVideoScript, VideoJob, VideoPipelineStage, YoutubeChannel } from '../types'
 import ActionButton from './ActionButton'
 import LayerCard from './LayerCard'
@@ -225,6 +225,8 @@ export default function VideoPipeline({ clusterId, videoJob, canCreate, onChange
             ) : videoDone ? (
               <div className="mt-2">
                 <p className="text-sm text-green-700">Video đã sẵn sàng ({videoJob?.duration_seconds ? Math.round(videoJob.duration_seconds) : '?'}s).</p>
+                {/* eslint-disable-next-line jsx-a11y/media-has-caption -- generated narration has no separate caption track yet */}
+                <video className="mt-2 w-full rounded-lg border border-gray-200 bg-black" controls preload="metadata" src={getVideoFileUrl(clusterId)} />
                 <p className="mt-1 break-all font-mono text-xs text-gray-400">{videoJob?.video_uri}</p>
               </div>
             ) : (

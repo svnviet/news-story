@@ -7,12 +7,15 @@ see video/story_plan.py for how a cluster maps into vimo-ai's StoryPlan.
 
 import threading
 import uuid
+from pathlib import Path
 
 import requests
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from pipeline.video import story_plan as story_plan_builder
+from settings import Config
 
 from .responses import MongoJSONResponse
 
@@ -59,6 +62,25 @@ def create_video_router(pipeline, db) -> APIRouter:
     @router.get("/story-intelligence/clusters/{cluster_id}/video")
     def get_video_job(cluster_id: str):
         return MongoJSONResponse(jobs.get(cluster_id))
+
+    @router.get("/story-intelligence/clusters/{cluster_id}/video/file")
+    def get_video_file(cluster_id: str):
+        """Streams the rendered MP4 so the review UI can play it directly.
+        story-api has no network access to vimo-ai's storage layer (see
+        VIMO_AI_URL's docstring) -- video_uri is a path on the same shared
+        volume yb-integration reads from to upload to YouTube, so this just
+        reads it off disk. FileResponse handles Range requests (seeking)
+        natively."""
+        job = jobs.get(cluster_id)
+        if not job or not job.get("video_uri"):
+            raise HTTPException(404, "Video not ready")
+        root = Path(Config.VIMO_ARTIFACT_ROOT).resolve()
+        path = Path(job["video_uri"]).resolve()
+        if root not in path.parents:
+            raise HTTPException(404, "Video not ready")
+        if not path.is_file():
+            raise HTTPException(404, "Video file missing on disk")
+        return FileResponse(path, media_type="video/mp4", filename=f"{cluster_id}.mp4")
 
     def _generate_script_plan(cluster_id):
         """Script Plan first, then StoryPlan is built from its selected
