@@ -79,7 +79,7 @@ class YouTubeIntegrationClient:
                 "video_project_id": yb_project_id,
                 "channel_id": channel_id,
                 "metadata": {"title": headline, "description": "", "tags": [], "category_id": "22"},
-                "publish": {"mode": "IMMEDIATE", "privacy_status": "private"},
+                "publish": {"mode": "IMMEDIATE", "privacy_status": "public"},
                 "idempotency_key": f"story-intelligence:{cluster_id}:upload",
             },
         )
