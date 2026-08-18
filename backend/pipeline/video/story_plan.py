@@ -75,8 +75,15 @@ def build_story_plan(db, cluster, plan):
         for section in (plan or {}).get("sections") or []
         # "hook" deliberately excluded -- its item is a mirror of
         # main_event's top fact (script_planner.py), same fact_id, would
-        # duplicate it here.
-        if section["section"] in ("main_event", "key_details", "explanation")
+        # duplicate it here. "conflicting_information"/"unknown"/"closing"
+        # also excluded -- disputed or explicitly uncertain content isn't
+        # narration-ready. "timeline" IS included: it's ScriptPlanner's own
+        # curated dated milestones (script_planner.py's _distinct_timeline),
+        # not raw/unreviewed content, and previously being dropped here left
+        # StoryPlan with only whatever facts main_event/key_details/
+        # explanation had -- as little as a single fact when those sections
+        # were thin or empty, even though the plan had more to say.
+        if section["section"] in ("main_event", "key_details", "explanation", "timeline")
         for index, item in enumerate(section["items"], start=1)
         if item.get("sentence_raw")
     ][:MAX_FACTS]
