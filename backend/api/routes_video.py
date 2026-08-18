@@ -8,6 +8,7 @@ see video/story_plan.py for how a cluster maps into vimo-ai's StoryPlan.
 import threading
 import uuid
 
+import requests
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
@@ -18,6 +19,22 @@ from .responses import MongoJSONResponse
 
 class UploadYoutubeRequest(BaseModel):
     channel_id: str | None = None
+
+
+def _service_error(exc: Exception, prefix: str) -> HTTPException:
+    """Surfaces the upstream service's actual status/detail (e.g. vimo-ai's
+    409 IDEMPOTENCY_KEY_REUSED when a cluster's video project already
+    exists under a different StoryPlan snapshot) instead of always
+    reporting a blanket 502, which made a real conflict indistinguishable
+    from vimo-ai being down."""
+    if isinstance(exc, requests.HTTPError) and exc.response is not None:
+        status = exc.response.status_code
+        try:
+            detail = exc.response.json()
+        except ValueError:
+            detail = exc.response.text
+        return HTTPException(status, f"{prefix}: {detail}")
+    return HTTPException(502, f"{prefix}: {exc}")
 
 
 def create_video_router(pipeline, db) -> APIRouter:
@@ -63,6 +80,20 @@ def create_video_router(pipeline, db) -> APIRouter:
             raise HTTPException(404, "Cluster not found")
         script_plan = _generate_script_plan(cluster_id)
         plan = story_plan_builder.build_story_plan(db, cluster, script_plan)
+        existing_job = jobs.get(cluster_id)
+        if existing_job and existing_job.get("vimo_project_id"):
+            # A video has already been submitted for this cluster (create or
+            # approve-script already ran) -- return the freshly built plan
+            # for display, but don't persist it or touch status. Previously
+            # this unconditionally called set_draft(), which reset status
+            # back to DRAFT and overwrote the stored story_plan_preview even
+            # for an already-GENERATING/VIDEO_READY job: the UI lost track
+            # of the real state, and a later /video/create retry rebuilt the
+            # plan fresh and submitted it under the same per-cluster
+            # idempotency key as the original, 409ing against vimo-ai
+            # (IDEMPOTENCY_KEY_REUSED) because the payload no longer matched
+            # byte-for-byte.
+            return MongoJSONResponse({"status": existing_job.get("status", "DRAFT"), "story_plan_preview": plan})
         jobs.set_draft(cluster_id, plan)
         return MongoJSONResponse({"status": "DRAFT", "story_plan_preview": plan})
 
@@ -85,7 +116,7 @@ def create_video_router(pipeline, db) -> APIRouter:
             )
             project_id = created["video_project_id"]
         except Exception as exc:
-            raise HTTPException(502, f"Không tạo được video: {exc}")
+            raise _service_error(exc, "Không tạo được video") from exc
 
         jobs.set_generating(cluster_id, project_id, plan)
         threading.Thread(target=_run_poll, args=(cluster_id, project_id), daemon=True).start()
@@ -110,7 +141,7 @@ def create_video_router(pipeline, db) -> APIRouter:
                 idempotency_key=f"story-intelligence:retry:{project_id}:{stage}:{uuid.uuid4()}",
             )
         except Exception as exc:
-            raise HTTPException(502, f"Không thử lại được: {exc}")
+            raise _service_error(exc, "Không thử lại được") from exc
         jobs.mark_retrying(cluster_id)
         threading.Thread(target=_run_poll, args=(cluster_id, project_id), daemon=True).start()
         return MongoJSONResponse({"status": "GENERATING"})
@@ -127,7 +158,7 @@ def create_video_router(pipeline, db) -> APIRouter:
                 idempotency_key=f"story-intelligence:approve-script:{project_id}:{uuid.uuid4()}",
             )
         except Exception as exc:
-            raise HTTPException(502, f"Không duyệt được script: {exc}")
+            raise _service_error(exc, "Không duyệt được script") from exc
         jobs.mark_retrying(cluster_id)
         threading.Thread(target=_run_poll, args=(cluster_id, project_id), daemon=True).start()
         return MongoJSONResponse({"status": "GENERATING", "script_approved": True})
@@ -140,7 +171,7 @@ def create_video_router(pipeline, db) -> APIRouter:
         try:
             script = vimo_client.get_script(job["vimo_project_id"])
         except Exception as exc:
-            raise HTTPException(502, f"Không lấy được script: {exc}")
+            raise _service_error(exc, "Không lấy được script") from exc
         if script is None:
             raise HTTPException(404, "Generated script not ready")
         return MongoJSONResponse(script)
@@ -150,7 +181,7 @@ def create_video_router(pipeline, db) -> APIRouter:
         try:
             return MongoJSONResponse(youtube_client.list_active_channels())
         except Exception as exc:
-            raise HTTPException(502, f"Không lấy được danh sách kênh YouTube: {exc}")
+            raise _service_error(exc, "Không lấy được danh sách kênh YouTube") from exc
 
     @router.post("/story-intelligence/clusters/{cluster_id}/video/upload-youtube")
     def upload_youtube(cluster_id: str, body: UploadYoutubeRequest = UploadYoutubeRequest()):
