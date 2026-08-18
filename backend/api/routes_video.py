@@ -39,6 +39,48 @@ def _service_error(exc: Exception, prefix: str) -> HTTPException:
     return HTTPException(502, f"{prefix}: {exc}")
 
 
+def _youtube_metadata(job: dict) -> tuple[str, list[str]]:
+    """Description/tags for the YouTube upload -- previously always sent
+    empty, so every video published with no context or discoverability.
+    Built from the same script/StoryPlan snapshot already stored on the
+    job (see record_script/set_draft): narration for the body, each
+    source article for attribution, and #Shorts so the API upload -- unlike
+    an in-app recording -- reliably classifies as a Short (also already
+    true by format: vimo-ai renders 1080x1920, well under the 3-minute cap)."""
+    story_plan = ((job.get("story_plan_preview") or {}).get("story_plan")) or {}
+    scenes = ((job.get("script_snapshot") or {}).get("scenes")) or []
+
+    narration = " ".join(scene.get("narration", "") for scene in scenes).strip()
+    source_urls = [source["article_url"] for source in story_plan.get("sources") or [] if source.get("article_url")]
+    description_lines = [line for line in (
+        narration,
+        "\n".join(f"Nguồn: {url}" for url in source_urls) if source_urls else None,
+        "#Shorts #tin360 #tintuc",
+    ) if line]
+    description = "\n\n".join(description_lines)[:4900]  # YouTube's description cap is 5000 chars
+
+    keywords: list[str] = []
+    for scene in scenes:
+        for keyword in (scene.get("visual_intent") or {}).get("keywords") or []:
+            if keyword not in keywords:
+                keywords.append(keyword)
+    category = story_plan.get("category")
+    candidate_tags = ([category] if category else []) + keywords
+
+    tags, seen, total_length = [], set(), 0
+    for tag in candidate_tags:
+        tag = tag.strip()[:30]
+        key = tag.casefold()
+        if not tag or key in seen:
+            continue
+        total_length += len(tag) + 1  # YouTube caps combined tag length around 500 chars
+        if total_length > 450:
+            break
+        seen.add(key)
+        tags.append(tag)
+    return description, tags
+
+
 def create_video_router(pipeline, db) -> APIRouter:
     router = APIRouter()
     jobs = pipeline.video_jobs
@@ -259,6 +301,7 @@ def create_video_router(pipeline, db) -> APIRouter:
         cluster = pipeline.clusters.get(cluster_id) or {}
         headline = (cluster.get("canonical_title") or "Untitled")[:100]
         absolute_file_path = job["video_uri"]  # vimo-ai's own output path, already absolute
+        description, tags = _youtube_metadata(job)
 
         jobs.mark_uploading(cluster_id)
 
@@ -273,6 +316,8 @@ def create_video_router(pipeline, db) -> APIRouter:
                     job.get("video_file_size"),
                     job.get("duration_seconds"),
                     channel_id=body.channel_id,
+                    description=description,
+                    tags=tags,
                 )
                 jobs.link_upload_job(cluster_id, job_id)
                 result = youtube_client.poll_publication_job(

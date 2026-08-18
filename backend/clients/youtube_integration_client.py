@@ -50,6 +50,8 @@ class YouTubeIntegrationClient:
         file_size,
         duration_seconds,
         channel_id=None,
+        description="",
+        tags=None,
     ) -> str:
         yb_project_id = f"vimo-{video_project_id}"
         self.http.request_optional_json(
@@ -78,7 +80,7 @@ class YouTubeIntegrationClient:
             json={
                 "video_project_id": yb_project_id,
                 "channel_id": channel_id,
-                "metadata": {"title": headline, "description": "", "tags": [], "category_id": "22"},
+                "metadata": {"title": headline, "description": description, "tags": tags or [], "category_id": "22"},
                 "publish": {"mode": "IMMEDIATE", "privacy_status": "public"},
                 "idempotency_key": f"story-intelligence:{cluster_id}:upload",
             },

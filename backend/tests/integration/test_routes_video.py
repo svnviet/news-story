@@ -321,7 +321,7 @@ def test_upload_youtube_publishes_and_marks_published(monkeypatch):
     monkeypatch.setattr(
         pipeline.youtube_client,
         "publish",
-        lambda cluster_id, project_id, headline, path, checksum, size, duration, channel_id=None: "yb-job-1",
+        lambda cluster_id, project_id, headline, path, checksum, size, duration, channel_id=None, description="", tags=None: "yb-job-1",
     )
 
     def fake_poll(job_id, on_update):
