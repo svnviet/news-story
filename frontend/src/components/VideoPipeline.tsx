@@ -133,7 +133,13 @@ export default function VideoPipeline({ clusterId, videoJob, canCreate, onChange
   const videoBroke = status === 'VIDEO_FAILED'
 
   useEffect(() => {
-    if (status !== 'SCRIPT_READY') {
+    // A script exists as soon as SCRIPT_GENERATION has succeeded, which
+    // outlives SCRIPT_READY -- approving moves status past it, so fetching
+    // only on SCRIPT_READY hid the script again the moment it was approved
+    // (and for any already-completed/failed job loaded fresh). Fetch
+    // whenever a vimo project exists; the backend returns null until the
+    // script stage has actually produced one.
+    if (!videoJob?.vimo_project_id) {
       setGeneratedScript(null)
       setScriptError(null)
       return
@@ -141,7 +147,7 @@ export default function VideoPipeline({ clusterId, videoJob, canCreate, onChange
     getGeneratedVideoScript(clusterId)
       .then(setGeneratedScript)
       .catch((error: unknown) => setScriptError(error instanceof Error ? error.message : 'Không tải được script.'))
-  }, [clusterId, status])
+  }, [clusterId, videoJob?.vimo_project_id, status])
 
   return (
     <>
@@ -175,9 +181,17 @@ export default function VideoPipeline({ clusterId, videoJob, canCreate, onChange
 
           <div className={`rounded-lg border p-4 ${status === 'SCRIPT_READY' ? 'border-amber-300 bg-amber-50' : 'border-gray-200'}`}>
             <p className="text-xs font-semibold uppercase text-gray-500">2. Review script</p>
-            {status === 'SCRIPT_READY' ? (
+            {status === undefined || status === 'DRAFT' ? (
+              <p className="mt-2 text-xs text-gray-400">Chưa tạo script.</p>
+            ) : videoInProgress && videoJob?.current_stage === 'SCRIPT_GENERATION' ? (
+              <p className="mt-2 text-sm text-blue-700">Vimo đang tạo và kiểm tra grounding của script…</p>
+            ) : (
               <div className="mt-2">
-                <p className="text-sm font-medium text-amber-800">Pipeline đang dừng, chưa tốn chi phí ảnh/TTS/render.</p>
+                {status === 'SCRIPT_READY' ? (
+                  <p className="text-sm font-medium text-amber-800">Pipeline đang dừng, chưa tốn chi phí ảnh/TTS/render.</p>
+                ) : (
+                  <p className="text-sm text-green-700">Script đã được duyệt.</p>
+                )}
                 {scriptError && <p className="mt-2 text-xs text-red-600">{scriptError}</p>}
                 {!generatedScript && !scriptError && <p className="mt-2 text-xs text-gray-500">Đang tải script…</p>}
                 {generatedScript && (
@@ -192,14 +206,10 @@ export default function VideoPipeline({ clusterId, videoJob, canCreate, onChange
                     ))}
                   </div>
                 )}
-                <ActionButton className="mt-3" label="Duyệt script & tiếp tục" pendingLabel="Đang duyệt…" onRun={() => approveVideoScript(clusterId).then(onChanged)} />
+                {status === 'SCRIPT_READY' && (
+                  <ActionButton className="mt-3" label="Duyệt script & tiếp tục" pendingLabel="Đang duyệt…" onRun={() => approveVideoScript(clusterId).then(onChanged)} />
+                )}
               </div>
-            ) : videoInProgress && videoJob?.current_stage === 'SCRIPT_GENERATION' ? (
-              <p className="mt-2 text-sm text-blue-700">Vimo đang tạo và kiểm tra grounding của script…</p>
-            ) : status === undefined || status === 'DRAFT' ? (
-              <p className="mt-2 text-xs text-gray-400">Chưa tạo script.</p>
-            ) : (
-              <p className="mt-2 text-sm text-green-700">Script đã được duyệt.</p>
             )}
           </div>
 
