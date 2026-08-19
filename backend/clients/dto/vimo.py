@@ -130,7 +130,10 @@ class ScriptScene(StrictDto):
     headline: str = Field(min_length=1, max_length=60)
     subtitle: str = Field(min_length=1, max_length=100)
     fact_ids: list[str] = Field(min_length=1)
-    target_duration_seconds: int = Field(ge=1, le=20)
+    # No upper bound: mirrors vimo-ai's contracts/src/video.contracts.ts,
+    # which dropped max(20) -- a per-scene cap crashed dense clusters
+    # outright (schema-parse failures skip vimo-ai's repair-retry path).
+    target_duration_seconds: int = Field(ge=1)
     visual_intent: VisualIntent
 
 
