@@ -76,7 +76,7 @@ export default function VideoPipeline({ clusterId, videoJob, canCreate, onChange
         badgeTone={videoDone ? 'green' : status === 'SCRIPT_READY' ? 'amber' : videoInProgress ? 'blue' : videoBroke ? 'red' : 'gray'}
       >
         <div className="mb-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
-          <strong>Lịch sử:</strong> {videoJob?.story_generation_count ?? 0} story · {videoJob?.video_generation_count ?? 0} video
+          <strong>Lịch sử:</strong> {videoJob?.story_generation_count ?? 0} story · {videoJob?.script_generation_count ?? 0} script · {videoJob?.video_generation_count ?? 0} video
           {videoJob?.story_generated_at && <> · Story mới nhất {new Date(videoJob.story_generated_at).toLocaleString('vi-VN')}</>}
           {videoJob?.video_started_at && <> · Video mới nhất {new Date(videoJob.video_started_at).toLocaleString('vi-VN')}</>}
           {' · '}<Link className="font-semibold text-blue-700 hover:underline" to={`/clusters/${clusterId}/history`}>Xem lịch sử</Link>
@@ -98,15 +98,22 @@ export default function VideoPipeline({ clusterId, videoJob, canCreate, onChange
                 <pre className="mt-2 max-h-64 overflow-auto rounded-lg border bg-white p-3 text-xs text-gray-700">{JSON.stringify(videoJob.story_plan_preview, null, 2)}</pre>
               </details>
             )}
-            {hasPreview && status === 'DRAFT' && (
-              <ActionButton className="mt-3" label="Tạo Video từ Story này" pendingLabel="Đang gửi Vimo…" onRun={() => createVideo(clusterId).then(onChanged)} />
-            )}
           </div>
 
           <div className={`rounded-lg border p-4 ${status === 'SCRIPT_READY' ? 'border-amber-300 bg-amber-50' : 'border-gray-200'}`}>
-            <p className="text-xs font-semibold uppercase text-gray-500">2. Review script</p>
-            {status === undefined || status === 'DRAFT' ? (
-              <p className="mt-2 text-xs text-gray-400">Chưa tạo script.</p>
+            <p className="text-xs font-semibold uppercase text-gray-500">2. Script Generation & Review</p>
+            {status === undefined ? (
+              <p className="mt-2 text-xs text-gray-400">Cần tạo và review Vimo input trước.</p>
+            ) : status === 'DRAFT' ? (
+              <div className="mt-2">
+                <p className="text-sm text-gray-700">StoryPlan đã sẵn sàng. Gửi sang Vimo để Gemini tạo script có grounding.</p>
+                <ActionButton
+                  className="mt-3"
+                  label="Tạo Script bằng Gemini"
+                  pendingLabel="Gemini đang tạo script…"
+                  onRun={() => createVideo(clusterId).then(onChanged)}
+                />
+              </div>
             ) : videoInProgress && videoJob?.current_stage === 'SCRIPT_GENERATION' ? (
               <p className="mt-2 text-sm text-blue-700">Vimo đang tạo và kiểm tra grounding của script…</p>
             ) : (
@@ -131,7 +138,7 @@ export default function VideoPipeline({ clusterId, videoJob, canCreate, onChange
                   </div>
                 )}
                 {status === 'SCRIPT_READY' && (
-                  <ActionButton className="mt-3" label="Duyệt script & tiếp tục" pendingLabel="Đang duyệt…" onRun={() => approveVideoScript(clusterId).then(onChanged)} />
+                  <ActionButton className="mt-3" label="Duyệt Script & Tạo Video" pendingLabel="Đang duyệt…" onRun={() => approveVideoScript(clusterId).then(onChanged)} />
                 )}
               </div>
             )}

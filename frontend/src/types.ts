@@ -167,6 +167,7 @@ export interface VideoJob {
   story_generation_id?: string
   video_generation_id?: string
   story_generation_count?: number
+  script_generation_count?: number
   video_generation_count?: number
   story_generated_at?: string
   video_started_at?: string
@@ -197,6 +198,7 @@ export interface VideoGeneration extends VideoJob {
   created_at: string
   completed_at?: string | null
   failed_at?: string | null
+  script_ready_at?: string | null
   script_snapshot?: GeneratedVideoScript | null
   story_plan_snapshot?: Record<string, unknown>
   status_history?: Array<{ status: string; at: string }>

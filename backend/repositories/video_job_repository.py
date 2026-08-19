@@ -19,6 +19,9 @@ class VideoJobRepository:
         job = self.collection.find_one({"cluster_id": cluster_id})
         if job:
             job["story_generation_count"] = self.stories.count_documents({"cluster_id": cluster_id})
+            job["script_generation_count"] = self.videos.count_documents(
+                {"cluster_id": cluster_id, "script_snapshot": {"$exists": True}}
+            )
             job["video_generation_count"] = self.videos.count_documents({"cluster_id": cluster_id})
         return job
 
