@@ -7,6 +7,7 @@ see video/story_plan.py for how a cluster maps into vimo-ai's StoryPlan.
 
 import hashlib
 import json
+import re
 import threading
 import uuid
 
@@ -39,6 +40,13 @@ def _service_error(exc: Exception, prefix: str) -> HTTPException:
     return HTTPException(502, f"{prefix}: {exc}")
 
 
+def _hashtag(text: str) -> str:
+    """A tag/category string -> a single hashtag token: strip whitespace and
+    hyphens (category slugs are hyphenated, e.g. "phap-luat"), no spaces
+    left since a space would end the hashtag early on YouTube."""
+    return "#" + re.sub(r"[\s-]+", "", text.strip())
+
+
 def _youtube_metadata(job: dict) -> tuple[str, list[str]]:
     """Description/tags for the YouTube upload -- previously always sent
     empty, so every video published with no context or discoverability.
@@ -46,21 +54,12 @@ def _youtube_metadata(job: dict) -> tuple[str, list[str]]:
     job (see record_script/set_draft): each scene's headline as a short
     bullet (not the full narration -- that made descriptions very long),
     each source article as its own link line (YouTube auto-linkifies bare
-    URLs), and #Shorts so the API upload -- unlike an in-app recording --
-    reliably classifies as a Short (also already true by format: vimo-ai
-    renders 1080x1920, well under the 3-minute cap)."""
+    URLs), and a hashtag footer -- #Shorts so the API upload (unlike an
+    in-app recording) reliably classifies as a Short, #tin360 as the fixed
+    brand tag, then 2 more drawn from this cluster's own category/keywords
+    instead of a static, identical-on-every-video #tintuc."""
     story_plan = ((job.get("story_plan_preview") or {}).get("story_plan")) or {}
     scenes = ((job.get("script_snapshot") or {}).get("scenes")) or []
-
-    headlines = [scene["headline"].strip() for scene in scenes if scene.get("headline", "").strip()]
-    bullets = "\n".join(f"• {headline}" for headline in headlines)
-    source_urls = [source["article_url"] for source in story_plan.get("sources") or [] if source.get("article_url")]
-    description_lines = [line for line in (
-        bullets,
-        "Nguồn:\n" + "\n".join(source_urls) if source_urls else None,
-        "#Shorts #tin360 #tintuc",
-    ) if line]
-    description = "\n\n".join(description_lines)[:4900]  # YouTube's description cap is 5000 chars
 
     keywords: list[str] = []
     for scene in scenes:
@@ -81,6 +80,18 @@ def _youtube_metadata(job: dict) -> tuple[str, list[str]]:
             break
         seen.add(key)
         tags.append(tag)
+
+    headlines = [scene["headline"].strip() for scene in scenes if scene.get("headline", "").strip()]
+    bullets = "\n".join(f"• {headline}" for headline in headlines)
+    source_urls = [source["article_url"] for source in story_plan.get("sources") or [] if source.get("article_url")]
+    topic_hashtags = [_hashtag(tag) for tag in tags if tag != category][:2]
+    hashtags = " ".join(part for part in ("#Shorts", "#tin360", *([_hashtag(category)] if category else []), *topic_hashtags) if part)
+    description_lines = [line for line in (
+        bullets,
+        "Nguồn:\n" + "\n".join(source_urls) if source_urls else None,
+        hashtags,
+    ) if line]
+    description = "\n\n".join(description_lines)[:4900]  # YouTube's description cap is 5000 chars
     return description, tags
 
 
