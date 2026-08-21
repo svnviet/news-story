@@ -1,6 +1,7 @@
 """Client for yb-integration's YouTube publication API."""
 
 import time
+import uuid
 
 import requests
 
@@ -45,7 +46,7 @@ class YouTubeIntegrationClient:
         cluster_id,
         video_project_id,
         headline,
-        absolute_file_path,
+        file_url,
         checksum,
         file_size,
         duration_seconds,
@@ -53,19 +54,33 @@ class YouTubeIntegrationClient:
         description="",
         tags=None,
     ) -> str:
+        """file_url must be an http(s) URL yb-integration can fetch the
+        render from -- since it moved off this host's shared artifact
+        volume, it can no longer read a local vimo-ai path directly (see
+        story-api's own /story-intelligence/clusters/{id}/video/file
+        route, which is what callers should point this at)."""
+        # yb-integration has no update/delete route for an existing
+        # video-project, and a project id is permanent once created -- so a
+        # deterministic id colliding with an earlier *failed* attempt (e.g.
+        # one created before this client sent file_url) would 409 forever on
+        # every retry. Reusing the deterministic id is still preferred (no
+        # junk projects on a clean first attempt); only fall back to a fresh
+        # suffixed id if creation actually conflicts.
         yb_project_id = f"vimo-{video_project_id}"
-        self.http.request_optional_json(
-            "POST",
-            "/video-projects",
-            json={
-                "project_id": yb_project_id,
-                "title": headline,
-                "file_path": absolute_file_path,
-                "file_checksum": checksum,
-                "file_size": file_size,
-                "duration_seconds": duration_seconds,
-            },
-        )
+        payload = {
+            "title": headline,
+            "file_url": file_url,
+            "file_checksum": checksum,
+            "file_size": file_size,
+            "duration_seconds": duration_seconds,
+        }
+        try:
+            self.http.request_optional_json("POST", "/video-projects", json={"project_id": yb_project_id, **payload})
+        except requests.HTTPError as exc:
+            if exc.response is None or exc.response.status_code != 409:
+                raise
+            yb_project_id = f"vimo-{video_project_id}-retry-{uuid.uuid4().hex[:8]}"
+            self.http.request_optional_json("POST", "/video-projects", json={"project_id": yb_project_id, **payload})
         self.http.request_optional_json("POST", f"/video-projects/{yb_project_id}/lock")
 
         if not channel_id:
@@ -82,11 +97,26 @@ class YouTubeIntegrationClient:
                 "channel_id": channel_id,
                 "metadata": {"title": headline, "description": description, "tags": tags or [], "category_id": "22"},
                 "publish": {"mode": "IMMEDIATE", "privacy_status": "public"},
-                "idempotency_key": f"story-intelligence:{cluster_id}:upload",
+                # Tied to yb_project_id, not just cluster_id: yb-integration
+                # returns the *existing* job for a reused idempotency key
+                # rather than erroring, so a stable cluster-only key would
+                # silently hand back an old job still pointed at a stuck
+                # video-project after the retry-with-a-fresh-id path above
+                # kicks in, defeating the point of minting a new project.
+                "idempotency_key": f"story-intelligence:{cluster_id}:upload:{yb_project_id}",
             },
         )
         job_id = job["id"]
-        self.http.request_optional_json("POST", f"/publication-jobs/{job_id}/validate")
+        # /validate returns 200 with validation_result.passed=false on a
+        # failed check (not an HTTP error status) -- must inspect the body,
+        # not just call it and move on, or a failed job silently proceeds
+        # to /approve and dies there with a confusing 422 instead of the
+        # real reason.
+        validated = self.http.request_json("POST", f"/publication-jobs/{job_id}/validate")
+        validation_result = validated.get("validation_result") or {}
+        if not validation_result.get("passed"):
+            errors = "; ".join(validation_result.get("errors") or []) or "unknown reason"
+            raise RuntimeError(f"yb-integration validation failed for job {job_id}: {errors}")
         self.http.request_optional_json(
             "POST", f"/publication-jobs/{job_id}/approve", json={"approved_by": "story-intelligence-auto"}
         )

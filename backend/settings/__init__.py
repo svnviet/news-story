@@ -50,6 +50,12 @@ class Config:
     # onto a shared/production host.
     VIMO_AI_URL = os.environ.get("VIMO_AI_URL", default="http://127.0.0.1:8000")
     YB_INTEGRATION_URL = os.environ.get("YB_INTEGRATION_URL", default="http://127.0.0.1:8002")
+    # This service's own public base URL, as reachable from yb-integration
+    # (now off-host, see YB_INTEGRATION_URL above). Used to build a
+    # /story-intelligence/clusters/{id}/video/file URL yb-integration can
+    # fetch the render from, since it can no longer read vimo-ai's local
+    # path directly -- see clients/youtube_integration_client.py.
+    STORY_API_PUBLIC_URL = os.environ.get("STORY_API_PUBLIC_URL", default="http://127.0.0.1:8003")
     # Shared volume vimo-ai renders land in (same one yb-integration reads
     # from to upload to YouTube, and news-collection's Flask app mounts
     # under the same env var name). video_uri on a job doc is an absolute

@@ -17,6 +17,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from pipeline.video import story_plan as story_plan_builder
+from settings import Config
 from .responses import MongoJSONResponse
 
 
@@ -314,7 +315,10 @@ def create_video_router(pipeline, db) -> APIRouter:
             raise HTTPException(409, "Video not ready to upload")
         cluster = pipeline.clusters.get(cluster_id) or {}
         headline = (cluster.get("canonical_title") or "Untitled")[:100]
-        absolute_file_path = job["video_uri"]  # vimo-ai's own output path, already absolute
+        # yb-integration no longer shares a filesystem with vimo-ai/story-api
+        # (see clients/youtube_integration_client.py), so it fetches the
+        # render over HTTP from this same route instead of a local path.
+        file_url = f"{Config.STORY_API_PUBLIC_URL.rstrip('/')}/story-intelligence/clusters/{cluster_id}/video/file"
         description, tags = _youtube_metadata(job)
 
         jobs.mark_uploading(cluster_id)
@@ -325,7 +329,7 @@ def create_video_router(pipeline, db) -> APIRouter:
                     cluster_id,
                     job["vimo_project_id"],
                     headline,
-                    absolute_file_path,
+                    file_url,
                     job.get("video_checksum"),
                     job.get("video_file_size"),
                     job.get("duration_seconds"),
