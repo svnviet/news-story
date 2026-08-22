@@ -63,8 +63,11 @@ class SourceItemRepository:
         ineligible = self.collection.database.cluster_jobs.distinct("source_item_id", {"status": "ineligible"})
         return assigned + ineligible
 
-    def count_unclustered(self, memberships):
-        return self.collection.count_documents({"_id": {"$nin": self._resolved_ids(memberships)}})
+    def count_unclustered(self, memberships, extra_query=None):
+        query = {"_id": {"$nin": self._resolved_ids(memberships)}}
+        if extra_query:
+            query.update(extra_query)
+        return self.collection.count_documents(query)
 
     def search(self, memberships, text, exclude_cluster_id=None, limit=20):
         """Title search for the "add news to cluster" picker. Annotates each

@@ -9,16 +9,22 @@ DASHBOARD_PAGE_SIZE = 20
 VN_TZ = timezone(timedelta(hours=7))
 
 
-def _day_filter_cutoff(day):
-    """Start of "today" or "week" (Monday), in VN local time, as UTC."""
+def _parse_vn_date(value, end_of_day=False):
+    dt = datetime.strptime(value, "%Y-%m-%d")
+    if end_of_day:
+        dt = dt.replace(hour=23, minute=59, second=59, microsecond=999999)
+    return dt.replace(tzinfo=VN_TZ)
+
+
+def _resolve_date_range(date_from, date_to):
+    """Inclusive [from, to] window, in VN local time, returned as UTC
+    datetimes. Defaults to the last 1 day when a bound is omitted -- e.g.
+    neither given -> (now - 1 day, now); only date_to given -> (date_to - 1
+    day, date_to)."""
     now_vn = datetime.now(VN_TZ)
-    if day == "today":
-        start_vn = now_vn.replace(hour=0, minute=0, second=0, microsecond=0)
-    elif day == "week":
-        start_vn = (now_vn - timedelta(days=now_vn.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
-    else:
-        return None
-    return start_vn.astimezone(timezone.utc)
+    end_vn = _parse_vn_date(date_to, end_of_day=True) if date_to else now_vn
+    start_vn = _parse_vn_date(date_from) if date_from else (end_vn - timedelta(days=1))
+    return start_vn.astimezone(timezone.utc), end_vn.astimezone(timezone.utc)
 
 
 class DashboardService:
@@ -26,12 +32,11 @@ class DashboardService:
         self.pipeline = pipeline
         self.db = pipeline.db
 
-    def list_clusters(self, status=None, trend_level=None, category=None, script_status=None, day=None, page=1):
+    def list_clusters(self, status=None, trend_level=None, category=None, script_status=None, date_from=None, date_to=None, page=1):
         page = max(1, page)
+        start_utc, end_utc = _resolve_date_range(date_from, date_to)
         query = {k: v for k, v in (("status", status), ("trend.level", trend_level), ("category_id", category)) if v}
-        day_cutoff = _day_filter_cutoff(day)
-        if day_cutoff:
-            query["last_activity_at"] = {"$gte": day_cutoff}
+        query["last_activity_at"] = {"$gte": start_utc, "$lte": end_utc}
         clusters = self.pipeline.clusters.list(query, limit=500, sort=[("trend.score", -1), ("last_activity_at", -1)])
         cluster_map = {cluster["cluster_id"]: cluster for cluster in clusters}
         for membership in self.db.cluster_memberships.find(
@@ -74,13 +79,32 @@ class DashboardService:
         total_pages = max(1, -(-total_clusters // DASHBOARD_PAGE_SIZE))
         page = min(page, total_pages)
         clusters = clusters[(page - 1) * DASHBOARD_PAGE_SIZE : page * DASHBOARD_PAGE_SIZE]
+        # Scope shared by every tile below: category + date range, the two
+        # filters that aren't themselves a tile's own breakdown dimension.
+        # status/trend_level/script_status stay out of this scope -- ANDing
+        # e.g. status=closed into the "Đang phát triển" tile would just
+        # zero it out instead of narrowing it.
+        cluster_scope = {"last_activity_at": {"$gte": start_utc, "$lte": end_utc}}
+        if category:
+            cluster_scope["category_id"] = category
+        scoped_cluster_ids = list(self.db.story_clusters.distinct("cluster_id", cluster_scope))
+
+        def cluster_count(extra):
+            return self.db.story_clusters.count_documents({**cluster_scope, **extra})
+
+        item_scope = {"first_seen_at": {"$gte": start_utc, "$lte": end_utc}}
+        if category:
+            item_scope["category_id"] = category
+
         stats = {
-            "unprocessed": self.pipeline.sources.count_unclustered(self.pipeline.memberships),
-            "clusters": self.db.story_clusters.count_documents({}),
-            "developing": self.db.story_clusters.count_documents({"status": "developing"}),
-            "trending": self.db.story_clusters.count_documents({"trend.level": {"$in": ["trending", "hot", "breaking"]}}),
-            "review": self.db.cluster_memberships.count_documents({"active": True, "assignment_status": "review_required"}),
-            "category_review": self.db.source_items.count_documents({"category_review_required": True}),
+            "unprocessed": self.pipeline.sources.count_unclustered(self.pipeline.memberships, extra_query=item_scope),
+            "clusters": total_clusters,
+            "developing": cluster_count({"status": "developing"}),
+            "trending": cluster_count({"trend.level": {"$in": ["trending", "hot", "breaking"]}}),
+            "review": self.db.cluster_memberships.count_documents(
+                {"active": True, "assignment_status": "review_required", "cluster_id": {"$in": scoped_cluster_ids}}
+            ),
+            "category_review": self.db.source_items.count_documents({**item_scope, "category_review_required": True}),
             "script_ready": script_counts["READY_FOR_WRITER"],
             "script_needs_review": script_counts["NEEDS_REVIEW"],
             "script_insufficient": script_counts["INSUFFICIENT"],

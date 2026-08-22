@@ -34,12 +34,19 @@ def create_dashboard_router(pipeline) -> APIRouter:
         trend_level: str | None = None,
         category: str | None = None,
         script_status: str | None = None,
-        day: str | None = None,
+        date_from: str | None = None,
+        date_to: str | None = None,
         page: int = 1,
     ):
         return MongoJSONResponse(
             dashboard_service.list_clusters(
-                status=status, trend_level=trend_level, category=category, script_status=script_status, day=day, page=page
+                status=status,
+                trend_level=trend_level,
+                category=category,
+                script_status=script_status,
+                date_from=date_from,
+                date_to=date_to,
+                page=page,
             )
         )
 

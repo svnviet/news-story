@@ -18,6 +18,20 @@ type LoadState =
   | { kind: 'error'; message: string }
   | { kind: 'ready'; data: DashboardResponse }
 
+function isoDate(date: Date): string {
+  return date.toISOString().slice(0, 10)
+}
+
+// Default range shown/queried when the URL carries no date_from/date_to --
+// mirrors the backend's own default (services/dashboard_service.py::
+// _resolve_date_range): the last 1 day.
+function defaultDateTo(): string {
+  return isoDate(new Date())
+}
+function defaultDateFrom(): string {
+  return isoDate(new Date(Date.now() - 24 * 60 * 60 * 1000))
+}
+
 export default function Dashboard() {
   const [params, setParams] = useSearchParams()
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
@@ -26,13 +40,14 @@ export default function Dashboard() {
   const trendLevel = params.get('trend_level') ?? ''
   const category = params.get('category') ?? ''
   const scriptStatus = params.get('script_status') ?? ''
-  const day = params.get('day') ?? ''
+  const dateFrom = params.get('date_from') ?? defaultDateFrom()
+  const dateTo = params.get('date_to') ?? defaultDateTo()
   const page = Number(params.get('page') ?? '1')
 
   useEffect(() => {
     let cancelled = false
     setState({ kind: 'loading' })
-    getDashboard({ status, trend_level: trendLevel, category, script_status: scriptStatus, day, page })
+    getDashboard({ status, trend_level: trendLevel, category, script_status: scriptStatus, date_from: dateFrom, date_to: dateTo, page })
       .then((data) => {
         if (!cancelled) setState({ kind: 'ready', data })
       })
@@ -42,7 +57,7 @@ export default function Dashboard() {
     return () => {
       cancelled = true
     }
-  }, [status, trendLevel, category, scriptStatus, day, page])
+  }, [status, trendLevel, category, scriptStatus, dateFrom, dateTo, page])
 
   function updateParam(key: string, value: string) {
     const next = new URLSearchParams(params)
@@ -84,7 +99,7 @@ export default function Dashboard() {
         </section>
       )}
 
-      <form className="mb-6 grid gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm md:grid-cols-6" onSubmit={(e) => e.preventDefault()}>
+      <form className="mb-6 grid gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm md:grid-cols-7" onSubmit={(e) => e.preventDefault()}>
         <select className="rounded-lg border border-gray-300 px-3 py-2 text-sm" value={status} onChange={(e) => updateParam('status', e.target.value)}>
           <option value="">Tất cả trạng thái</option>
           <option value="developing">Developing</option>
@@ -113,11 +128,26 @@ export default function Dashboard() {
           <option value="insufficient_data">Insufficient data</option>
           <option value="not_generated">Not generated</option>
         </select>
-        <select className="rounded-lg border border-gray-300 px-3 py-2 text-sm" value={day} onChange={(e) => updateParam('day', e.target.value)}>
-          <option value="">Tất cả thời gian</option>
-          <option value="today">Hôm nay</option>
-          <option value="week">Tuần này</option>
-        </select>
+        <label className="flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-500">
+          Từ
+          <input
+            type="date"
+            className="w-full text-gray-900 outline-none"
+            value={dateFrom}
+            max={dateTo}
+            onChange={(e) => updateParam('date_from', e.target.value)}
+          />
+        </label>
+        <label className="flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-500">
+          Đến
+          <input
+            type="date"
+            className="w-full text-gray-900 outline-none"
+            value={dateTo}
+            min={dateFrom}
+            onChange={(e) => updateParam('date_to', e.target.value)}
+          />
+        </label>
         <button
           type="button"
           className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-600 hover:bg-gray-50"

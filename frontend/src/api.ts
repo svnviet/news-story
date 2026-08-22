@@ -75,7 +75,8 @@ export interface DashboardParams {
   trend_level?: string
   category?: string
   script_status?: string
-  day?: string
+  date_from?: string
+  date_to?: string
   page?: number
 }
 
