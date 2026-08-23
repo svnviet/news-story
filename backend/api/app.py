@@ -20,6 +20,7 @@ from settings import Config
 from settings.db import get_db
 from services.story_api_services import StoryApiServices
 from services.story_pipeline_worker_loop import run_story_pipeline_worker_forever
+from services.video_publish_service import VideoPublishService
 
 from . import create_router
 from .responses import MongoJSONResponse
@@ -43,6 +44,14 @@ story_services.clustering_feedback.ensure_indexes()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # A job left GENERATING/UPLOADING when this process last exited has no
+    # poller left watching it -- the in-process background thread that
+    # would carry it to a terminal state dies with the process, so it just
+    # sits there indefinitely otherwise (observed: a story-api restart
+    # mid-render orphaned a job for hours until someone noticed the video
+    # never showed up). Re-attach a poller for anything still in flight.
+    VideoPublishService(story_services, db).resume_pending()
+
     # Runs Story Intelligence's pipeline stages (feature extraction ->
     # clustering -> verification -> context) on an interval, in-process --
     # replaces the standalone story-pipeline container. See

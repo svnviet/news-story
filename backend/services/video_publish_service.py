@@ -157,16 +157,47 @@ class VideoPublishService:
                     tags=tags,
                 )
                 self.jobs.link_upload_job(cluster_id, job_id)
-                result = self.youtube_client.poll_publication_job(
-                    job_id, lambda pub_job: self.jobs.record_upload_progress(cluster_id, pub_job["status"])
-                )
-                if result["status"] == "PUBLISHED":
-                    youtube_url = (result.get("published_video") or {}).get("youtube_url")
-                    self.jobs.mark_published(cluster_id, youtube_url)
-                else:
-                    self.jobs.mark_upload_failed(cluster_id, f"status={result['status']}")
             except Exception as exc:
                 self.jobs.mark_upload_failed(cluster_id, str(exc))
+                return
+            self._poll_upload(cluster_id, job_id)
 
         threading.Thread(target=run, daemon=True).start()
         return job
+
+    def _poll_upload(self, cluster_id, yb_job_id):
+        try:
+            result = self.youtube_client.poll_publication_job(
+                yb_job_id, lambda pub_job: self.jobs.record_upload_progress(cluster_id, pub_job["status"])
+            )
+            if result["status"] == "PUBLISHED":
+                youtube_url = (result.get("published_video") or {}).get("youtube_url")
+                self.jobs.mark_published(cluster_id, youtube_url)
+            else:
+                self.jobs.mark_upload_failed(cluster_id, f"status={result['status']}")
+        except Exception as exc:
+            self.jobs.mark_upload_failed(cluster_id, str(exc))
+
+    def continue_upload_polling(self, cluster_id, yb_job_id):
+        """Resumes background polling for an in-flight YouTube upload after
+        a story-api restart -- mirrors continue_polling for video
+        generation. See resume_pending."""
+        threading.Thread(target=self._poll_upload, args=(cluster_id, yb_job_id), daemon=True).start()
+
+    def resume_pending(self):
+        """Call once at startup (see api/app.py's lifespan). A job stuck in
+        GENERATING or UPLOADING when story-api exits (crash, deploy restart)
+        has no in-process thread left polling it -- the job doc just sits
+        there forever, indistinguishable from "still working" until someone
+        notices and manually intervenes. Both vimo-ai and yb-integration are
+        durable/resumable on their own side (polling re-reads their current
+        state, doesn't resubmit), so simply re-attaching a poller is
+        sufficient; nothing needs to be recreated."""
+        for job in self.jobs.collection.find({"status": "GENERATING"}):
+            project_id = job.get("vimo_project_id")
+            if project_id:
+                self.continue_polling(job["cluster_id"], project_id, job.get("video_generation_id"))
+        for job in self.jobs.collection.find({"status": "UPLOADING"}):
+            yb_job_id = job.get("yb_job_id")
+            if yb_job_id:
+                self.continue_upload_polling(job["cluster_id"], yb_job_id)
