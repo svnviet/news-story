@@ -77,6 +77,10 @@ export interface DashboardParams {
   script_status?: string
   date_from?: string
   date_to?: string
+  // Separate from date_from/date_to (article publish-date range): filters
+  // by when a member last joined the cluster (last_added_at).
+  added_from?: string
+  added_to?: string
   page?: number
 }
 
@@ -113,8 +117,9 @@ export function getGeneratedVideoScript(clusterId: string): Promise<GeneratedVid
 // carry the STORY_API_TOKEN header request() attaches. Fine as long as
 // that token stays unset (see settings/__init__.py's docstring); once it's
 // set this route needs a token-in-query fallback on the backend.
-export function getVideoFileUrl(clusterId: string): string {
-  return `${BASE_URL}/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/file`
+export function getVideoFileUrl(clusterId: string, options: { download?: boolean } = {}): string {
+  const qs = options.download ? '?download=1' : ''
+  return `${BASE_URL}/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/file${qs}`
 }
 
 export function getGenerationHistory(clusterId: string): Promise<import('./types').GenerationHistory> {

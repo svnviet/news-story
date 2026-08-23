@@ -32,6 +32,11 @@ function defaultDateFrom(): string {
   return isoDate(new Date(Date.now() - 24 * 60 * 60 * 1000))
 }
 
+function formatDateTime(value?: string | null): string {
+  if (!value) return '—'
+  return new Date(value).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+}
+
 export default function Dashboard() {
   const [params, setParams] = useSearchParams()
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
@@ -42,12 +47,27 @@ export default function Dashboard() {
   const scriptStatus = params.get('script_status') ?? ''
   const dateFrom = params.get('date_from') ?? defaultDateFrom()
   const dateTo = params.get('date_to') ?? defaultDateTo()
+  // Separate from date_from/date_to (article publish-date range): filters
+  // by when a member last joined the cluster. Off by default (no fallback
+  // to a 1-day window) -- matches the backend's own default.
+  const addedFrom = params.get('added_from') ?? ''
+  const addedTo = params.get('added_to') ?? ''
   const page = Number(params.get('page') ?? '1')
 
   useEffect(() => {
     let cancelled = false
     setState({ kind: 'loading' })
-    getDashboard({ status, trend_level: trendLevel, category, script_status: scriptStatus, date_from: dateFrom, date_to: dateTo, page })
+    getDashboard({
+      status,
+      trend_level: trendLevel,
+      category,
+      script_status: scriptStatus,
+      date_from: dateFrom,
+      date_to: dateTo,
+      added_from: addedFrom,
+      added_to: addedTo,
+      page,
+    })
       .then((data) => {
         if (!cancelled) setState({ kind: 'ready', data })
       })
@@ -57,7 +77,7 @@ export default function Dashboard() {
     return () => {
       cancelled = true
     }
-  }, [status, trendLevel, category, scriptStatus, dateFrom, dateTo, page])
+  }, [status, trendLevel, category, scriptStatus, dateFrom, dateTo, addedFrom, addedTo, page])
 
   function updateParam(key: string, value: string) {
     const next = new URLSearchParams(params)
@@ -102,7 +122,7 @@ export default function Dashboard() {
         </section>
       )}
 
-      <form className="mb-6 grid gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm md:grid-cols-7" onSubmit={(e) => e.preventDefault()}>
+      <form className="mb-6 grid gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm md:grid-cols-7 lg:grid-cols-9" onSubmit={(e) => e.preventDefault()}>
         <select className="rounded-lg border border-gray-300 px-3 py-2 text-sm" value={status} onChange={(e) => updateParam('status', e.target.value)}>
           <option value="">Tất cả trạng thái</option>
           <option value="developing">Developing</option>
@@ -131,8 +151,8 @@ export default function Dashboard() {
           <option value="insufficient_data">Insufficient data</option>
           <option value="not_generated">Not generated</option>
         </select>
-        <label className="flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-500">
-          Từ
+        <label className="flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-500" title="Lọc theo published_at của các bài trong cluster">
+          Ngày đăng từ
           <input
             type="date"
             className="w-full text-gray-900 outline-none"
@@ -141,14 +161,34 @@ export default function Dashboard() {
             onChange={(e) => updateParam('date_from', e.target.value)}
           />
         </label>
-        <label className="flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-500">
-          Đến
+        <label className="flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-500" title="Lọc theo published_at của các bài trong cluster">
+          đến
           <input
             type="date"
             className="w-full text-gray-900 outline-none"
             value={dateTo}
             min={dateFrom}
             onChange={(e) => updateParam('date_to', e.target.value)}
+          />
+        </label>
+        <label className="flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-500" title="Lọc theo thời điểm bài viết mới nhất được thêm vào cluster">
+          Tin thêm vào từ
+          <input
+            type="date"
+            className="w-full text-gray-900 outline-none"
+            value={addedFrom}
+            max={addedTo || undefined}
+            onChange={(e) => updateParam('added_from', e.target.value)}
+          />
+        </label>
+        <label className="flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-500" title="Lọc theo thời điểm bài viết mới nhất được thêm vào cluster">
+          đến
+          <input
+            type="date"
+            className="w-full text-gray-900 outline-none"
+            value={addedTo}
+            min={addedFrom || undefined}
+            onChange={(e) => updateParam('added_to', e.target.value)}
           />
         </label>
         <button
@@ -179,6 +219,9 @@ export default function Dashboard() {
                   <p className="font-medium text-gray-900">{cluster.canonical_title}</p>
                   <p className="mt-1 text-xs text-gray-500">
                     {cluster.source_count} nguồn · {cluster.article_count} bài · {cluster.category_id ?? 'chưa phân loại'}
+                  </p>
+                  <p className="mt-1 text-xs text-gray-400">
+                    Tin đầu vào cluster: {formatDateTime(cluster.first_added_at)} · Tin mới nhất: {formatDateTime(cluster.last_added_at)}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs">

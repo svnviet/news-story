@@ -10,6 +10,12 @@ export interface Cluster {
   source_count: number
   article_count: number
   last_activity_at?: string | null
+  // When the earliest/latest member actually joined this cluster
+  // (membership.assigned_at), not when its article was published.
+  // last_added_at is the freshness signal -- whether a cluster still
+  // counts as "new" is decided by this, not by article publish time.
+  first_added_at?: string | null
+  last_added_at?: string | null
   trend: {
     score: number
     level: TrendLevel

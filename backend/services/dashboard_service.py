@@ -32,11 +32,32 @@ class DashboardService:
         self.pipeline = pipeline
         self.db = pipeline.db
 
-    def list_clusters(self, status=None, trend_level=None, category=None, script_status=None, date_from=None, date_to=None, page=1):
+    def list_clusters(
+        self,
+        status=None,
+        trend_level=None,
+        category=None,
+        script_status=None,
+        date_from=None,
+        date_to=None,
+        added_from=None,
+        added_to=None,
+        page=1,
+    ):
         page = max(1, page)
         start_utc, end_utc = _resolve_date_range(date_from, date_to)
         query = {k: v for k, v in (("status", status), ("trend.level", trend_level), ("category_id", category)) if v}
         query["last_activity_at"] = {"$gte": start_utc, "$lte": end_utc}
+        # Separate from the date_from/date_to filter above (which is about
+        # each member's own published_at range) -- this one is about when a
+        # member last *joined* the cluster (last_added_at), the freshness
+        # signal. Off by default (date_from/date_to always applies a 1-day
+        # window even unset; this one only filters when actually given), so
+        # it doesn't hide clusters whose last_added_at hasn't been
+        # backfilled yet on older data.
+        if added_from or added_to:
+            added_start_utc, added_end_utc = _resolve_date_range(added_from, added_to)
+            query["last_added_at"] = {"$gte": added_start_utc, "$lte": added_end_utc}
         clusters = self.pipeline.clusters.list(query, limit=500, sort=[("trend.score", -1), ("last_activity_at", -1)])
         cluster_map = {cluster["cluster_id"]: cluster for cluster in clusters}
         for membership in self.db.cluster_memberships.find(

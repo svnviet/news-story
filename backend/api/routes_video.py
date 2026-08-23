@@ -81,11 +81,11 @@ def create_video_router(pipeline, db) -> APIRouter:
         return StreamingResponse(chunks(), status_code=upstream.status_code, media_type="video/mp4", headers=forwarded)
 
     @router.get("/story-intelligence/clusters/{cluster_id}/video/file")
-    def get_video_file(cluster_id: str, request: Request):
+    def get_video_file(cluster_id: str, request: Request, download: bool = False):
         job = jobs.get(cluster_id)
         if not job or not job.get("vimo_project_id") or job.get("status") not in ("VIDEO_READY", "UPLOADING", "UPLOAD_FAILED", "PUBLISHED"):
             raise HTTPException(404, "Video not ready")
-        return _stream_vimo_video(job["vimo_project_id"], request)
+        return _stream_vimo_video(job["vimo_project_id"], request, download)
 
     @router.get("/story-intelligence/clusters/{cluster_id}/videos/{video_generation_id}")
     def get_video_generation(cluster_id: str, video_generation_id: str):

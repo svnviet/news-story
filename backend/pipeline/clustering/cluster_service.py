@@ -170,6 +170,15 @@ class ClusterService:
             "candidate_tokens": item.title_enriched.important_tokens,
             "first_published_at": item.published_at,
             "last_activity_at": item.published_at,
+            # When the article itself was published vs. when it joined this
+            # cluster are different things -- a recompute or delayed
+            # clustering pass can add an older article well after the
+            # cluster was seeded. recalculate_cluster_metadata() (called
+            # right after this, from process_source_item) overwrites these
+            # with the real membership.assigned_at range; set here only so
+            # the field is never missing in the brief window before that.
+            "first_added_at": now,
+            "last_added_at": now,
             "trend": {"score": 0, "level": "normal", "score_version": "trend-v1"},
             "created_at": now,
             "updated_at": now,
@@ -221,6 +230,7 @@ class ClusterService:
         ]
         representative, cluster_cohesion = self._select_representative(members)
         times = [m["published_at"] for m in members]
+        added_times = [m["assigned_at"] for m in members]
         categories = [m.get("category_id") for m in members if m.get("category_id")]
         category_id = Counter(categories).most_common(1)[0][0] if categories else None
         return self.clusters.update(
@@ -242,6 +252,15 @@ class ClusterService:
                 "candidate_tokens": sorted(set(candidate_tokens)),
                 "first_published_at": min(times),
                 "last_activity_at": max(times),
+                # first_added_at/last_added_at: when the earliest/latest
+                # member actually *joined* this cluster (membership.assigned_at),
+                # not when its article was published. last_added_at is the
+                # freshness signal -- whether a cluster still counts as "new"
+                # is decided by when a member was last added to it, not by
+                # article publish time (which a late-clustered old article
+                # would otherwise skew).
+                "first_added_at": min(added_times),
+                "last_added_at": max(added_times),
                 "updated_at": datetime.now(timezone.utc),
             },
         )
@@ -411,7 +430,12 @@ class ClusterService:
         return self.recalculate_cluster_metadata(target_cluster_id)
 
     def close_inactive_clusters(self):
+        # Staleness is judged by when a member was last *added* to the
+        # cluster (last_added_at), not by that member's article publish
+        # date (last_activity_at) -- a cluster a recompute pass just added
+        # an old article to is not "inactive" just because that article's
+        # own published_at is old.
         cutoff = datetime.now(timezone.utc) - timedelta(hours=CLUSTER_INACTIVITY_HOURS)
         return self.clusters.collection.update_many(
-            {"status": {"$in": ["developing", "active"]}, "last_activity_at": {"$lt": cutoff}}, {"$set": {"status": "closed"}}
+            {"status": {"$in": ["developing", "active"]}, "last_added_at": {"$lt": cutoff}}, {"$set": {"status": "closed"}}
         ).modified_count
