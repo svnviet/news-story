@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError, getDashboard } from '../api'
-import type { DashboardResponse } from '../types'
+import type { Cluster, DashboardResponse } from '../types'
 import StatTile from '../components/StatTile'
 import StatusBadge from '../components/StatusBadge'
 
@@ -11,6 +11,17 @@ const TREND_TONE: Record<string, 'gray' | 'blue' | 'amber' | 'red'> = {
   trending: 'amber',
   hot: 'red',
   breaking: 'red',
+}
+
+const VIDEO_TONE: Record<string, 'gray' | 'blue' | 'green' | 'red'> = {
+  DRAFT: 'gray',
+  GENERATING: 'blue',
+  SCRIPT_READY: 'blue',
+  VIDEO_READY: 'green',
+  UPLOADING: 'blue',
+  PUBLISHED: 'green',
+  VIDEO_FAILED: 'red',
+  UPLOAD_FAILED: 'red',
 }
 
 type LoadState =
@@ -37,9 +48,45 @@ function formatDateTime(value?: string | null): string {
   return new Date(value).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
 
+// Sorts within the current (server-paginated) page only -- consistent with
+// keeping pagination server-side rather than adding a server sort param.
+type SortKey = 'title' | 'status' | 'trend' | 'category' | 'articles' | 'script' | 'video' | 'youtube' | 'last_added'
+
+const SORT_LABELS: Record<SortKey, string> = {
+  title: 'Tiêu đề',
+  status: 'Trạng thái',
+  trend: 'Trend',
+  category: 'Chuyên mục',
+  articles: 'Bài/Nguồn',
+  script: 'Script',
+  video: 'Video',
+  youtube: 'YouTube',
+  last_added: 'Tin mới nhất',
+}
+
+const SORT_ACCESSORS: Record<SortKey, (c: Cluster) => string | number> = {
+  title: (c) => c.canonical_title.toLowerCase(),
+  status: (c) => c.status,
+  trend: (c) => c.trend.score,
+  category: (c) => c.category_id ?? '',
+  articles: (c) => c.article_count,
+  script: (c) => c.script_status ?? '',
+  video: (c) => c.video_created_at ?? '',
+  youtube: (c) => c.youtube_published_at ?? '',
+  last_added: (c) => c.last_added_at ?? '',
+}
+
+function compareValues(a: string | number, b: string | number): number {
+  if (typeof a === 'number' && typeof b === 'number') return a - b
+  return String(a).localeCompare(String(b))
+}
+
 export default function Dashboard() {
   const [params, setParams] = useSearchParams()
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
+  const [sortKey, setSortKey] = useState<SortKey>('trend')
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
+  const navigate = useNavigate()
 
   const status = params.get('status') ?? ''
   const trendLevel = params.get('trend_level') ?? ''
@@ -79,6 +126,13 @@ export default function Dashboard() {
     }
   }, [status, trendLevel, category, scriptStatus, dateFrom, dateTo, addedFrom, addedTo, page])
 
+  const sortedClusters = useMemo(() => {
+    if (state.kind !== 'ready') return []
+    const accessor = SORT_ACCESSORS[sortKey]
+    const sorted = [...state.data.clusters].sort((a, b) => compareValues(accessor(a), accessor(b)))
+    return sortDir === 'asc' ? sorted : sorted.reverse()
+  }, [state, sortKey, sortDir])
+
   function updateParam(key: string, value: string) {
     const next = new URLSearchParams(params)
     if (value) next.set(key, value)
@@ -93,8 +147,30 @@ export default function Dashboard() {
     setParams(next)
   }
 
+  function toggleSort(key: SortKey) {
+    if (key === sortKey) setSortDir((dir) => (dir === 'asc' ? 'desc' : 'asc'))
+    else {
+      setSortKey(key)
+      setSortDir('asc')
+    }
+  }
+
+  function Th({ sortkey: key, align = 'left' }: { sortkey: SortKey; align?: 'left' | 'right' }) {
+    const active = sortKey === key
+    return (
+      <th
+        scope="col"
+        className={`cursor-pointer select-none whitespace-nowrap px-3 py-2 font-semibold text-gray-500 hover:text-gray-900 ${align === 'right' ? 'text-right' : 'text-left'}`}
+        onClick={() => toggleSort(key)}
+      >
+        {SORT_LABELS[key]}
+        <span className="ml-1 inline-block w-3 text-gray-400">{active ? (sortDir === 'asc' ? '↑' : '↓') : ''}</span>
+      </th>
+    )
+  }
+
   return (
-    <main className="mx-auto max-w-7xl px-4 py-6">
+    <main className="mx-auto max-w-[1600px] px-4 py-6">
       <div className="mb-6 flex items-center justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-blue-600">Tin360 Editorial</p>
@@ -208,30 +284,70 @@ export default function Dashboard() {
 
       {state.kind === 'ready' && (
         <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
-          <div className="divide-y divide-gray-100">
-            {state.data.clusters.map((cluster) => (
-              <Link
-                key={cluster.cluster_id}
-                to={`/clusters/${encodeURIComponent(cluster.cluster_id)}`}
-                className="flex flex-col gap-2 px-4 py-3 hover:bg-gray-50 md:flex-row md:items-center md:justify-between"
-              >
-                <div>
-                  <p className="font-medium text-gray-900">{cluster.canonical_title}</p>
-                  <p className="mt-1 text-xs text-gray-500">
-                    {cluster.source_count} nguồn · {cluster.article_count} bài · {cluster.category_id ?? 'chưa phân loại'}
-                  </p>
-                  <p className="mt-1 text-xs text-gray-400">
-                    Tin đầu vào cluster: {formatDateTime(cluster.first_added_at)} · Tin mới nhất: {formatDateTime(cluster.last_added_at)}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <StatusBadge label={cluster.status} tone="gray" />
-                  <StatusBadge label={cluster.trend.level} tone={TREND_TONE[cluster.trend.level] ?? 'gray'} />
-                  {cluster.script_status && <StatusBadge label={`script: ${cluster.script_status}`} tone="blue" />}
-                </div>
-              </Link>
-            ))}
-            {state.data.clusters.length === 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1100px] border-collapse text-sm">
+              <thead className="border-b border-gray-100 bg-gray-50">
+                <tr>
+                  <Th sortkey="title" />
+                  <Th sortkey="status" />
+                  <Th sortkey="trend" />
+                  <Th sortkey="category" />
+                  <Th sortkey="articles" align="right" />
+                  <Th sortkey="script" />
+                  <Th sortkey="video" />
+                  <Th sortkey="youtube" />
+                  <Th sortkey="last_added" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {sortedClusters.map((cluster) => (
+                  <tr
+                    key={cluster.cluster_id}
+                    className="cursor-pointer hover:bg-gray-50"
+                    onClick={() => navigate(`/clusters/${encodeURIComponent(cluster.cluster_id)}`)}
+                  >
+                    <td className="max-w-xs px-3 py-2">
+                      <Link to={`/clusters/${encodeURIComponent(cluster.cluster_id)}`} className="font-medium text-gray-900 hover:underline" onClick={(e) => e.stopPropagation()}>
+                        {cluster.canonical_title}
+                      </Link>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2">
+                      <StatusBadge label={cluster.status} tone="gray" />
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2">
+                      <StatusBadge label={`${cluster.trend.level} · ${Math.round(cluster.trend.score)}`} tone={TREND_TONE[cluster.trend.level] ?? 'gray'} />
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-gray-700">{cluster.category_id ?? 'chưa phân loại'}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right text-gray-700">{cluster.article_count} bài / {cluster.source_count} nguồn</td>
+                    <td className="whitespace-nowrap px-3 py-2">
+                      {cluster.script_status ? <StatusBadge label={cluster.script_status} tone="blue" /> : <span className="text-xs text-gray-400">—</span>}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2">
+                      {cluster.video_status ? (
+                        <div className="flex flex-col gap-0.5">
+                          <StatusBadge label={cluster.video_status} tone={VIDEO_TONE[cluster.video_status] ?? 'gray'} />
+                          {cluster.video_created_at && <span className="text-[11px] text-gray-400">{formatDateTime(cluster.video_created_at)}</span>}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-gray-400">Chưa có video</span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2">
+                      {cluster.youtube_published_at ? (
+                        <div className="flex flex-col gap-0.5">
+                          <StatusBadge label="Đã đăng" tone="green" />
+                          <span className="text-[11px] text-gray-400">{formatDateTime(cluster.youtube_published_at)}</span>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-gray-400">Chưa đăng</span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-gray-500">{formatDateTime(cluster.last_added_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {sortedClusters.length === 0 && (
               <p className="px-4 py-12 text-center text-sm text-gray-400">Không có cluster nào khớp bộ lọc.</p>
             )}
           </div>

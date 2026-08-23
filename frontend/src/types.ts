@@ -23,6 +23,12 @@ export interface Cluster {
   }
   source_ids?: string[]
   script_status?: string
+  // Joined from cluster_video_jobs for the list view. video_created_at is
+  // set once the render finishes (VIDEO_READY); youtube_published_at only
+  // once actually published to YouTube -- both null until then.
+  video_status?: string | null
+  video_created_at?: string | null
+  youtube_published_at?: string | null
 }
 
 export interface Membership {

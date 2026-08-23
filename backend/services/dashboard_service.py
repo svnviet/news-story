@@ -81,6 +81,13 @@ class DashboardService:
                 {"fact_sheet_id": 1, "fact_sheet_revision": 1, "status": 1},
             )
         }
+        video_jobs_by_cluster = {
+            job["cluster_id"]: job
+            for job in self.db.cluster_video_jobs.find(
+                {"cluster_id": {"$in": list(cluster_map)}},
+                {"cluster_id": 1, "status": 1, "completed_at": 1, "published_at": 1},
+            )
+        }
         for cluster in clusters:
             cluster["source_ids"] = sorted(cluster.get("source_ids", []))
             fact_sheet = latest_facts.get(cluster["cluster_id"])
@@ -90,6 +97,13 @@ class DashboardService:
                 if plan
                 else "INSUFFICIENT" if fact_sheet and fact_sheet.get("status") == "insufficient_data" else "not_generated"
             )
+            # For the list view: has a video been generated yet (completed_at
+            # set once VIDEO_READY -- "created"), and has it gone out on
+            # YouTube yet (published_at, set only on PUBLISHED)?
+            video_job = video_jobs_by_cluster.get(cluster["cluster_id"])
+            cluster["video_status"] = video_job.get("status") if video_job else None
+            cluster["video_created_at"] = video_job.get("completed_at") if video_job else None
+            cluster["youtube_published_at"] = video_job.get("published_at") if video_job else None
         script_counts = {
             value: sum(cluster["script_status"] == value for cluster in clusters)
             for value in ("READY_FOR_WRITER", "NEEDS_REVIEW", "INSUFFICIENT", "not_generated")
