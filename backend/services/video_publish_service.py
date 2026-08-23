@@ -1,0 +1,172 @@
+"""Cluster -> vimo-ai video generation -> yb-integration YouTube upload,
+as a callable service instead of HTTP route handlers.
+
+Extracted from api/routes_video.py so the same create/poll/approve/upload
+sequence can be driven either by a human (the dashboard's manual buttons,
+still via routes_video.py) or autonomously (pipeline/auto_publish/worker.py,
+which passes auto_approve=True to skip the human script-review pause)."""
+
+import hashlib
+import json
+import threading
+import uuid
+
+from pipeline.video import story_plan as story_plan_builder
+from pipeline.video.youtube_metadata import build_youtube_metadata
+from settings import Config
+from settings.exceptions import ClusterNotFound
+
+
+class VideoNotReady(Exception):
+    pass
+
+
+class VideoPublishService:
+    def __init__(self, pipeline, db):
+        self.pipeline = pipeline
+        self.db = db
+        self.jobs = pipeline.video_jobs
+        self.vimo_client = pipeline.vimo_client
+        self.youtube_client = pipeline.youtube_client
+
+    def _generate_script_plan(self, cluster_id):
+        fact_sheet = self.pipeline.facts.repository.get_latest(cluster_id)
+        if not fact_sheet:
+            return None
+        return self.pipeline.script_planner.generate(fact_sheet)
+
+    def build_preview(self, cluster_id):
+        """Step 7: build the StoryPlan and store it as a DRAFT. Mirrors
+        routes_video.py::preview_story_plan."""
+        cluster = self.pipeline.clusters.get(cluster_id)
+        if not cluster:
+            raise ClusterNotFound(cluster_id)
+        script_plan = self._generate_script_plan(cluster_id)
+        plan = story_plan_builder.build_story_plan(self.db, cluster, script_plan)
+        return self.jobs.set_draft(cluster_id, plan, script_plan)
+
+    def submit(self, cluster_id, *, auto_approve=False):
+        """Step 8: submit the StoryPlan to vimo-ai and start polling it in
+        the background. auto_approve=True keeps driving the job through
+        script approval on its own once vimo-ai reports SCRIPT_READY,
+        instead of stopping there for a human to approve -- see
+        pipeline/auto_publish/worker.py."""
+        if not self.pipeline.clusters.get(cluster_id):
+            raise ClusterNotFound(cluster_id)
+        existing_job = self.jobs.get(cluster_id)
+        plan = (existing_job or {}).get("story_plan_preview")
+        if not plan:
+            job = self.build_preview(cluster_id)
+            plan = job["story_plan_preview"]
+        # Bind idempotency to the reviewed StoryPlan snapshot, not just the
+        # cluster -- a new Editorial Plan must not collide with a stale
+        # cached response for the old one.
+        plan_hash = hashlib.sha256(
+            json.dumps(plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        ).hexdigest()[:16]
+        story_generation_id = (self.jobs.get(cluster_id) or {}).get("story_generation_id") or "legacy"
+        created = self.vimo_client.create_video_project(
+            plan, idempotency_key=f"story-intelligence:{cluster_id}:{story_generation_id}:{plan_hash}"
+        )
+        project_id = created["video_project_id"]
+        job = self.jobs.set_generating(cluster_id, project_id, plan)
+        threading.Thread(
+            target=self._run_poll, args=(cluster_id, project_id, job["video_generation_id"], auto_approve), daemon=True
+        ).start()
+        return job
+
+    def _run_poll(self, cluster_id, project_id, video_generation_id, auto_approve=False):
+        try:
+            project = self.vimo_client.poll_video_project(
+                project_id, lambda p: self.jobs.record_poll_progress(cluster_id, p, video_generation_id)
+            )
+            if project["status"] == "COMPLETED":
+                self.jobs.mark_video_ready(cluster_id, self.vimo_client.get_video_project_output(project_id), video_generation_id)
+            elif project["status"] == "SCRIPT_READY" and not project.get("script_approved"):
+                script = self.vimo_client.get_script(project_id)
+                if script:
+                    self.jobs.record_script(cluster_id, script, video_generation_id)
+                self.jobs.mark_script_ready(cluster_id, video_generation_id)
+                if auto_approve:
+                    self._approve(cluster_id, continue_inline=True)
+            else:
+                self.jobs.mark_video_failed(
+                    cluster_id, project.get("failure_message") or f"status={project['status']}", video_generation_id
+                )
+        except Exception as exc:
+            self.jobs.mark_video_failed(cluster_id, str(exc), video_generation_id)
+
+    def continue_polling(self, cluster_id, project_id, video_generation_id, *, auto_approve=False):
+        """Resumes background polling after an out-of-band state change on
+        vimo-ai's side (e.g. routes_video.py::retry_video's
+        retry_video_project call) that this service didn't itself trigger,
+        so there's no existing poll thread already covering it."""
+        threading.Thread(
+            target=self._run_poll, args=(cluster_id, project_id, video_generation_id, auto_approve), daemon=True
+        ).start()
+
+    def approve_script(self, cluster_id):
+        """Human-triggered approval -- mirrors routes_video.py::approve_script.
+        Continues polling in a new background thread."""
+        return self._approve(cluster_id, continue_inline=False)
+
+    def _approve(self, cluster_id, *, continue_inline):
+        job = self.jobs.get(cluster_id)
+        if not job or job.get("status") != "SCRIPT_READY" or not job.get("vimo_project_id"):
+            raise VideoNotReady("Script is not ready for approval")
+        project_id = job["vimo_project_id"]
+        self.vimo_client.approve_script(
+            project_id, idempotency_key=f"story-intelligence:approve-script:{project_id}:{uuid.uuid4()}"
+        )
+        self.jobs.mark_retrying(cluster_id)
+        video_generation_id = job.get("video_generation_id")
+        if continue_inline:
+            # Already running inside the poll thread's own call stack --
+            # keep polling on this same thread instead of spawning another.
+            self._run_poll(cluster_id, project_id, video_generation_id, auto_approve=True)
+        else:
+            threading.Thread(
+                target=self._run_poll, args=(cluster_id, project_id, video_generation_id, False), daemon=True
+            ).start()
+        return job
+
+    def upload(self, cluster_id, *, channel_id=None):
+        """Mirrors routes_video.py::upload_youtube."""
+        job = self.jobs.get(cluster_id)
+        if not job or job.get("status") not in ("VIDEO_READY", "UPLOAD_FAILED"):
+            raise VideoNotReady("Video not ready to upload")
+        cluster = self.pipeline.clusters.get(cluster_id) or {}
+        headline = (cluster.get("canonical_title") or "Untitled")[:100]
+        file_url = f"{Config.STORY_API_PUBLIC_URL.rstrip('/')}/story-intelligence/clusters/{cluster_id}/video/file"
+        description, tags = build_youtube_metadata(job)
+
+        self.jobs.mark_uploading(cluster_id)
+
+        def run():
+            try:
+                job_id = self.youtube_client.publish(
+                    cluster_id,
+                    job["vimo_project_id"],
+                    headline,
+                    file_url,
+                    job.get("video_checksum"),
+                    job.get("video_file_size"),
+                    job.get("duration_seconds"),
+                    channel_id=channel_id,
+                    description=description,
+                    tags=tags,
+                )
+                self.jobs.link_upload_job(cluster_id, job_id)
+                result = self.youtube_client.poll_publication_job(
+                    job_id, lambda pub_job: self.jobs.record_upload_progress(cluster_id, pub_job["status"])
+                )
+                if result["status"] == "PUBLISHED":
+                    youtube_url = (result.get("published_video") or {}).get("youtube_url")
+                    self.jobs.mark_published(cluster_id, youtube_url)
+                else:
+                    self.jobs.mark_upload_failed(cluster_id, f"status={result['status']}")
+            except Exception as exc:
+                self.jobs.mark_upload_failed(cluster_id, str(exc))
+
+        threading.Thread(target=run, daemon=True).start()
+        return job

@@ -23,6 +23,7 @@ from services.story_pipeline_worker_loop import run_story_pipeline_worker_foreve
 
 from . import create_router
 from .responses import MongoJSONResponse
+from .routes_auto_publish import create_auto_publish_router
 from .routes_dashboard import create_dashboard_router
 from .routes_verification import create_verification_router
 from .routes_video import create_video_router
@@ -106,6 +107,7 @@ app.include_router(create_router(story_services), dependencies=[Depends(verify_t
 app.include_router(create_dashboard_router(story_services), dependencies=[Depends(verify_token)])
 app.include_router(create_verification_router(story_services), dependencies=[Depends(verify_token)])
 app.include_router(create_video_router(story_services, db), dependencies=[Depends(verify_token)])
+app.include_router(create_auto_publish_router(db), dependencies=[Depends(verify_token)])
 
 
 @app.get("/healthz")

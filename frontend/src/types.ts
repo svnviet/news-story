@@ -270,3 +270,31 @@ export interface DashboardResponse {
   total_pages: number
   total_clusters: number
 }
+
+export interface AutoPublishConfig {
+  category_id: string
+  enabled: boolean
+  videos_per_day: number
+  upload_times: string[]
+  min_articles: number
+  min_images: number
+}
+
+export type AutoPublishSlotStatus =
+  | 'pending_selection'
+  | 'generating'
+  | 'ready'
+  | 'uploading'
+  | 'published'
+  | 'failed'
+
+export interface AutoPublishSlot {
+  _id: string
+  category_id: string
+  date: string
+  slot_time: string
+  status: AutoPublishSlotStatus
+  cluster_id: string | null
+  youtube_url?: string | null
+  last_error?: string | null
+}

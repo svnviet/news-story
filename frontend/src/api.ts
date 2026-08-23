@@ -1,4 +1,4 @@
-import type { ClusterDetail, DashboardResponse, GeneratedVideoScript, ScriptPlan, SourceItemSearchResult, VerificationResult, VideoJob, YoutubeChannel } from './types'
+import type { AutoPublishConfig, AutoPublishSlot, ClusterDetail, DashboardResponse, GeneratedVideoScript, ScriptPlan, SourceItemSearchResult, VerificationResult, VideoJob, YoutubeChannel } from './types'
 
 // Calls story_intelligence's FastAPI service (CORS enabled server-side in
 // story_intelligence/api/app.py). See .env.example. window.__ENV__ (public/
@@ -192,4 +192,20 @@ export function getScriptPlan(clusterId: string): Promise<ScriptPlan> {
 
 export function generateScriptPlan(clusterId: string): Promise<ScriptPlan> {
   return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/script-plan/generate`, { method: 'POST' })
+}
+
+export function getAutoPublishConfigs(): Promise<AutoPublishConfig[]> {
+  return request('/story-intelligence/auto-publish/configs')
+}
+
+export function saveAutoPublishConfig(categoryId: string, config: Omit<AutoPublishConfig, 'category_id'>): Promise<AutoPublishConfig> {
+  return request(`/story-intelligence/auto-publish/configs/${encodeURIComponent(categoryId)}`, {
+    method: 'PUT',
+    body: JSON.stringify(config),
+  })
+}
+
+export function getAutoPublishSlots(date?: string): Promise<AutoPublishSlot[]> {
+  const qs = date ? `?date=${encodeURIComponent(date)}` : ''
+  return request(`/story-intelligence/auto-publish/slots${qs}`)
 }

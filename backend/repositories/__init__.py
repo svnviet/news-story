@@ -1,3 +1,5 @@
+from .auto_publish_config_repository import AutoPublishConfigRepository
+from .auto_publish_slot_repository import AutoPublishSlotRepository
 from .cluster_repository import ClusterRepository
 from .clustering_feedback_repository import ClusteringFeedbackRepository
 from .fact_sheet_repository import FactSheetRepository
@@ -16,6 +18,8 @@ def ensure_indexes(db):
         ScriptPlanRepository(db),
         ClusterImageRepository(db),
         VideoJobRepository(db),
+        AutoPublishConfigRepository(db),
+        AutoPublishSlotRepository(db),
     ):
         repository.ensure_indexes()
     db.story_runs.create_index(

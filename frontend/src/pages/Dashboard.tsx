@@ -75,10 +75,13 @@ export default function Dashboard() {
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-6">
-      <div className="mb-6">
-        <p className="text-xs font-semibold uppercase tracking-wider text-blue-600">Tin360 Editorial</p>
-        <h1 className="text-2xl font-bold text-gray-900">Story Intelligence</h1>
-        <p className="mt-1 text-sm text-gray-500">Theo dõi cluster, fact sheet, script và ảnh cho từng câu chuyện.</p>
+      <div className="mb-6 flex items-center justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-blue-600">Tin360 Editorial</p>
+          <h1 className="text-2xl font-bold text-gray-900">Story Intelligence</h1>
+          <p className="mt-1 text-sm text-gray-500">Theo dõi cluster, fact sheet, script và ảnh cho từng câu chuyện.</p>
+        </div>
+        <Link to="/auto-publish" className="text-sm text-blue-600 hover:underline">Tự động đăng video →</Link>
       </div>
 
       {state.kind === 'ready' && (

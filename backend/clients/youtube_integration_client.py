@@ -126,13 +126,18 @@ class YouTubeIntegrationClient:
     def get_publication_job(self, job_id: str) -> dict:
         return self.http.request_json("GET", f"/publication-jobs/{job_id}")
 
+    def nudge_status_check(self, job_id: str) -> None:
+        """Not every status is eligible for a status check -- yb-integration
+        400s on those, which is fine to ignore and re-check next call."""
+        try:
+            self.http.request_optional_json("POST", f"/ops/jobs/{job_id}/check-status")
+        except requests.HTTPError:
+            pass
+
     def poll_publication_job(self, job_id: str, on_update) -> dict:
         deadline = time.monotonic() + self.poll_timeout_seconds
         while True:
-            try:
-                self.http.request_optional_json("POST", f"/ops/jobs/{job_id}/check-status")
-            except requests.HTTPError:
-                pass
+            self.nudge_status_check(job_id)
             job = self.get_publication_job(job_id)
             on_update(job)
             if job["status"] in self.TERMINAL_STATUSES or job["status"] in self.FAILED_STATUSES:

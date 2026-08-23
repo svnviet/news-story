@@ -1,0 +1,39 @@
+"""Finds the best eligible cluster for a category's next auto-publish slot."""
+
+
+def find_eligible_cluster(db, *, category_id, min_articles, min_images, excluded_cluster_ids):
+    """A cluster is eligible when it: matches the category, is still an
+    open story (not closed/merged), passed clustering review, clears the
+    article/image bar from the category's config, has no video already in
+    flight or published (so this never takes over a cluster a human is
+    already working on via the dashboard), and isn't excluded (already
+    claimed by another pending slot, or already tried and rejected for
+    this slot). Ranked by trend score, freshest first."""
+    query = {
+        "category_id": category_id,
+        "status": {"$in": ["developing", "active"]},
+        "clustering.review_required": {"$ne": True},
+        "article_count": {"$gte": min_articles},
+    }
+    if excluded_cluster_ids:
+        query["cluster_id"] = {"$nin": list(excluded_cluster_ids)}
+    candidates = list(
+        db.story_clusters.find(query, {"cluster_id": 1})
+        .sort([("trend.score", -1), ("last_activity_at", -1)])
+        .limit(50)
+    )
+    if not candidates:
+        return None
+
+    candidate_ids = [c["cluster_id"] for c in candidates]
+    has_video_job = set(db.cluster_video_jobs.distinct("cluster_id", {"cluster_id": {"$in": candidate_ids}}))
+
+    for candidate in candidates:
+        cluster_id = candidate["cluster_id"]
+        if cluster_id in has_video_job:
+            continue
+        image_count = db.cluster_images.count_documents({"cluster_id": cluster_id, "usage_status": {"$ne": "rejected"}})
+        if image_count < min_images:
+            continue
+        return cluster_id
+    return None

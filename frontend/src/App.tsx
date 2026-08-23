@@ -4,11 +4,13 @@ import ClusterDetail from './pages/ClusterDetail'
 import LayerDetail from './pages/LayerDetail'
 import GenerationHistoryPage from './pages/GenerationHistoryPage'
 import VideoGenerationDetail from './pages/VideoGenerationDetail'
+import AutoPublishSettings from './pages/AutoPublishSettings'
 
 export default function App() {
   return (
     <Routes>
       <Route path="/" element={<Dashboard />} />
+      <Route path="/auto-publish" element={<AutoPublishSettings />} />
       <Route path="/clusters/:clusterId" element={<ClusterDetail />} />
       <Route path="/clusters/:clusterId/layer/:layer" element={<LayerDetail />} />
       <Route path="/clusters/:clusterId/history" element={<GenerationHistoryPage />} />
