@@ -68,11 +68,12 @@ class Config:
     # Replaces the old standalone story-pipeline container's shell loop.
     STORY_PIPELINE_INTERVAL_SECONDS = int(os.environ.get("STORY_PIPELINE_INTERVAL_SECONDS", default="1800"))
     # How many category pipelines pipeline/auto_publish/worker.py advances
-    # in parallel per tick. Bounded (not "run all 30 at once" unbounded)
-    # because vimo_client/youtube_client share one requests.Session per
-    # process, backed by urllib3's default 10-connection pool per host --
-    # push this past ~10 and add a bigger pool_maxsize on those sessions too.
-    AUTO_PUBLISH_CONCURRENCY = int(os.environ.get("AUTO_PUBLISH_CONCURRENCY", default="10"))
+    # in parallel per tick. Default is 1 -- news-vimo-ai is a single-process
+    # worker with no distributed lock (see its README) and its own
+    # concurrency is a hardcoded take:10 with no per-render thread cap, so
+    # this side deliberately never submits more than one video generation
+    # at a time unless that machine is sized and tuned for more.
+    AUTO_PUBLISH_CONCURRENCY = int(os.environ.get("AUTO_PUBLISH_CONCURRENCY", default="1"))
     LOG_LEVEL = logging.DEBUG
     LOG_FORMAT = "('%(asctime)s - %(levelname)s - %(message)s')"
     logging.basicConfig(level=LOG_LEVEL, format=LOG_FORMAT, handlers=[logging.StreamHandler()])
