@@ -109,7 +109,7 @@ class AutoPublishWorker:
         elif status == "generating":
             self._check_generation(slot)
         elif status == "ready":
-            self._maybe_upload(slot, now_vn, slot_at, counters, counters_lock)
+            self._maybe_upload(config, slot, now_vn, slot_at, counters, counters_lock)
         elif status == "uploading":
             self._check_upload(slot, counters, counters_lock)
         # "selecting" is a transient claim held by whichever worker is
@@ -207,7 +207,7 @@ class AutoPublishWorker:
             self.slots.update(slot["_id"], {"status": "failed", "last_error": project.get("failure_message")})
         # else: still rendering -- checked again next tick.
 
-    def _maybe_upload(self, slot, now_vn, slot_at, counters, counters_lock):
+    def _maybe_upload(self, config, slot, now_vn, slot_at, counters, counters_lock):
         if now_vn < slot_at:
             return  # video's ready early -- hold until the configured clock time
         claimed = self.slots.claim(slot["_id"], from_status="ready", to_status="uploading")
@@ -234,6 +234,7 @@ class AutoPublishWorker:
                 job.get("video_checksum"),
                 job.get("video_file_size"),
                 job.get("duration_seconds"),
+                channel_id=config.get("channel_id"),
                 description=description,
                 tags=tags,
             )

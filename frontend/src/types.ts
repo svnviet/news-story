@@ -289,6 +289,8 @@ export interface AutoPublishConfig {
   upload_times: string[]
   min_articles: number
   min_images: number
+  // null -> yb-integration falls back to its own first-active-channel pick.
+  channel_id: string | null
 }
 
 export type AutoPublishSlotStatus =
@@ -307,4 +309,34 @@ export interface AutoPublishSlot {
   cluster_id: string | null
   youtube_url?: string | null
   last_error?: string | null
+}
+
+export const JOB_QUEUES = ['cluster_jobs', 'context_jobs', 'verification_jobs', 'script_jobs', 'media_jobs'] as const
+export type JobQueue = (typeof JOB_QUEUES)[number]
+
+// One durable-queue job (job_worker.py::MongoJobWorker) -- identity fields
+// (cluster_id/source_item_id/etc.) vary by queue, so this only pins the
+// shape shared by all of them plus an index signature for the rest.
+export interface Job {
+  _id: string
+  queue: JobQueue
+  status: string
+  priority: number
+  attempts: number
+  queued_at?: string | null
+  started_at?: string | null
+  finished_at?: string | null
+  updated_at?: string | null
+  result?: unknown
+  last_error?: string | null
+  cluster_id?: string | null
+  source_item_id?: string | null
+  [key: string]: unknown
+}
+
+export interface JobListResponse {
+  jobs: Job[]
+  page: number
+  total_pages: number
+  total: number
 }

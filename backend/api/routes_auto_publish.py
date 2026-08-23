@@ -22,6 +22,8 @@ class AutoPublishConfigRequest(BaseModel):
     upload_times: list[str] = Field(default_factory=list)
     min_articles: int = Field(default=4, ge=1)
     min_images: int = Field(default=4, ge=0)
+    # None -> yb_client falls back to its own first-active-channel pick.
+    channel_id: str | None = None
 
     def validate_times(self) -> None:
         for value in self.upload_times:

@@ -177,7 +177,10 @@ export default function Dashboard() {
           <h1 className="text-2xl font-bold text-gray-900">Story Intelligence</h1>
           <p className="mt-1 text-sm text-gray-500">Theo dõi cluster, fact sheet, script và ảnh cho từng câu chuyện.</p>
         </div>
-        <Link to="/auto-publish" className="text-sm text-blue-600 hover:underline">Tự động đăng video →</Link>
+        <div className="flex items-center gap-4">
+          <Link to="/jobs" className="text-sm text-blue-600 hover:underline">Hàng đợi xử lý →</Link>
+          <Link to="/auto-publish" className="text-sm text-blue-600 hover:underline">Tự động đăng video →</Link>
+        </div>
       </div>
 
       {state.kind === 'ready' && (

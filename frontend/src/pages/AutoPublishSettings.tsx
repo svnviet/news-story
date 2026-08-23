@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, getAutoPublishConfig, getAutoPublishSlots, saveAutoPublishConfig } from '../api'
-import type { AutoPublishConfig, AutoPublishSlot, AutoPublishSlotStatus } from '../types'
+import { ApiError, getAutoPublishConfig, getAutoPublishSlots, listYoutubeChannels, saveAutoPublishConfig } from '../api'
+import type { AutoPublishConfig, AutoPublishSlot, AutoPublishSlotStatus, YoutubeChannel } from '../types'
 import StatusBadge, { type BadgeTone } from '../components/StatusBadge'
 
 const SLOT_TONE: Record<AutoPublishSlotStatus, BadgeTone> = {
@@ -26,12 +26,21 @@ function isValidTime(value: string): boolean {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
 }
 
-function ConfigEditor({ config, onSave }: { config: AutoPublishConfig; onSave: (config: AutoPublishConfig) => Promise<void> }) {
+function ConfigEditor({
+  config,
+  channels,
+  onSave,
+}: {
+  config: AutoPublishConfig
+  channels: YoutubeChannel[]
+  onSave: (config: AutoPublishConfig) => Promise<void>
+}) {
   const [enabled, setEnabled] = useState(config.enabled)
   const [videosPerDay, setVideosPerDay] = useState(config.videos_per_day)
   const [times, setTimes] = useState<string[]>(config.upload_times)
   const [minArticles, setMinArticles] = useState(config.min_articles)
   const [minImages, setMinImages] = useState(config.min_images)
+  const [channelId, setChannelId] = useState(config.channel_id ?? '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [savedAt, setSavedAt] = useState<number | null>(null)
@@ -59,6 +68,7 @@ function ConfigEditor({ config, onSave }: { config: AutoPublishConfig; onSave: (
         upload_times: times,
         min_articles: minArticles,
         min_images: minImages,
+        channel_id: channelId || null,
       })
       setSavedAt(Date.now())
     } catch (err) {
@@ -116,6 +126,19 @@ function ConfigEditor({ config, onSave }: { config: AutoPublishConfig; onSave: (
             className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm text-gray-900"
           />
         </label>
+        <label className="text-xs text-gray-500">
+          Kênh YouTube
+          <select
+            value={channelId}
+            onChange={(e) => setChannelId(e.target.value)}
+            className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm text-gray-900"
+          >
+            <option value="">Mặc định (kênh active đầu tiên)</option>
+            {channels.map((channel) => (
+              <option key={channel.channel_id} value={channel.channel_id}>{channel.title}</option>
+            ))}
+          </select>
+        </label>
       </div>
 
       <div className="mt-3">
@@ -149,6 +172,7 @@ function ConfigEditor({ config, onSave }: { config: AutoPublishConfig; onSave: (
 
 export default function AutoPublishSettings() {
   const [config, setConfig] = useState<AutoPublishConfig | null>(null)
+  const [channels, setChannels] = useState<YoutubeChannel[]>([])
   const [slots, setSlots] = useState<AutoPublishSlot[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
 
@@ -167,6 +191,7 @@ export default function AutoPublishSettings() {
   useEffect(() => {
     loadConfig()
     loadSlots()
+    listYoutubeChannels().then(setChannels).catch(() => setChannels([]))
     const interval = setInterval(loadSlots, 15000)
     return () => clearInterval(interval)
   }, [])
@@ -196,7 +221,7 @@ export default function AutoPublishSettings() {
 
       {!config && !loadError && <p className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">Đang tải…</p>}
 
-      {config && <ConfigEditor config={config} onSave={handleSave} />}
+      {config && <ConfigEditor config={config} channels={channels} onSave={handleSave} />}
 
       <section className="mt-8 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
         <div className="border-b border-gray-100 px-4 py-3">

@@ -87,6 +87,53 @@ def create_dashboard_router(pipeline) -> APIRouter:
         recent_errors.sort(key=lambda row: row["at"] or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
         return MongoJSONResponse(recent_errors[:15])
 
+    @router.get("/story-intelligence/jobs")
+    def list_jobs(
+        queue: str,
+        outcome: str | None = None,  # "ok" | "error" | None (all)
+        sort: str = "queued_at",  # "queued_at" (created) or "finished_at" (processed)
+        direction: str = "desc",
+        page: int = 1,
+    ):
+        if queue not in JOB_QUEUES:
+            raise HTTPException(400, "Invalid queue")
+        query: dict = {}
+        if outcome == "error":
+            query["status"] = "failed"
+        elif outcome == "ok":
+            query["status"] = {"$ne": "failed"}
+        sort_field = sort if sort in ("queued_at", "finished_at") else "queued_at"
+        sort_dir = 1 if direction == "asc" else -1
+        page_size = 20
+        page = max(1, page)
+        total = db[queue].count_documents(query)
+        total_pages = max(1, -(-total // page_size))
+        page = min(page, total_pages)
+        jobs = list(
+            db[queue]
+            .find(query)
+            .sort(sort_field, sort_dir)
+            .skip((page - 1) * page_size)
+            .limit(page_size)
+        )
+        for job in jobs:
+            job["queue"] = queue
+        return MongoJSONResponse({"jobs": jobs, "page": page, "total_pages": total_pages, "total": total})
+
+    @router.get("/story-intelligence/jobs/{queue}/{job_id}")
+    def get_job(queue: str, job_id: str):
+        if queue not in JOB_QUEUES:
+            raise HTTPException(400, "Invalid queue")
+        try:
+            object_id = ObjectId(job_id)
+        except InvalidId:
+            raise HTTPException(404, "Job not found")
+        job = db[queue].find_one({"_id": object_id})
+        if not job:
+            raise HTTPException(404, "Job not found")
+        job["queue"] = queue
+        return MongoJSONResponse(job)
+
     @router.post("/story-intelligence/jobs/{queue}/{job_id}/requeue")
     def job_requeue(queue: str, job_id: str):
         if queue not in JOB_QUEUES:

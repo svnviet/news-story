@@ -1,4 +1,4 @@
-import type { AutoPublishConfig, AutoPublishSlot, ClusterDetail, DashboardResponse, GeneratedVideoScript, ScriptPlan, SourceItemSearchResult, VerificationResult, VideoJob, YoutubeChannel } from './types'
+import type { AutoPublishConfig, AutoPublishSlot, ClusterDetail, DashboardResponse, GeneratedVideoScript, Job, JobListResponse, JobQueue, ScriptPlan, SourceItemSearchResult, VerificationResult, VideoJob, YoutubeChannel } from './types'
 
 // Calls story_intelligence's FastAPI service (CORS enabled server-side in
 // story_intelligence/api/app.py). See .env.example. window.__ENV__ (public/
@@ -213,4 +213,28 @@ export function saveAutoPublishConfig(config: AutoPublishConfig): Promise<AutoPu
 export function getAutoPublishSlots(date?: string): Promise<AutoPublishSlot[]> {
   const qs = date ? `?date=${encodeURIComponent(date)}` : ''
   return request(`/story-intelligence/auto-publish/slots${qs}`)
+}
+
+export interface JobListParams {
+  queue: JobQueue
+  outcome?: 'ok' | 'error'
+  sort?: 'queued_at' | 'finished_at'
+  direction?: 'asc' | 'desc'
+  page?: number
+}
+
+export function listJobs(params: JobListParams): Promise<JobListResponse> {
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== '') query.set(key, String(value))
+  }
+  return request(`/story-intelligence/jobs?${query.toString()}`)
+}
+
+export function getJob(queue: JobQueue, jobId: string): Promise<Job> {
+  return request(`/story-intelligence/jobs/${encodeURIComponent(queue)}/${encodeURIComponent(jobId)}`)
+}
+
+export function requeueJob(queue: JobQueue, jobId: string): Promise<{ requeued: boolean }> {
+  return request(`/story-intelligence/jobs/${encodeURIComponent(queue)}/${encodeURIComponent(jobId)}/requeue`, { method: 'POST' })
 }

@@ -15,6 +15,9 @@ DEFAULTS = {
     "upload_times": [],
     "min_articles": DEFAULT_MIN_ARTICLES,
     "min_images": DEFAULT_MIN_IMAGES,
+    # None -> yb_client falls back to its own first-active-channel pick
+    # (YouTubeIntegrationClient.publish / list_active_channels).
+    "channel_id": None,
 }
 
 
