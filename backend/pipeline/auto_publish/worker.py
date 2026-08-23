@@ -1,20 +1,21 @@
-"""Autonomous per-category video publisher.
+"""Autonomous video publisher.
 
-Each enabled category in auto_publish_configs is its own independent
-pipeline (created/edited from the settings UI, not a single shared cron
-definition) -- run() advances every category's today-slots by at most one
-step each: start generation, check generation progress, start upload,
-check upload progress. Meant to be invoked repeatedly by a cron/systemd
-timer (see auto_publish_worker.py at the repo root).
+One global schedule (auto_publish_configs, created/edited from the
+settings UI) drives every auto-publish upload -- not scoped per category,
+since YouTube doesn't need topical consistency within a channel. run()
+advances each of today's slots by at most one step: start generation,
+check generation progress, start upload, check upload progress. Meant to
+be invoked repeatedly by a cron/systemd timer (see auto_publish_worker.py
+at the repo root).
 
-Pipelines are advanced concurrently (bounded by
-Config.AUTO_PUBLISH_CONCURRENCY) so that with dozens of categories enabled,
-one slow/stuck category (a slow vimo-ai render check, a hung request)
-doesn't delay the other 29 within the same tick. The two transitions that
-would create a duplicate resource if two workers raced on the same slot
-(picking a cluster + submitting to vimo-ai; starting a YouTube upload) go
-through AutoPublishSlotRepository.claim()'s atomic status swap first --
-same idempotent-claim idiom as job_worker.py's MongoJobWorker, applied here
+Slots are advanced concurrently (bounded by Config.AUTO_PUBLISH_CONCURRENCY,
+default 1) so that if videos_per_day > 1, one slow/stuck slot (a slow
+vimo-ai render check, a hung request) doesn't delay another slot's own
+progress within the same tick. The two transitions that would create a
+duplicate resource if two workers raced on the same slot (picking a
+cluster + submitting to vimo-ai; starting a YouTube upload) go through
+AutoPublishSlotRepository.claim()'s atomic status swap first -- same
+idempotent-claim idiom as job_worker.py's MongoJobWorker, applied here
 because a slot is claimed by *state*, not by a queue.find_one_and_update
 pop. Everything else here is a single non-blocking upstream request --
 no thread, no long poll loop, since a cron process exits between ticks
@@ -60,21 +61,20 @@ class AutoPublishWorker:
 
     def run(self) -> dict:
         counters = {"slots_ensured": 0, "generation_started": 0, "uploads_started": 0, "published": 0, "errors": 0}
+        config = self.configs.get()
+        if not config.get("enabled"):
+            return counters
         counters_lock = threading.Lock()
         now_vn = datetime.now(VN_TZ)
         today = now_vn.strftime("%Y-%m-%d")
 
-        work_items = []
-        for config in self.configs.list_enabled():
-            category_id = config["category_id"]
-            upload_times = (config.get("upload_times") or [])[: config.get("videos_per_day", 0)]
-            for slot_time in upload_times:
-                slot = self.slots.ensure_slot(category_id, today, slot_time)
-                counters["slots_ensured"] += 1
-                work_items.append((config, slot))
+        upload_times = (config.get("upload_times") or [])[: config.get("videos_per_day", 0)]
+        slots = []
+        for slot_time in upload_times:
+            slots.append(self.slots.ensure_slot(today, slot_time))
+            counters["slots_ensured"] += 1
 
-        def process(item):
-            config, slot = item
+        def process(slot):
             try:
                 self._advance_slot(config, slot, now_vn, counters, counters_lock)
             except Exception as exc:
@@ -82,13 +82,13 @@ class AutoPublishWorker:
                     counters["errors"] += 1
                 self.slots.update(slot["_id"], {"last_error": f"{type(exc).__name__}: {exc}"})
 
-        # One category's pipeline being slow/stuck must not hold up the
-        # other 29 -- each work item is an independent category+slot, so
-        # they're safe to fan out across threads (all Mongo/HTTP calls
-        # below are I/O-bound and release the GIL while waiting).
-        if work_items:
-            with ThreadPoolExecutor(max_workers=min(self.max_concurrency, len(work_items))) as pool:
-                list(pool.map(process, work_items))
+        # A slow/stuck slot must not hold up another slot's own progress --
+        # each work item is an independent slot, so they're safe to fan out
+        # across threads (all Mongo/HTTP calls below are I/O-bound and
+        # release the GIL while waiting).
+        if slots:
+            with ThreadPoolExecutor(max_workers=min(self.max_concurrency, len(slots))) as pool:
+                list(pool.map(process, slots))
         return counters
 
     @staticmethod
@@ -131,7 +131,6 @@ class AutoPublishWorker:
         excluded = self.slots.active_cluster_ids() | set(claimed.get("tried_cluster_ids") or [])
         cluster_id = find_eligible_cluster(
             self.db,
-            category_id=config["category_id"],
             min_articles=config.get("min_articles", 4),
             min_images=config.get("min_images", 4),
             excluded_cluster_ids=excluded,

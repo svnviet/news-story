@@ -7,4 +7,5 @@
 window.__ENV__ = {
   STORY_API_URL: '',
   STORY_API_TOKEN: '',
+  BASE_PATH: '',
 }

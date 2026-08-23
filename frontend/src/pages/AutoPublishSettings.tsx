@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, getAutoPublishConfigs, getAutoPublishSlots, saveAutoPublishConfig } from '../api'
+import { ApiError, getAutoPublishConfig, getAutoPublishSlots, saveAutoPublishConfig } from '../api'
 import type { AutoPublishConfig, AutoPublishSlot, AutoPublishSlotStatus } from '../types'
 import StatusBadge, { type BadgeTone } from '../components/StatusBadge'
 
@@ -22,18 +22,16 @@ const SLOT_LABEL: Record<AutoPublishSlotStatus, string> = {
   failed: 'Lỗi',
 }
 
-type Row = AutoPublishConfig & { dirty?: boolean }
-
 function isValidTime(value: string): boolean {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
 }
 
-function RowEditor({ row, onSave }: { row: Row; onSave: (categoryId: string, config: Omit<AutoPublishConfig, 'category_id'>) => Promise<void> }) {
-  const [enabled, setEnabled] = useState(row.enabled)
-  const [videosPerDay, setVideosPerDay] = useState(row.videos_per_day)
-  const [times, setTimes] = useState<string[]>(row.upload_times.length ? row.upload_times : [])
-  const [minArticles, setMinArticles] = useState(row.min_articles)
-  const [minImages, setMinImages] = useState(row.min_images)
+function ConfigEditor({ config, onSave }: { config: AutoPublishConfig; onSave: (config: AutoPublishConfig) => Promise<void> }) {
+  const [enabled, setEnabled] = useState(config.enabled)
+  const [videosPerDay, setVideosPerDay] = useState(config.videos_per_day)
+  const [times, setTimes] = useState<string[]>(config.upload_times)
+  const [minArticles, setMinArticles] = useState(config.min_articles)
+  const [minImages, setMinImages] = useState(config.min_images)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [savedAt, setSavedAt] = useState<number | null>(null)
@@ -55,7 +53,7 @@ function RowEditor({ row, onSave }: { row: Row; onSave: (categoryId: string, con
     setSaving(true)
     setError(null)
     try {
-      await onSave(row.category_id, {
+      await onSave({
         enabled,
         videos_per_day: videosPerDay,
         upload_times: times,
@@ -73,12 +71,10 @@ function RowEditor({ row, onSave }: { row: Row; onSave: (categoryId: string, con
   return (
     <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <label className="flex items-center gap-2 text-sm font-semibold text-gray-900">
-            <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="h-4 w-4 rounded border-gray-300" />
-            {row.category_id}
-          </label>
-        </div>
+        <label className="flex items-center gap-2 text-sm font-semibold text-gray-900">
+          <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="h-4 w-4 rounded border-gray-300" />
+          Bật tự động đăng video
+        </label>
         <button
           onClick={handleSave}
           disabled={saving || timesInvalid || countMismatch}
@@ -152,13 +148,13 @@ function RowEditor({ row, onSave }: { row: Row; onSave: (categoryId: string, con
 }
 
 export default function AutoPublishSettings() {
-  const [configs, setConfigs] = useState<Row[] | null>(null)
+  const [config, setConfig] = useState<AutoPublishConfig | null>(null)
   const [slots, setSlots] = useState<AutoPublishSlot[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
 
-  function loadConfigs() {
-    getAutoPublishConfigs()
-      .then(setConfigs)
+  function loadConfig() {
+    getAutoPublishConfig()
+      .then(setConfig)
       .catch((err: unknown) => setLoadError(err instanceof ApiError ? err.message : 'Không tải được cấu hình.'))
   }
 
@@ -169,15 +165,15 @@ export default function AutoPublishSettings() {
   }
 
   useEffect(() => {
-    loadConfigs()
+    loadConfig()
     loadSlots()
     const interval = setInterval(loadSlots, 15000)
     return () => clearInterval(interval)
   }, [])
 
-  async function handleSave(categoryId: string, config: Omit<AutoPublishConfig, 'category_id'>) {
-    const updated = await saveAutoPublishConfig(categoryId, config)
-    setConfigs((prev) => (prev ?? []).map((row) => (row.category_id === categoryId ? { ...updated } : row)))
+  async function handleSave(next: AutoPublishConfig) {
+    const updated = await saveAutoPublishConfig(next)
+    setConfig(updated)
   }
 
   return (
@@ -185,9 +181,9 @@ export default function AutoPublishSettings() {
       <div className="mb-6 flex items-center justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-blue-600">Tin360 Editorial</p>
-          <h1 className="text-2xl font-bold text-gray-900">Tự động đăng video theo chuyên mục</h1>
+          <h1 className="text-2xl font-bold text-gray-900">Tự động đăng video</h1>
           <p className="mt-1 text-sm text-gray-500">
-            Với mỗi chuyên mục đang bật: hệ thống tự chọn cluster đủ điều kiện (đủ số bài, đủ số ảnh, chưa có video), tự tạo
+            Hệ thống tự chọn cluster đủ điều kiện (đủ số bài, đủ số ảnh, chưa có video) trong toàn bộ chuyên mục, tự tạo
             script + video (không cần duyệt), rồi đăng YouTube đúng giờ đã đặt.
           </p>
         </div>
@@ -198,15 +194,9 @@ export default function AutoPublishSettings() {
         <p className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{loadError}</p>
       )}
 
-      {!configs && !loadError && <p className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">Đang tải…</p>}
+      {!config && !loadError && <p className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">Đang tải…</p>}
 
-      {configs && (
-        <div className="space-y-3">
-          {configs.map((row) => (
-            <RowEditor key={row.category_id} row={row} onSave={handleSave} />
-          ))}
-        </div>
-      )}
+      {config && <ConfigEditor config={config} onSave={handleSave} />}
 
       <section className="mt-8 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
         <div className="border-b border-gray-100 px-4 py-3">
@@ -217,7 +207,6 @@ export default function AutoPublishSettings() {
             <div key={slot._id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
               <div className="flex items-center gap-3">
                 <span className="font-mono text-xs text-gray-500">{slot.slot_time}</span>
-                <span className="font-medium text-gray-900">{slot.category_id}</span>
                 {slot.cluster_id && (
                   <Link to={`/clusters/${encodeURIComponent(slot.cluster_id)}`} className="text-xs text-blue-600 hover:underline">
                     xem cluster
@@ -238,7 +227,7 @@ export default function AutoPublishSettings() {
             </div>
           ))}
           {slots && slots.length === 0 && (
-            <p className="px-4 py-8 text-center text-sm text-gray-400">Chưa có lịch đăng nào hôm nay -- bật ít nhất một chuyên mục ở trên.</p>
+            <p className="px-4 py-8 text-center text-sm text-gray-400">Chưa có lịch đăng nào hôm nay -- bật tự động đăng và đặt giờ ở trên.</p>
           )}
         </div>
       </section>

@@ -1,10 +1,11 @@
-"""Config CRUD + read-only status for the autonomous per-category video
-publisher (pipeline/auto_publish/). The worker itself runs out-of-process
-on a cron/systemd timer (see auto_publish_worker.py) -- this only manages
-its settings and lets the config page show what it's done today."""
+"""Config CRUD + read-only status for the autonomous video publisher
+(pipeline/auto_publish/). The worker itself runs out-of-process on a
+cron/systemd timer (see auto_publish_worker.py) -- this only manages its
+settings and lets the config page show what it's done today. One global
+schedule, not per-category -- YouTube doesn't need topical consistency
+within a channel."""
 
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -13,13 +14,6 @@ from repositories import AutoPublishConfigRepository, AutoPublishSlotRepository
 from .responses import MongoJSONResponse
 
 VN_TZ = timezone(timedelta(hours=7))
-_CATEGORIES_DIR = Path(__file__).resolve().parent.parent / "pipeline" / "scripting" / "templates" / "categories"
-
-
-def _known_category_ids() -> list[str]:
-    if not _CATEGORIES_DIR.is_dir():
-        return []
-    return sorted(path.stem for path in _CATEGORIES_DIR.glob("*.yaml"))
 
 
 class AutoPublishConfigRequest(BaseModel):
@@ -50,29 +44,14 @@ def create_auto_publish_router(db) -> APIRouter:
     configs.ensure_indexes()
     slots.ensure_indexes()
 
-    @router.get("/story-intelligence/auto-publish/configs")
-    def list_configs():
-        by_category = {doc["category_id"]: doc for doc in configs.list()}
-        # Every known category shows up even if never configured, so the
-        # settings page renders one row per category out of the box.
-        for category_id in _known_category_ids():
-            by_category.setdefault(
-                category_id,
-                {
-                    "category_id": category_id,
-                    "enabled": False,
-                    "videos_per_day": 0,
-                    "upload_times": [],
-                    "min_articles": 4,
-                    "min_images": 4,
-                },
-            )
-        return MongoJSONResponse(sorted(by_category.values(), key=lambda doc: doc["category_id"]))
+    @router.get("/story-intelligence/auto-publish/config")
+    def get_config():
+        return MongoJSONResponse(configs.get())
 
-    @router.put("/story-intelligence/auto-publish/configs/{category_id}")
-    def upsert_config(category_id: str, body: AutoPublishConfigRequest):
+    @router.put("/story-intelligence/auto-publish/config")
+    def upsert_config(body: AutoPublishConfigRequest):
         body.validate_times()
-        return MongoJSONResponse(configs.upsert(category_id, body.model_dump()))
+        return MongoJSONResponse(configs.upsert(body.model_dump()))
 
     @router.get("/story-intelligence/auto-publish/slots")
     def list_slots(date: str | None = None):

@@ -3,44 +3,41 @@ from datetime import datetime, timezone
 DEFAULT_MIN_ARTICLES = 4
 DEFAULT_MIN_IMAGES = 4
 
+# Global settings for the autonomous publisher live in a single document --
+# YouTube doesn't require topical consistency within a channel, so there is
+# no per-category schedule/threshold, just one for the whole publisher.
+_SINGLETON_ID = "global"
+
+DEFAULTS = {
+    "_id": _SINGLETON_ID,
+    "enabled": False,
+    "videos_per_day": 0,
+    "upload_times": [],
+    "min_articles": DEFAULT_MIN_ARTICLES,
+    "min_images": DEFAULT_MIN_IMAGES,
+}
+
 
 class AutoPublishConfigRepository:
-    """Per-category settings for the autonomous publisher
-    (pipeline/auto_publish/): how many videos/day, at which VN local
-    clock times, and the eligibility bar a cluster must clear to be picked."""
+    """Settings for the autonomous publisher (pipeline/auto_publish/): how
+    many videos/day, at which VN local clock times, and the eligibility bar
+    a cluster must clear to be picked -- one global config, not per-category."""
 
     def __init__(self, db):
         self.collection = db.auto_publish_configs
 
     def ensure_indexes(self):
-        self.collection.create_index("category_id", unique=True)
+        pass  # single fixed-_id document -- no query pattern needs an index
 
-    def list(self):
-        return list(self.collection.find({}).sort("category_id", 1))
+    def get(self):
+        doc = self.collection.find_one({"_id": _SINGLETON_ID})
+        return {**DEFAULTS, **doc} if doc else dict(DEFAULTS)
 
-    def list_enabled(self):
-        return list(self.collection.find({"enabled": True}))
-
-    def get(self, category_id):
-        return self.collection.find_one({"category_id": category_id})
-
-    def upsert(self, category_id, changes):
-        # A field can't appear in both $set and $setOnInsert in the same
-        # update (Mongo rejects that as a conflict) -- changes usually
-        # already carries min_articles/min_images from a full form submit,
-        # so only fall the defaults into $setOnInsert when changes omits them.
+    def upsert(self, changes):
         now = datetime.now(timezone.utc)
-        set_fields = {**changes, "updated_at": now}
-        set_on_insert = {"category_id": category_id, "created_at": now}
-        for key, value in (("min_articles", DEFAULT_MIN_ARTICLES), ("min_images", DEFAULT_MIN_IMAGES)):
-            if key not in set_fields:
-                set_on_insert[key] = value
         self.collection.update_one(
-            {"category_id": category_id},
-            {"$set": set_fields, "$setOnInsert": set_on_insert},
+            {"_id": _SINGLETON_ID},
+            {"$set": {**changes, "updated_at": now}, "$setOnInsert": {"created_at": now}},
             upsert=True,
         )
-        return self.get(category_id)
-
-    def delete(self, category_id):
-        self.collection.delete_one({"category_id": category_id})
+        return self.get()

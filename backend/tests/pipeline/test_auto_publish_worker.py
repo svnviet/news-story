@@ -1,7 +1,9 @@
 """Tests for pipeline/auto_publish/worker.py: the full slot lifecycle
 driven by repeated run() ticks, and the atomic claim() guard that keeps
 concurrent ticks (or ThreadPoolExecutor workers within one tick) from
-double-submitting the same slot to vimo-ai/YouTube."""
+double-submitting the same slot to vimo-ai/YouTube. One global schedule,
+not per-category -- YouTube doesn't need topical consistency within a
+channel, so auto_publish_configs is a singleton, not one doc per category."""
 
 from datetime import datetime, timezone
 
@@ -12,7 +14,7 @@ from repositories import AutoPublishConfigRepository, AutoPublishSlotRepository,
 from services.story_api_services import StoryApiServices
 
 
-def _seed_eligible_cluster(db, category_id="thoi-su"):
+def _seed_eligible_cluster(db):
     now = datetime.now(timezone.utc)
     db.source_items.insert_one({"_id": "a", "source_id": "vnexpress", "title_raw": "Hà Nội tạm đóng tuyến đường X"})
     db.story_clusters.insert_one(
@@ -20,7 +22,7 @@ def _seed_eligible_cluster(db, category_id="thoi-su"):
             "cluster_id": "cluster-1",
             "canonical_title": "Hà Nội tạm đóng tuyến đường X",
             "representative_item_id": "a",
-            "category_id": category_id,
+            "category_id": "thoi-su",
             "status": "developing",
             "article_count": 4,
             "first_published_at": now,
@@ -35,7 +37,7 @@ def _seed_eligible_cluster(db, category_id="thoi-su"):
             "cluster_id": "cluster-1",
             "revision": 1,
             "status": "draft",
-            "event": {"title": "Hà Nội tạm đóng tuyến đường X", "category_id": category_id},
+            "event": {"title": "Hà Nội tạm đóng tuyến đường X", "category_id": "thoi-su"},
             "confirmed_facts": [
                 {
                     "fact_id": "fact_001",
@@ -53,10 +55,9 @@ def _seed_eligible_cluster(db, category_id="thoi-su"):
     )
 
 
-def _enable_category(db, category_id="thoi-su", slot_time="00:00"):
+def _enable_publisher(db, slot_time="00:00"):
     AutoPublishConfigRepository(db).upsert(
-        category_id,
-        {"enabled": True, "videos_per_day": 1, "upload_times": [slot_time], "min_articles": 4, "min_images": 4},
+        {"enabled": True, "videos_per_day": 1, "upload_times": [slot_time], "min_articles": 4, "min_images": 4}
     )
 
 
@@ -91,34 +92,47 @@ def test_full_lifecycle_across_ticks(monkeypatch):
     db = mongomock.MongoClient().db
     ensure_indexes(db)
     _seed_eligible_cluster(db)
-    _enable_category(db)
+    _enable_publisher(db)
     worker, pipeline = _build_worker(db, monkeypatch)
 
     first = worker.run()
     assert first["generation_started"] == 1
-    slot = db.auto_publish_slots.find_one({"category_id": "thoi-su"})
+    slot = db.auto_publish_slots.find_one({})
     assert slot["status"] == "generating"
     assert slot["cluster_id"] == "cluster-1"
     assert pipeline.video_jobs.get("cluster-1")["status"] == "GENERATING"
 
     second = worker.run()  # vimo project reports COMPLETED -- generating -> ready
     assert second["published"] == 0
-    slot = db.auto_publish_slots.find_one({"category_id": "thoi-su"})
+    slot = db.auto_publish_slots.find_one({})
     assert slot["status"] == "ready"
     assert pipeline.video_jobs.get("cluster-1")["status"] == "VIDEO_READY"
 
     third = worker.run()  # past slot time (00:00) -- ready -> uploading
     assert third["uploads_started"] == 1
-    slot = db.auto_publish_slots.find_one({"category_id": "thoi-su"})
+    slot = db.auto_publish_slots.find_one({})
     assert slot["status"] == "uploading"
     assert pipeline.video_jobs.get("cluster-1")["status"] == "UPLOADING"
 
     fourth = worker.run()  # yb-integration reports PUBLISHED
     assert fourth["published"] == 1
-    slot = db.auto_publish_slots.find_one({"category_id": "thoi-su"})
+    slot = db.auto_publish_slots.find_one({})
     assert slot["status"] == "published"
     assert slot["youtube_url"] == "https://youtu.be/xyz"
     assert pipeline.video_jobs.get("cluster-1")["status"] == "PUBLISHED"
+
+
+def test_disabled_publisher_does_nothing(monkeypatch):
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seed_eligible_cluster(db)
+    # No _enable_publisher() call -- config defaults to enabled=False.
+    worker, _pipeline = _build_worker(db, monkeypatch)
+
+    counters = worker.run()
+
+    assert counters == {"slots_ensured": 0, "generation_started": 0, "uploads_started": 0, "published": 0, "errors": 0}
+    assert db.auto_publish_slots.count_documents({}) == 0
 
 
 def test_run_is_idempotent_when_ticked_twice_without_state_change(monkeypatch):
@@ -127,7 +141,7 @@ def test_run_is_idempotent_when_ticked_twice_without_state_change(monkeypatch):
     db = mongomock.MongoClient().db
     ensure_indexes(db)
     _seed_eligible_cluster(db)
-    _enable_category(db)
+    _enable_publisher(db)
     worker, pipeline = _build_worker(db, monkeypatch, video_status="VIDEO_RENDERING")
 
     calls = []
@@ -142,14 +156,14 @@ def test_run_is_idempotent_when_ticked_twice_without_state_change(monkeypatch):
     worker.run()  # still "generating" (video_status is a non-terminal, non-COMPLETED status)
 
     assert len(calls) == 1
-    assert db.auto_publish_slots.find_one({"category_id": "thoi-su"})["status"] == "generating"
+    assert db.auto_publish_slots.find_one({})["status"] == "generating"
 
 
 def test_claim_only_lets_one_caller_transition_a_slot():
     db = mongomock.MongoClient().db
     ensure_indexes(db)
     slots = AutoPublishSlotRepository(db)
-    slot = slots.ensure_slot("thoi-su", "2026-01-01", "08:00")
+    slot = slots.ensure_slot("2026-01-01", "08:00")
 
     first = slots.claim(slot["_id"], from_status="pending_selection", to_status="selecting")
     second = slots.claim(slot["_id"], from_status="pending_selection", to_status="selecting")
@@ -163,10 +177,10 @@ def test_claim_only_lets_one_caller_transition_a_slot():
 def test_no_eligible_cluster_leaves_slot_pending_for_retry(monkeypatch):
     db = mongomock.MongoClient().db
     ensure_indexes(db)
-    _enable_category(db)  # no cluster seeded at all
+    _enable_publisher(db)  # no cluster seeded at all
     worker, _pipeline = _build_worker(db, monkeypatch)
 
     counters = worker.run()
 
     assert counters["generation_started"] == 0
-    assert db.auto_publish_slots.find_one({"category_id": "thoi-su"})["status"] == "pending_selection"
+    assert db.auto_publish_slots.find_one({})["status"] == "pending_selection"

@@ -272,7 +272,6 @@ export interface DashboardResponse {
 }
 
 export interface AutoPublishConfig {
-  category_id: string
   enabled: boolean
   videos_per_day: number
   upload_times: string[]
@@ -290,7 +289,6 @@ export type AutoPublishSlotStatus =
 
 export interface AutoPublishSlot {
   _id: string
-  category_id: string
   date: string
   slot_time: string
   status: AutoPublishSlotStatus

@@ -194,12 +194,12 @@ export function generateScriptPlan(clusterId: string): Promise<ScriptPlan> {
   return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/script-plan/generate`, { method: 'POST' })
 }
 
-export function getAutoPublishConfigs(): Promise<AutoPublishConfig[]> {
-  return request('/story-intelligence/auto-publish/configs')
+export function getAutoPublishConfig(): Promise<AutoPublishConfig> {
+  return request('/story-intelligence/auto-publish/config')
 }
 
-export function saveAutoPublishConfig(categoryId: string, config: Omit<AutoPublishConfig, 'category_id'>): Promise<AutoPublishConfig> {
-  return request(`/story-intelligence/auto-publish/configs/${encodeURIComponent(categoryId)}`, {
+export function saveAutoPublishConfig(config: AutoPublishConfig): Promise<AutoPublishConfig> {
+  return request('/story-intelligence/auto-publish/config', {
     method: 'PUT',
     body: JSON.stringify(config),
   })

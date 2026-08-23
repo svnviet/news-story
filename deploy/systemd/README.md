@@ -2,9 +2,11 @@
 
 Runs `backend/auto_publish_worker.py` (one non-blocking tick of
 `pipeline/auto_publish/worker.py`) every 5 minutes. The auto-publish
-settings page (`/auto-publish` in the frontend) only *stores* the
-per-category schedule in MongoDB (`auto_publish_configs`) -- nothing runs
-on its own until this timer is installed and enabled.
+settings page (`/auto-publish` in the frontend) only *stores* the global
+schedule in MongoDB (`auto_publish_configs`, a single document -- not
+per-category, since YouTube doesn't need topical consistency within a
+channel) -- nothing runs on its own until this timer is installed and
+enabled.
 
 ## Install
 
@@ -31,7 +33,7 @@ on its own until this timer is installed and enabled.
    sudo journalctl -u news-story-auto-publish.service -n 50
    ```
 
-## Before enabling any category on the settings page
+## Before enabling auto-publish on the settings page
 
 `AUTO_PUBLISH_CONCURRENCY=1` in the env file assumes news-vimo-ai is sized
 for one video generation at a time (see backend/settings/__init__.py's

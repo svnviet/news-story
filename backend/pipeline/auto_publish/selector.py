@@ -1,16 +1,16 @@
-"""Finds the best eligible cluster for a category's next auto-publish slot."""
+"""Finds the best eligible cluster for the next auto-publish slot."""
 
 
-def find_eligible_cluster(db, *, category_id, min_articles, min_images, excluded_cluster_ids):
-    """A cluster is eligible when it: matches the category, is still an
-    open story (not closed/merged), passed clustering review, clears the
-    article/image bar from the category's config, has no video already in
-    flight or published (so this never takes over a cluster a human is
-    already working on via the dashboard), and isn't excluded (already
-    claimed by another pending slot, or already tried and rejected for
-    this slot). Ranked by trend score, freshest first."""
+def find_eligible_cluster(db, *, min_articles, min_images, excluded_cluster_ids):
+    """A cluster is eligible when it: is still an open story (not
+    closed/merged), passed clustering review, clears the article/image bar
+    from the publisher's config, has no video already in flight or
+    published (so this never takes over a cluster a human is already
+    working on via the dashboard), and isn't excluded (already claimed by
+    another pending slot, or already tried and rejected for this slot).
+    Not scoped by category -- YouTube doesn't need topical consistency
+    within a channel. Ranked by trend score, freshest first."""
     query = {
-        "category_id": category_id,
         "status": {"$in": ["developing", "active"]},
         "clustering.review_required": {"$ne": True},
         "article_count": {"$gte": min_articles},
