@@ -138,6 +138,23 @@ class VideoPublishService:
         cluster = self.pipeline.clusters.get(cluster_id) or {}
         headline = (cluster.get("canonical_title") or "Untitled")[:100]
         file_url = f"{Config.STORY_API_PUBLIC_URL.rstrip('/')}/story-intelligence/clusters/{cluster_id}/video/file"
+
+        # Re-verify against vimo-ai's current output rather than trusting the
+        # cached checksum/size -- vimo-ai's project can complete again after
+        # this job was already marked ready (observed in production: a stage
+        # retried outside this poller's tracking left a stale record), and
+        # yb-integration's own checksum check then correctly rejects the
+        # mismatch at upload time instead of here, where it's cheaper to
+        # catch and fix. Falls back to the cached record if this check
+        # itself fails (e.g. vimo-ai unreachable) rather than blocking
+        # upload on it.
+        try:
+            output = self.vimo_client.get_video_project_output(job["vimo_project_id"])
+            if output["contentHash"] != job.get("video_checksum"):
+                job = self.jobs.mark_video_ready(cluster_id, output, job.get("video_generation_id"))
+        except Exception:
+            pass
+
         description, tags = build_youtube_metadata(job)
 
         self.jobs.mark_uploading(cluster_id)
