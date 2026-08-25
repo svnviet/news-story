@@ -159,6 +159,37 @@ def create_video_router(pipeline, db) -> APIRouter:
         publisher.continue_polling(cluster_id, project_id, job.get("video_generation_id"))
         return MongoJSONResponse({"status": "GENERATING"})
 
+    @router.post("/story-intelligence/clusters/{cluster_id}/video/rebuild")
+    def rebuild_video(cluster_id: str):
+        """Forces a fresh render regardless of the job's current status --
+        unlike /video/retry, which only unlocks once status is already
+        VIDEO_FAILED. Needed because vimo-ai can report a project
+        COMPLETED (job stays VIDEO_READY) while the actual render file is
+        missing from its storage (observed in production: vimo-ai's own
+        artifact went missing after the fact, with no automatic way for
+        this side to detect it) -- there was previously no way to force a
+        do-over without editing the job's status directly in MongoDB.
+        Always retries VIDEO_RENDERING specifically (not current_stage),
+        since that's the stage that actually produces the file; OUTPUT_VALIDATION
+        alone would just re-check a file that isn't there."""
+        job = jobs.get(cluster_id)
+        if not job or not job.get("vimo_project_id"):
+            raise HTTPException(409, "No video project to rebuild -- create the video first")
+        if job.get("status") in ("GENERATING", "UPLOADING"):
+            raise HTTPException(409, "A generation or upload is already in progress")
+        project_id = job["vimo_project_id"]
+        try:
+            vimo_client.retry_video_project(
+                project_id,
+                "VIDEO_RENDERING",
+                idempotency_key=f"story-intelligence:rebuild:{project_id}:{uuid.uuid4()}",
+            )
+        except Exception as exc:
+            raise _service_error(exc, "Không rebuild được video") from exc
+        jobs.mark_retrying(cluster_id)
+        publisher.continue_polling(cluster_id, project_id, job.get("video_generation_id"))
+        return MongoJSONResponse({"status": "GENERATING"})
+
     @router.post("/story-intelligence/clusters/{cluster_id}/video/approve-script")
     def approve_script(cluster_id: str):
         try:

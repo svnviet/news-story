@@ -109,6 +109,13 @@ export function retryVideo(clusterId: string): Promise<VideoJob> {
   return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/retry`, { method: 'POST' })
 }
 
+// Unlike retryVideo, works even when the job isn't VIDEO_FAILED -- e.g. vimo-ai
+// reports the project COMPLETED (job stuck at VIDEO_READY) but the render file
+// is actually missing from its storage. Always forces a fresh VIDEO_RENDERING.
+export function rebuildVideo(clusterId: string): Promise<VideoJob> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/rebuild`, { method: 'POST' })
+}
+
 export function getGeneratedVideoScript(clusterId: string): Promise<GeneratedVideoScript> {
   return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/script`)
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { approveVideoScript, createVideo, getGeneratedVideoScript, getVideoFileUrl, listYoutubeChannels, previewStoryPlan, retryVideo, uploadYoutube } from '../api'
+import { approveVideoScript, createVideo, getGeneratedVideoScript, getVideoFileUrl, listYoutubeChannels, previewStoryPlan, rebuildVideo, retryVideo, uploadYoutube } from '../api'
 import type { GeneratedVideoScript, VideoJob, YoutubeChannel } from '../types'
 import ActionButton from './ActionButton'
 import LayerCard from './LayerCard'
@@ -158,9 +158,19 @@ export default function VideoPipeline({ clusterId, videoJob, canCreate, onChange
                 <p className="text-sm text-green-700">Video đã sẵn sàng ({videoJob?.duration_seconds ? Math.round(videoJob.duration_seconds) : '?'}s).</p>
                 {/* eslint-disable-next-line jsx-a11y/media-has-caption -- generated narration has no separate caption track yet */}
                 <video className="mt-2 w-full rounded-lg border border-gray-200 bg-black" controls preload="metadata" src={getVideoFileUrl(clusterId)} />
-                <a href={getVideoFileUrl(clusterId, { download: true })} className="mt-2 inline-block text-xs font-semibold text-blue-600 hover:underline">
-                  Tải video xuống
-                </a>
+                <div className="mt-2 flex flex-wrap items-center gap-3">
+                  <a href={getVideoFileUrl(clusterId, { download: true })} className="text-xs font-semibold text-blue-600 hover:underline">
+                    Tải video xuống
+                  </a>
+                  <ActionButton
+                    label="Rebuild video"
+                    pendingLabel="Đang rebuild…"
+                    onRun={() => rebuildVideo(clusterId).then(onChanged)}
+                  />
+                </div>
+                <p className="mt-1 text-[11px] text-gray-400">
+                  Dùng khi video không load được dù status đang READY (vd. file render bị mất khỏi storage của Vimo) -- render lại từ đầu, không tạo script mới.
+                </p>
               </div>
             ) : (
               <p className="mt-2 text-xs text-gray-400">Chờ script được duyệt.</p>
