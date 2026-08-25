@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { ApiError, listJobs, requeueJob } from '../api'
 import { JOB_QUEUES, type Job, type JobListResponse, type JobQueue } from '../types'
 import StatusBadge, { type BadgeTone } from '../components/StatusBadge'
+import { usePersistedFilters } from '../hooks/usePersistedFilters'
 
 const QUEUE_LABELS: Record<JobQueue, string> = {
   cluster_jobs: 'Clustering',
@@ -34,7 +35,7 @@ type LoadState =
   | { kind: 'ready'; data: JobListResponse }
 
 export default function JobsList() {
-  const [params, setParams] = useSearchParams()
+  const [params, setParams] = usePersistedFilters('jobs-filters')
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const [retrying, setRetrying] = useState<string | null>(null)
 

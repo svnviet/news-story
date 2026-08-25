@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { ApiError, getDashboard } from '../api'
 import type { Cluster, DashboardResponse } from '../types'
 import StatTile from '../components/StatTile'
 import StatusBadge from '../components/StatusBadge'
+import { usePersistedFilters } from '../hooks/usePersistedFilters'
 
 const TREND_TONE: Record<string, 'gray' | 'blue' | 'amber' | 'red'> = {
   normal: 'gray',
@@ -82,7 +83,7 @@ function compareValues(a: string | number, b: string | number): number {
 }
 
 export default function Dashboard() {
-  const [params, setParams] = useSearchParams()
+  const [params, setParams] = usePersistedFilters('dashboard-filters')
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const [sortKey, setSortKey] = useState<SortKey>('trend')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
