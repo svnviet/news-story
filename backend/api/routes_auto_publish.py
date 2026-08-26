@@ -56,8 +56,19 @@ def create_auto_publish_router(db) -> APIRouter:
         return MongoJSONResponse(configs.upsert(body.model_dump()))
 
     @router.get("/story-intelligence/auto-publish/slots")
-    def list_slots(date: str | None = None):
-        target_date = date or datetime.now(VN_TZ).strftime("%Y-%m-%d")
-        return MongoJSONResponse(list(slots.collection.find({"date": target_date}).sort("slot_time", 1)))
+    def list_slots(date: str | None = None, days: int = 1):
+        """A single date (default today) unless days>1, in which case it
+        returns that many calendar days ending today -- the history view
+        (which video got picked for which scheduled slot, when, and what
+        happened) needs more than just "today", but a single date stays
+        the default so existing callers are unaffected."""
+        if date:
+            target_dates = [date]
+        else:
+            today = datetime.now(VN_TZ).date()
+            target_dates = [(today - timedelta(days=i)).isoformat() for i in range(max(days, 1))]
+        return MongoJSONResponse(
+            list(slots.collection.find({"date": {"$in": target_dates}}).sort([("date", -1), ("slot_time", -1)]))
+        )
 
     return router

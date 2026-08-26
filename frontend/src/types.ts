@@ -309,6 +309,9 @@ export interface AutoPublishSlot {
   cluster_id: string | null
   youtube_url?: string | null
   last_error?: string | null
+  // Bumped on every status change -- for a terminal slot (published/failed)
+  // this is effectively when that happened, since nothing touches it after.
+  updated_at?: string
 }
 
 export const JOB_QUEUES = ['cluster_jobs', 'context_jobs', 'verification_jobs', 'script_jobs', 'media_jobs'] as const

@@ -217,9 +217,12 @@ export function saveAutoPublishConfig(config: AutoPublishConfig): Promise<AutoPu
   })
 }
 
-export function getAutoPublishSlots(date?: string): Promise<AutoPublishSlot[]> {
-  const qs = date ? `?date=${encodeURIComponent(date)}` : ''
-  return request(`/story-intelligence/auto-publish/slots${qs}`)
+export function getAutoPublishSlots(params: { date?: string; days?: number } = {}): Promise<AutoPublishSlot[]> {
+  const query = new URLSearchParams()
+  if (params.date) query.set('date', params.date)
+  if (params.days) query.set('days', String(params.days))
+  const qs = query.toString()
+  return request(`/story-intelligence/auto-publish/slots${qs ? `?${qs}` : ''}`)
 }
 
 export interface JobListParams {

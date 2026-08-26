@@ -22,6 +22,28 @@ const SLOT_LABEL: Record<AutoPublishSlotStatus, string> = {
   failed: 'Lỗi',
 }
 
+// Slots already arrive sorted date desc, slot_time desc (see routes_auto_publish.py) --
+// just fold consecutive same-date rows into groups without re-sorting.
+function groupSlotsByDate(slots: AutoPublishSlot[]): [string, AutoPublishSlot[]][] {
+  const groups: [string, AutoPublishSlot[]][] = []
+  for (const slot of slots) {
+    const lastGroup = groups[groups.length - 1]
+    if (lastGroup && lastGroup[0] === slot.date) lastGroup[1].push(slot)
+    else groups.push([slot.date, [slot]])
+  }
+  return groups
+}
+
+function formatSlotDate(date: string): string {
+  const today = new Date().toISOString().slice(0, 10)
+  const label = new Date(`${date}T00:00:00+07:00`).toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })
+  return date === today ? `Hôm nay -- ${label}` : label
+}
+
+function formatSlotTime(isoString: string): string {
+  return new Date(isoString).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+}
+
 function isValidTime(value: string): boolean {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
 }
@@ -183,7 +205,7 @@ export default function AutoPublishSettings() {
   }
 
   function loadSlots() {
-    getAutoPublishSlots()
+    getAutoPublishSlots({ days: 14 })
       .then(setSlots)
       .catch(() => setSlots([]))
   }
@@ -225,36 +247,46 @@ export default function AutoPublishSettings() {
 
       <section className="mt-8 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
         <div className="border-b border-gray-100 px-4 py-3">
-          <h2 className="text-sm font-semibold text-gray-700">Lịch đăng hôm nay</h2>
+          <h2 className="text-sm font-semibold text-gray-700">Lịch sử đăng (14 ngày gần nhất)</h2>
         </div>
-        <div className="divide-y divide-gray-100">
-          {(slots ?? []).map((slot) => (
-            <div key={slot._id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-              <div className="flex items-center gap-3">
-                <span className="font-mono text-xs text-gray-500">{slot.slot_time}</span>
-                {slot.cluster_id && (
-                  <Link to={`/clusters/${encodeURIComponent(slot.cluster_id)}`} className="text-xs text-blue-600 hover:underline">
-                    xem cluster
-                  </Link>
-                )}
-              </div>
-              <div className="flex items-center gap-2">
-                {slot.status === 'failed' && slot.last_error && (
-                  <span className="max-w-xs truncate text-xs text-red-500" title={slot.last_error}>{slot.last_error}</span>
-                )}
-                {slot.status === 'published' && slot.youtube_url && (
-                  <a href={slot.youtube_url} target="_blank" rel="noopener" className="text-xs text-blue-600 hover:underline">
-                    YouTube ↗
-                  </a>
-                )}
-                <StatusBadge label={SLOT_LABEL[slot.status]} tone={SLOT_TONE[slot.status]} />
-              </div>
+        {groupSlotsByDate(slots ?? []).map(([date, dateSlots]) => (
+          <div key={date}>
+            <div className="border-b border-gray-100 bg-gray-50 px-4 py-1.5 text-xs font-semibold text-gray-500">
+              {formatSlotDate(date)}
             </div>
-          ))}
-          {slots && slots.length === 0 && (
-            <p className="px-4 py-8 text-center text-sm text-gray-400">Chưa có lịch đăng nào hôm nay -- bật tự động đăng và đặt giờ ở trên.</p>
-          )}
-        </div>
+            <div className="divide-y divide-gray-100">
+              {dateSlots.map((slot) => (
+                <div key={slot._id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono text-xs text-gray-500">{slot.slot_time}</span>
+                    {slot.cluster_id && (
+                      <Link to={`/clusters/${encodeURIComponent(slot.cluster_id)}`} className="text-xs text-blue-600 hover:underline">
+                        xem cluster
+                      </Link>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {(slot.status === 'published' || slot.status === 'failed') && slot.updated_at && (
+                      <span className="text-[11px] text-gray-400">{formatSlotTime(slot.updated_at)}</span>
+                    )}
+                    {slot.status === 'failed' && slot.last_error && (
+                      <span className="max-w-xs truncate text-xs text-red-500" title={slot.last_error}>{slot.last_error}</span>
+                    )}
+                    {slot.status === 'published' && slot.youtube_url && (
+                      <a href={slot.youtube_url} target="_blank" rel="noopener" className="text-xs text-blue-600 hover:underline">
+                        YouTube ↗
+                      </a>
+                    )}
+                    <StatusBadge label={SLOT_LABEL[slot.status]} tone={SLOT_TONE[slot.status]} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+        {slots && slots.length === 0 && (
+          <p className="px-4 py-8 text-center text-sm text-gray-400">Chưa có lịch đăng nào -- bật tự động đăng và đặt giờ ở trên.</p>
+        )}
       </section>
     </main>
   )
