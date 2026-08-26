@@ -74,6 +74,12 @@ class Config:
     # this side deliberately never submits more than one video generation
     # at a time unless that machine is sized and tuned for more.
     AUTO_PUBLISH_CONCURRENCY = int(os.environ.get("AUTO_PUBLISH_CONCURRENCY", default="1"))
+    # How often api/app.py runs one AutoPublishWorker.run() tick, in-process
+    # -- same "runs automatically as soon as story-api starts" model as
+    # STORY_PIPELINE_INTERVAL_SECONDS above, so no separate cron/systemd
+    # timer is required. 300s (5 min) matches the granularity slots are
+    # advanced at (LEAD_TIME / upload-time precision in worker.py).
+    AUTO_PUBLISH_INTERVAL_SECONDS = int(os.environ.get("AUTO_PUBLISH_INTERVAL_SECONDS", default="300"))
     LOG_LEVEL = logging.DEBUG
     LOG_FORMAT = "('%(asctime)s - %(levelname)s - %(message)s')"
     logging.basicConfig(level=LOG_LEVEL, format=LOG_FORMAT, handlers=[logging.StreamHandler()])

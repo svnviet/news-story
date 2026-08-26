@@ -4,9 +4,10 @@ One global schedule (auto_publish_configs, created/edited from the
 settings UI) drives every auto-publish upload -- not scoped per category,
 since YouTube doesn't need topical consistency within a channel. run()
 advances each of today's slots by at most one step: start generation,
-check generation progress, start upload, check upload progress. Meant to
-be invoked repeatedly by a cron/systemd timer (see auto_publish_worker.py
-at the repo root).
+check generation progress, start upload, check upload progress. Invoked
+on an interval by story-api's own process (see
+services/auto_publish_worker_loop.py, wired into api/app.py's lifespan) --
+no separate process or scheduler to run.
 
 Slots are advanced concurrently (bounded by Config.AUTO_PUBLISH_CONCURRENCY,
 default 1) so that if videos_per_day > 1, one slow/stuck slot (a slow
@@ -17,10 +18,10 @@ cluster + submitting to vimo-ai; starting a YouTube upload) go through
 AutoPublishSlotRepository.claim()'s atomic status swap first -- same
 idempotent-claim idiom as job_worker.py's MongoJobWorker, applied here
 because a slot is claimed by *state*, not by a queue.find_one_and_update
-pop. Everything else here is a single non-blocking upstream request --
-no thread, no long poll loop, since a cron process exits between ticks
-and would silently kill any daemon thread still in flight; state persists
-in auto_publish_slots between ticks instead.
+pop. Everything else here is a single non-blocking upstream request, not
+a long poll loop -- each tick does a bounded amount of work and returns,
+so state persists in auto_publish_slots between ticks instead of relying
+on anything staying in memory across them.
 
 Fully automatic per user decision: no human script-review pause --
 SCRIPT_READY is approved immediately once vimo-ai reports it.

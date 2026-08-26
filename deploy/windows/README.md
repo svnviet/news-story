@@ -1,8 +1,10 @@
 # Windows production setup (NSSM + nginx)
 
-Windows equivalent of `deploy/systemd/` -- the API runs as an NSSM service
-instead of a systemd unit, and there is currently no Windows equivalent of
-the auto-publish timer set up (see "Not yet set up on Windows" below).
+The API runs as an NSSM service instead of a systemd unit -- there is no
+`deploy/systemd/` anymore; the old cron/systemd-driven `auto_publish_worker.py`
+script it used to run has been removed entirely in favor of the in-process
+loop described below, so there was never anything Windows-specific left to
+add for it.
 
 ## What runs
 
@@ -11,10 +13,13 @@ the auto-publish timer set up (see "Not yet set up on Windows" below).
 | story-api (`api.app:app`, uvicorn) | NSSM service `story-api` | 8003 | `deploy/windows/run-api.ps1` |
 | Frontend | Static build, served by nginx | (via nginx) | `frontend/dist/`, see "Frontend build" below |
 
-story-api also runs its own in-process background worker (feature
-extraction -> clustering -> verification -> context) on an interval --
-see `api/app.py`'s `lifespan`. Nothing separate needs scheduling for that
-part; only auto-publish (below) is a genuinely separate job.
+story-api runs two in-process background loops on an interval -- see
+`api/app.py`'s `lifespan`: the pipeline worker (feature extraction ->
+clustering -> verification -> context) and, since
+`services/auto_publish_worker_loop.py`, the autonomous video publisher
+too (`AUTO_PUBLISH_INTERVAL_SECONDS`, default 300s). Starting the
+`story-api` NSSM service is enough for both -- nothing else needs
+scheduling on this host.
 
 **Do not run more than one story-api instance against the same MongoDB
 long-term.** Two were briefly running in parallel during initial setup on
@@ -121,18 +126,6 @@ location /story-api/ {
 After editing nginx's config: `nginx -t` to validate, then
 `Restart-Service nginx` (a plain `nginx -s reload` can fail with "Access
 is denied" if nginx runs as a Windows service under a different session).
-
-## Not yet set up on Windows
-
-`deploy/systemd/news-story-auto-publish.timer` (drains
-`auto_publish_worker.py` every 5 minutes) has no Windows equivalent
-currently installed. Without it, the `/auto-publish` settings page will
-happily save a schedule that never actually runs. To add it, register a
-Scheduled Task the same way `news-collection`'s
-`deploy/windows/install-scheduled-tasks.ps1` does (`New-ScheduledTaskTrigger
--Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5) ...`),
-pointing at a `run-auto-publish.ps1` that loads the env file and runs
-`python auto_publish_worker.py`.
 
 ## Known gotchas
 

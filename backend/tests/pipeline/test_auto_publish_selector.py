@@ -1,0 +1,148 @@
+"""Proves each exclusion rule in pipeline/auto_publish/selector.py
+individually: a cluster that already has a video job (any status --
+in-flight, ready, published, or even failed) is never picked again, and a
+cluster that doesn't clear the article/image bar is skipped too."""
+
+import mongomock
+
+from pipeline.auto_publish.selector import find_eligible_cluster
+from repositories import ensure_indexes
+
+
+def _cluster(db, cluster_id, *, article_count=5, status="developing", review_required=False, trend_score=1.0):
+    db.story_clusters.insert_one(
+        {
+            "cluster_id": cluster_id,
+            "status": status,
+            "article_count": article_count,
+            "clustering": {"review_required": review_required},
+            "trend": {"score": trend_score},
+            "last_activity_at": None,
+        }
+    )
+
+
+def _images(db, cluster_id, count, *, rejected=0):
+    for i in range(count):
+        db.cluster_images.insert_one({"cluster_id": cluster_id, "content_hash": f"{cluster_id}-{i}", "usage_status": "candidate"})
+    for i in range(rejected):
+        db.cluster_images.insert_one({"cluster_id": cluster_id, "content_hash": f"{cluster_id}-rej-{i}", "usage_status": "rejected"})
+
+
+def _db():
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    return db
+
+
+def test_skips_cluster_that_already_has_any_video_job():
+    db = _db()
+    _cluster(db, "already-published")
+    _images(db, "already-published", 5)
+    db.cluster_video_jobs.insert_one({"cluster_id": "already-published", "status": "PUBLISHED"})
+
+    picked = find_eligible_cluster(db, min_articles=4, min_images=4, excluded_cluster_ids=set())
+
+    assert picked is None
+
+
+def test_skips_cluster_with_a_failed_video_job_too():
+    """A previously-failed attempt still counts as "already handled" -- the
+    worker doesn't auto-retry a cluster a human hasn't looked at."""
+    db = _db()
+    _cluster(db, "failed-once")
+    _images(db, "failed-once", 5)
+    db.cluster_video_jobs.insert_one({"cluster_id": "failed-once", "status": "VIDEO_FAILED"})
+
+    picked = find_eligible_cluster(db, min_articles=4, min_images=4, excluded_cluster_ids=set())
+
+    assert picked is None
+
+
+def test_skips_cluster_below_min_articles():
+    db = _db()
+    _cluster(db, "too-few-articles", article_count=2)
+    _images(db, "too-few-articles", 5)
+
+    picked = find_eligible_cluster(db, min_articles=4, min_images=4, excluded_cluster_ids=set())
+
+    assert picked is None
+
+
+def test_skips_cluster_below_min_images():
+    db = _db()
+    _cluster(db, "too-few-images")
+    _images(db, "too-few-images", 2)
+
+    picked = find_eligible_cluster(db, min_articles=4, min_images=4, excluded_cluster_ids=set())
+
+    assert picked is None
+
+
+def test_rejected_images_do_not_count_toward_the_image_bar():
+    db = _db()
+    _cluster(db, "mostly-rejected")
+    _images(db, "mostly-rejected", 1, rejected=5)
+
+    picked = find_eligible_cluster(db, min_articles=4, min_images=4, excluded_cluster_ids=set())
+
+    assert picked is None
+
+
+def test_skips_cluster_flagged_review_required():
+    db = _db()
+    _cluster(db, "needs-review", review_required=True)
+    _images(db, "needs-review", 5)
+
+    picked = find_eligible_cluster(db, min_articles=4, min_images=4, excluded_cluster_ids=set())
+
+    assert picked is None
+
+
+def test_skips_closed_and_merged_clusters():
+    db = _db()
+    _cluster(db, "closed-one", status="closed")
+    _images(db, "closed-one", 5)
+    _cluster(db, "merged-one", status="merged")
+    _images(db, "merged-one", 5)
+
+    picked = find_eligible_cluster(db, min_articles=4, min_images=4, excluded_cluster_ids=set())
+
+    assert picked is None
+
+
+def test_respects_explicit_exclusion_set():
+    db = _db()
+    _cluster(db, "excluded-by-caller")
+    _images(db, "excluded-by-caller", 5)
+
+    picked = find_eligible_cluster(db, min_articles=4, min_images=4, excluded_cluster_ids={"excluded-by-caller"})
+
+    assert picked is None
+
+
+def test_picks_the_eligible_cluster_and_ignores_ineligible_ones():
+    db = _db()
+    _cluster(db, "ineligible-few-articles", article_count=1)
+    _images(db, "ineligible-few-articles", 5)
+    _cluster(db, "ineligible-has-video")
+    _images(db, "ineligible-has-video", 5)
+    db.cluster_video_jobs.insert_one({"cluster_id": "ineligible-has-video", "status": "PUBLISHED"})
+    _cluster(db, "eligible-one", trend_score=2.0)
+    _images(db, "eligible-one", 5)
+
+    picked = find_eligible_cluster(db, min_articles=4, min_images=4, excluded_cluster_ids=set())
+
+    assert picked == "eligible-one"
+
+
+def test_picks_highest_trend_score_among_multiple_eligible_clusters():
+    db = _db()
+    _cluster(db, "low-trend", trend_score=1.0)
+    _images(db, "low-trend", 5)
+    _cluster(db, "high-trend", trend_score=9.0)
+    _images(db, "high-trend", 5)
+
+    picked = find_eligible_cluster(db, min_articles=4, min_images=4, excluded_cluster_ids=set())
+
+    assert picked == "high-trend"

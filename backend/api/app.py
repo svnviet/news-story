@@ -18,6 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from settings.exceptions import StoryIntelligenceError
 from settings import Config
 from settings.db import get_db
+from services.auto_publish_worker_loop import run_auto_publish_worker_forever
 from services.story_api_services import StoryApiServices
 from services.story_pipeline_worker_loop import run_story_pipeline_worker_forever
 from services.video_publish_service import VideoPublishService
@@ -64,8 +65,17 @@ async def lifespan(app: FastAPI):
             wakeup=story_services.pipeline_worker_wakeup,
         )
     )
+    # Autonomous video publisher (pipeline/auto_publish/) -- runs whenever
+    # this process runs, same as the pipeline loop above. Enabling it is
+    # entirely a settings-page concern (auto_publish_configs.enabled): the
+    # loop itself is always ticking, it just no-ops immediately when
+    # disabled. See services/auto_publish_worker_loop.py.
+    auto_publish_task = asyncio.create_task(
+        run_auto_publish_worker_forever(story_services, db, config.AUTO_PUBLISH_INTERVAL_SECONDS)
+    )
     yield
     task.cancel()
+    auto_publish_task.cancel()
 
 
 app = FastAPI(title="story_intelligence", default_response_class=MongoJSONResponse, lifespan=lifespan)

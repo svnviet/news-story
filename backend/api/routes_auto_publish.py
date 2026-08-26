@@ -1,6 +1,6 @@
 """Config CRUD + read-only status for the autonomous video publisher
-(pipeline/auto_publish/). The worker itself runs out-of-process on a
-cron/systemd timer (see auto_publish_worker.py) -- this only manages its
+(pipeline/auto_publish/). The worker itself runs in-process on an interval
+(see services/auto_publish_worker_loop.py) -- this only manages its
 settings and lets the config page show what it's done today. One global
 schedule, not per-category -- YouTube doesn't need topical consistency
 within a channel."""
