@@ -45,6 +45,13 @@ def _selected_items(plan):
             yield fact_id, item
 
 
+def _hook_instruction(plan):
+    for section in plan.get("sections") or []:
+        if section.get("section") == "hook":
+            return section.get("instruction") or None
+    return None
+
+
 def _build_sources(db, source_ids, headline):
     converted_ids = [mongo_id(source_id) for source_id in source_ids]
     source_documents = {
@@ -112,24 +119,27 @@ def build_story_plan(db, cluster, plan):
     if target_duration is None:
         raise ValueError("Editorial Plan target duration is required")
 
-    return {
-        "story_plan": {
-            "story_plan_id": cluster["cluster_id"],
-            # The Fact Sheet revision is the stable content revision from
-            # which this Editorial Plan was generated.
-            "story_plan_version": int(plan.get("fact_sheet_revision") or 1),
-            "language": "vi-VN",
-            "category": cluster.get("category_id") or plan.get("category_id") or "general",
-            "event_type": "story-cluster",
-            "headline": headline,
-            "target_duration_seconds": target_duration,
-            "facts": facts,
-            "sources": _build_sources(db, all_source_ids, headline),
-            "editorial_profile": {
-                "tone": "neutral",
-                "style": "television_news",
-                "sentence_style": "short",
-                "target_wpm": TARGET_WPM,
-            },
-        }
+    story_plan = {
+        "story_plan_id": cluster["cluster_id"],
+        # The Fact Sheet revision is the stable content revision from
+        # which this Editorial Plan was generated.
+        "story_plan_version": int(plan.get("fact_sheet_revision") or 1),
+        "language": "vi-VN",
+        "category": cluster.get("category_id") or plan.get("category_id") or "general",
+        "event_type": "story-cluster",
+        "headline": headline,
+        "target_duration_seconds": target_duration,
+        "facts": facts,
+        "sources": _build_sources(db, all_source_ids, headline),
+        "editorial_profile": {
+            "tone": "neutral",
+            "style": "television_news",
+            "sentence_style": "short",
+            "target_wpm": TARGET_WPM,
+        },
     }
+    hook_instruction = _hook_instruction(plan)
+    if hook_instruction:
+        story_plan["hook"] = {"instruction": hook_instruction}
+
+    return {"story_plan": story_plan}

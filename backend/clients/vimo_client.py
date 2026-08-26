@@ -34,7 +34,7 @@ class VimoClient:
     def create_video_project(self, request: dict, *, idempotency_key: str) -> dict:
         if not idempotency_key.strip():
             raise ValueError("idempotency_key is required")
-        payload = CreateVideoProjectRequest.model_validate(request).model_dump(mode="json")
+        payload = CreateVideoProjectRequest.model_validate(request).model_dump(mode="json", exclude_none=True)
         body = self.http.request_json(
             "POST",
             "/v1/video-projects",

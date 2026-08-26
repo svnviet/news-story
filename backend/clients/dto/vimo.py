@@ -23,6 +23,10 @@ class StorySource(StrictDto):
     image_urls: list[str]
 
 
+class StoryHook(StrictDto):
+    instruction: str = Field(min_length=1)
+
+
 class EditorialProfile(StrictDto):
     tone: Literal["neutral"]
     style: Literal["television_news"]
@@ -41,6 +45,7 @@ class StoryPlan(StrictDto):
     facts: list[StoryFact] = Field(min_length=1)
     sources: list[StorySource] = Field(min_length=1)
     editorial_profile: EditorialProfile
+    hook: StoryHook | None = None
 
     @model_validator(mode="after")
     def validate_fact_sources(self):
