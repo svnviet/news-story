@@ -1,0 +1,58 @@
+template_id: change-first
+name: Tin ngắn -- hook mở đầu bằng điều vừa thay đổi
+format: youtube_short
+# Full copy of short-news.yaml with only template_id/name/hook.instruction
+# changed -- see script_template.py's loader docstring for why this is a
+# standalone file rather than an overlay on top of short-news.
+duration:
+  mode: content_adaptive
+  preferred_seconds: 60
+  min_seconds: 35
+  max_seconds: 120
+sections:
+  hook:
+    required: true
+    max_items: 1
+    instruction: >
+      Mở đầu bằng điều vừa thay đổi so với trước đó (quyết định mới, số liệu
+      mới, diễn biến mới) -- nhấn vào sự khác biệt, không mô tả bối cảnh
+      chung. Không dùng khung mở đầu chung chung kiểu "đang được nhiều báo
+      đài quan tâm".
+  main_event:
+    required: true
+    max_items: 1
+    instruction: >
+      Làm rõ chủ thể và sự kiện chính. Giữ nguyên modality (đề xuất/đã duyệt/
+      đang điều tra...).
+  key_details:
+    required: true
+    max_items: 4
+    instruction: >
+      Chọn các chi tiết quan trọng giúp người xem hiểu đúng sự kiện. Tránh
+      lặp lại main event.
+  explanation:
+    required: false
+    max_items: 6
+    instruction: >
+      Trình bày lý do, mục đích hoặc bối cảnh nếu có. Giữ attribution.
+  timeline:
+    required: false
+    max_items: 3
+    instruction: >
+      Chỉ sử dụng khi có ít nhất hai mốc rõ ràng.
+  conflicting_information:
+    required: false
+    max_items: 1
+    instruction: >
+      Nêu rõ nội dung chưa thống nhất giữa các nguồn, không tự chọn một phía.
+  unknown:
+    required: false
+    max_items: 2
+    instruction: >
+      Nêu rõ đây là thông tin chưa được xác nhận, không suy diễn xa hơn.
+  closing:
+    required: false
+    max_items: 1
+    instruction: >
+      Chỉ kết thúc bằng uncertainty hoặc next development cụ thể -- không
+      dùng câu chung chung kiểu "sẽ tiếp tục cập nhật".

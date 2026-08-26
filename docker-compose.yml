@@ -1,0 +1,72 @@
+# Local dev stack for news-story: Mongo + story-api (FastAPI backend, runs
+# the pipeline/auto-publish worker loops in-process the moment it starts --
+# see backend/api/app.py's lifespan) + story-ui (built frontend behind
+# nginx). Not used in production -- the real deploy is an NSSM Windows
+# service (see backend/deploy/windows), this is purely for local testing.
+#
+# Usage:
+#   docker compose up --build
+#   open http://localhost:8080                        (story-ui)
+#   curl http://localhost:8001/story-intelligence/auto-publish/templates
+#
+# vimo-ai / yb-integration (VIMO_AI_URL / YB_INTEGRATION_URL below) are
+# separate repos, not started here -- auto-publish generation/upload calls
+# will fail with a connection error if those aren't running too, but that
+# failure is already caught per-slot (see pipeline/auto_publish/worker.py's
+# process()) so it won't crash story-api. Point the URLs at wherever those
+# services actually run if you need the full pipeline, not just the
+# schedule/template CRUD + UI covered by this compose file.
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: admin
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Service name is load-bearing: frontend/nginx.conf proxies
+  # /story-intelligence (etc.) to http://story-api:8001 by that exact name.
+  story-api:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      DB_USER: admin
+      DB_PASSWORD: admin
+      DB_HOST: mongo
+      DB_NAME: vn-news
+      STORY_API_CORS_ORIGINS: "*"
+      # Point these at real running instances (different host/port) if you
+      # need auto-publish to actually generate/upload, not just schedule.
+      VIMO_AI_URL: http://host.docker.internal:8000
+      YB_INTEGRATION_URL: http://host.docker.internal:8002
+    ports:
+      - "8001:8001"
+
+  story-ui:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - story-api
+    environment:
+      # Empty -> browser calls same-origin relative paths, proxied by
+      # nginx.conf to story-api above. See src/api.ts.
+      STORY_API_URL: ""
+      STORY_API_TOKEN: ""
+      BASE_PATH: ""
+    ports:
+      - "8080:80"
+
+volumes:
+  mongo-data:

@@ -1,59 +1,102 @@
-"""Config CRUD + read-only status for the autonomous video publisher
+"""Schedule CRUD + read-only status for the autonomous video publisher
 (pipeline/auto_publish/). The worker itself runs in-process on an interval
-(see services/auto_publish_worker_loop.py) -- this only manages its
-settings and lets the config page show what it's done today. One global
-schedule, not per-category -- YouTube doesn't need topical consistency
-within a channel."""
+(see services/auto_publish_worker_loop.py) -- this only manages schedules
+and lets the settings page show what it's done today. Not scoped per
+category -- YouTube doesn't need topical consistency within a channel."""
 
 from datetime import datetime, timedelta, timezone
 
+import yaml
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from repositories import AutoPublishConfigRepository, AutoPublishSlotRepository
+from pipeline.scripting.script_template import ScriptTemplateLoader
+from repositories import AutoPublishScheduleRepository, AutoPublishSlotRepository
 from .responses import MongoJSONResponse
 
 VN_TZ = timezone(timedelta(hours=7))
 
 
-class AutoPublishConfigRequest(BaseModel):
-    enabled: bool = False
-    videos_per_day: int = Field(default=0, ge=0, le=20)
-    upload_times: list[str] = Field(default_factory=list)
+def _list_templates() -> list[dict]:
+    """Non-recursive glob naturally skips templates/categories/ -- only
+    top-level template files (short-news.yaml, impact-first.yaml, ...) are
+    real, standalone templates a schedule can be pointed at."""
+    templates = []
+    for path in sorted(ScriptTemplateLoader().directory.glob("*.yaml")):
+        with path.open(encoding="utf-8") as stream:
+            doc = yaml.safe_load(stream) or {}
+        templates.append({"template_id": doc.get("template_id", path.stem), "name": doc.get("name", path.stem)})
+    return templates
+
+
+class ScheduleRequest(BaseModel):
+    times: list[str] = Field(default_factory=list)
+    # None -> "short-news" (see AutoPublishWorker._select_and_start).
+    template_id: str | None = None
+    # No separate master switch -- disabling one schedule doesn't touch any
+    # other, and "videos/day" is simply how many schedules are enabled.
+    enabled: bool = True
     min_articles: int = Field(default=4, ge=1)
     min_images: int = Field(default=4, ge=0)
     # None -> yb_client falls back to its own first-active-channel pick.
     channel_id: str | None = None
 
-    def validate_times(self) -> None:
-        for value in self.upload_times:
+    def validate_times(self, schedules: AutoPublishScheduleRepository, *, schedule_id: str | None) -> None:
+        seen = set()
+        for value in self.times:
             try:
                 hour, minute = value.split(":")
                 if not (0 <= int(hour) <= 23 and 0 <= int(minute) <= 59):
                     raise ValueError
             except ValueError:
-                raise HTTPException(422, f"Invalid upload time {value!r} -- expected HH:MM")
-        if self.enabled and self.videos_per_day > len(self.upload_times):
-            raise HTTPException(
-                422, f"videos_per_day ({self.videos_per_day}) exceeds the number of upload_times given ({len(self.upload_times)})"
-            )
+                raise HTTPException(422, f"Invalid schedule time {value!r} -- expected HH:MM")
+            if value in seen:
+                raise HTTPException(422, f"Duplicate time {value!r} within the same schedule")
+            seen.add(value)
+            owner = schedules.time_owner(value)
+            if owner and owner != schedule_id:
+                raise HTTPException(422, f"Time {value!r} already belongs to schedule {owner!r}")
+        if self.template_id:
+            # A missing template file raises TemplateNotFound, which the
+            # global handler (api/app.py's handle_not_found) already turns
+            # into a 404 -- no new exception plumbing needed here.
+            ScriptTemplateLoader().load(self.template_id)
 
 
 def create_auto_publish_router(db) -> APIRouter:
     router = APIRouter()
-    configs = AutoPublishConfigRepository(db)
+    schedules = AutoPublishScheduleRepository(db)
     slots = AutoPublishSlotRepository(db)
-    configs.ensure_indexes()
+    schedules.ensure_indexes()
     slots.ensure_indexes()
 
-    @router.get("/story-intelligence/auto-publish/config")
-    def get_config():
-        return MongoJSONResponse(configs.get())
+    @router.get("/story-intelligence/auto-publish/schedules")
+    def list_schedules():
+        return MongoJSONResponse(schedules.list())
 
-    @router.put("/story-intelligence/auto-publish/config")
-    def upsert_config(body: AutoPublishConfigRequest):
-        body.validate_times()
-        return MongoJSONResponse(configs.upsert(body.model_dump()))
+    @router.post("/story-intelligence/auto-publish/schedules")
+    def create_schedule(body: ScheduleRequest):
+        body.validate_times(schedules, schedule_id=None)
+        return MongoJSONResponse(schedules.create(body.model_dump()))
+
+    @router.get("/story-intelligence/auto-publish/schedules/{schedule_id}")
+    def get_schedule(schedule_id: str):
+        schedule = schedules.get(schedule_id)
+        if not schedule:
+            raise HTTPException(404, f"Schedule {schedule_id!r} not found")
+        return MongoJSONResponse(schedule)
+
+    @router.put("/story-intelligence/auto-publish/schedules/{schedule_id}")
+    def update_schedule(schedule_id: str, body: ScheduleRequest):
+        if not schedules.get(schedule_id):
+            raise HTTPException(404, f"Schedule {schedule_id!r} not found")
+        body.validate_times(schedules, schedule_id=schedule_id)
+        return MongoJSONResponse(schedules.update(schedule_id, body.model_dump()))
+
+    @router.delete("/story-intelligence/auto-publish/schedules/{schedule_id}")
+    def delete_schedule(schedule_id: str):
+        schedules.delete(schedule_id)
+        return MongoJSONResponse({"deleted": schedule_id})
 
     @router.get("/story-intelligence/auto-publish/slots")
     def list_slots(date: str | None = None, days: int = 1):
@@ -70,5 +113,9 @@ def create_auto_publish_router(db) -> APIRouter:
         return MongoJSONResponse(
             list(slots.collection.find({"date": {"$in": target_dates}}).sort([("date", -1), ("slot_time", -1)]))
         )
+
+    @router.get("/story-intelligence/auto-publish/templates")
+    def list_templates():
+        return MongoJSONResponse(_list_templates())
 
     return router

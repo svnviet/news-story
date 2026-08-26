@@ -5,6 +5,8 @@ import LayerDetail from './pages/LayerDetail'
 import GenerationHistoryPage from './pages/GenerationHistoryPage'
 import VideoGenerationDetail from './pages/VideoGenerationDetail'
 import AutoPublishSettings from './pages/AutoPublishSettings'
+import AutoPublishScheduleCreate from './pages/AutoPublishScheduleCreate'
+import AutoPublishScheduleDetail from './pages/AutoPublishScheduleDetail'
 import JobsList from './pages/JobsList'
 import JobDetail from './pages/JobDetail'
 
@@ -13,6 +15,8 @@ export default function App() {
     <Routes>
       <Route path="/" element={<Dashboard />} />
       <Route path="/auto-publish" element={<AutoPublishSettings />} />
+      <Route path="/auto-publish/schedules/new" element={<AutoPublishScheduleCreate />} />
+      <Route path="/auto-publish/schedules/:scheduleId" element={<AutoPublishScheduleDetail />} />
       <Route path="/jobs" element={<JobsList />} />
       <Route path="/jobs/:queue/:jobId" element={<JobDetail />} />
       <Route path="/clusters/:clusterId" element={<ClusterDetail />} />

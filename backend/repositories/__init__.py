@@ -1,4 +1,4 @@
-from .auto_publish_config_repository import AutoPublishConfigRepository
+from .auto_publish_schedule_repository import AutoPublishScheduleRepository
 from .auto_publish_slot_repository import AutoPublishSlotRepository
 from .cluster_repository import ClusterRepository
 from .clustering_feedback_repository import ClusteringFeedbackRepository
@@ -19,7 +19,7 @@ def ensure_indexes(db):
         ScriptPlanRepository(db),
         ClusterImageRepository(db),
         VideoJobRepository(db),
-        AutoPublishConfigRepository(db),
+        AutoPublishScheduleRepository(db),
         AutoPublishSlotRepository(db),
         ShortlinkRepository(db),
     ):

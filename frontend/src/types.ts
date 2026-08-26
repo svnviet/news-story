@@ -291,15 +291,34 @@ export interface DashboardResponse {
   total_clusters: number
 }
 
-export interface AutoPublishConfig {
+// A script template a schedule slot can be pointed at -- discovered from
+// pipeline/scripting/templates/*.yaml via GET .../auto-publish/templates,
+// not hardcoded, so a new YAML file is pickable without a frontend rebuild.
+export interface AvailableTemplate {
+  template_id: string
+  name: string
+}
+
+// A schedule is fully self-contained -- no separate master enabled switch
+// or "videos/day" cap, "videos/day" is simply how many (schedule, time)
+// pairs are enabled. Can fire at several VN local clock times (`times`).
+// `schedule_id` is the identifying key; `times` can be edited in place via
+// PUT (see AutoPublishScheduleDetail.tsx) without changing identity.
+export interface ScheduleConfig {
+  schedule_id: string
+  times: string[]
+  // null -> "short-news" (the base template's own hook instruction, no A/B override).
+  template_id: string | null
   enabled: boolean
-  videos_per_day: number
-  upload_times: string[]
   min_articles: number
   min_images: number
   // null -> yb-integration falls back to its own first-active-channel pick.
   channel_id: string | null
 }
+
+// Body for POST/PUT .../auto-publish/schedules -- everything except the
+// server-assigned schedule_id.
+export type ScheduleInput = Omit<ScheduleConfig, 'schedule_id'>
 
 export type AutoPublishSlotStatus =
   | 'pending_selection'
@@ -315,6 +334,8 @@ export interface AutoPublishSlot {
   slot_time: string
   status: AutoPublishSlotStatus
   cluster_id: string | null
+  // Absent on slots created before this field existed.
+  template_id?: string
   youtube_url?: string | null
   last_error?: string | null
   // Bumped on every status change -- for a terminal slot (published/failed)

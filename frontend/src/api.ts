@@ -1,4 +1,4 @@
-import type { AutoPublishConfig, AutoPublishSlot, ClusterDetail, DashboardResponse, GeneratedVideoScript, Job, JobListResponse, JobQueue, ScriptPlan, SourceItemSearchResult, VerificationResult, VideoJob, YoutubeChannel } from './types'
+import type { AutoPublishSlot, AvailableTemplate, ClusterDetail, DashboardResponse, GeneratedVideoScript, Job, JobListResponse, JobQueue, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, VerificationResult, VideoJob, YoutubeChannel } from './types'
 
 // Calls story_intelligence's FastAPI service (CORS enabled server-side in
 // story_intelligence/api/app.py). See .env.example. window.__ENV__ (public/
@@ -206,15 +206,30 @@ export function generateScriptPlan(clusterId: string): Promise<ScriptPlan> {
   return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/script-plan/generate`, { method: 'POST' })
 }
 
-export function getAutoPublishConfig(): Promise<AutoPublishConfig> {
-  return request('/story-intelligence/auto-publish/config')
+export function listAutoPublishSchedules(): Promise<ScheduleConfig[]> {
+  return request('/story-intelligence/auto-publish/schedules')
 }
 
-export function saveAutoPublishConfig(config: AutoPublishConfig): Promise<AutoPublishConfig> {
-  return request('/story-intelligence/auto-publish/config', {
-    method: 'PUT',
-    body: JSON.stringify(config),
+export function getAutoPublishSchedule(scheduleId: string): Promise<ScheduleConfig> {
+  return request(`/story-intelligence/auto-publish/schedules/${encodeURIComponent(scheduleId)}`)
+}
+
+export function createAutoPublishSchedule(schedule: ScheduleInput): Promise<ScheduleConfig> {
+  return request('/story-intelligence/auto-publish/schedules', {
+    method: 'POST',
+    body: JSON.stringify(schedule),
   })
+}
+
+export function updateAutoPublishSchedule(scheduleId: string, schedule: ScheduleInput): Promise<ScheduleConfig> {
+  return request(`/story-intelligence/auto-publish/schedules/${encodeURIComponent(scheduleId)}`, {
+    method: 'PUT',
+    body: JSON.stringify(schedule),
+  })
+}
+
+export function deleteAutoPublishSchedule(scheduleId: string): Promise<{ deleted: string }> {
+  return request(`/story-intelligence/auto-publish/schedules/${encodeURIComponent(scheduleId)}`, { method: 'DELETE' })
 }
 
 export function getAutoPublishSlots(params: { date?: string; days?: number } = {}): Promise<AutoPublishSlot[]> {
@@ -223,6 +238,10 @@ export function getAutoPublishSlots(params: { date?: string; days?: number } = {
   if (params.days) query.set('days', String(params.days))
   const qs = query.toString()
   return request(`/story-intelligence/auto-publish/slots${qs ? `?${qs}` : ''}`)
+}
+
+export function listAutoPublishTemplates(): Promise<AvailableTemplate[]> {
+  return request('/story-intelligence/auto-publish/templates')
 }
 
 export interface JobListParams {
