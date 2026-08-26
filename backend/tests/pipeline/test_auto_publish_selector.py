@@ -3,13 +3,15 @@ individually: a cluster that already has a video job (any status --
 in-flight, ready, published, or even failed) is never picked again, and a
 cluster that doesn't clear the article/image bar is skipped too."""
 
+from datetime import datetime, timedelta, timezone
+
 import mongomock
 
 from pipeline.auto_publish.selector import find_eligible_cluster
 from repositories import ensure_indexes
 
 
-def _cluster(db, cluster_id, *, article_count=5, status="developing", review_required=False, trend_score=1.0):
+def _cluster(db, cluster_id, *, article_count=5, status="developing", review_required=False, trend_score=1.0, last_activity_at=None):
     db.story_clusters.insert_one(
         {
             "cluster_id": cluster_id,
@@ -17,7 +19,7 @@ def _cluster(db, cluster_id, *, article_count=5, status="developing", review_req
             "article_count": article_count,
             "clustering": {"review_required": review_required},
             "trend": {"score": trend_score},
-            "last_activity_at": None,
+            "last_activity_at": last_activity_at,
         }
     )
 
@@ -146,3 +148,37 @@ def test_picks_highest_trend_score_among_multiple_eligible_clusters():
     picked = find_eligible_cluster(db, min_articles=4, min_images=4, excluded_cluster_ids=set())
 
     assert picked == "high-trend"
+
+
+def test_since_none_does_not_filter_by_time():
+    """Backward compatible: omitting `since` (as every test above does)
+    must keep matching a cluster whose last_activity_at is unset/None."""
+    db = _db()
+    _cluster(db, "no-timestamp", last_activity_at=None)
+    _images(db, "no-timestamp", 5)
+
+    picked = find_eligible_cluster(db, min_articles=4, min_images=4, excluded_cluster_ids=set())
+
+    assert picked == "no-timestamp"
+
+
+def test_since_excludes_a_cluster_last_active_before_the_cutoff():
+    db = _db()
+    cutoff = datetime(2026, 8, 26, tzinfo=timezone.utc)
+    _cluster(db, "stale", last_activity_at=cutoff - timedelta(minutes=1))
+    _images(db, "stale", 5)
+
+    picked = find_eligible_cluster(db, min_articles=4, min_images=4, excluded_cluster_ids=set(), since=cutoff)
+
+    assert picked is None
+
+
+def test_since_includes_a_cluster_active_on_or_after_the_cutoff():
+    db = _db()
+    cutoff = datetime(2026, 8, 26, tzinfo=timezone.utc)
+    _cluster(db, "fresh", last_activity_at=cutoff)
+    _images(db, "fresh", 5)
+
+    picked = find_eligible_cluster(db, min_articles=4, min_images=4, excluded_cluster_ids=set(), since=cutoff)
+
+    assert picked == "fresh"

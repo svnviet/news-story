@@ -135,6 +135,10 @@ class AutoPublishWorker:
             min_articles=config.get("min_articles", 4),
             min_images=config.get("min_images", 4),
             excluded_cluster_ids=excluded,
+            # Only today's news, in VN calendar time -- see selector.py's
+            # docstring for why an unbounded search can go stale on a slow
+            # news day.
+            since=now_vn.replace(hour=0, minute=0, second=0, microsecond=0),
         )
         if not cluster_id:
             revert()

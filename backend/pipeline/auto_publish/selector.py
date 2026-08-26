@@ -1,13 +1,18 @@
 """Finds the best eligible cluster for the next auto-publish slot."""
 
 
-def find_eligible_cluster(db, *, min_articles, min_images, excluded_cluster_ids):
+def find_eligible_cluster(db, *, min_articles, min_images, excluded_cluster_ids, since=None):
     """A cluster is eligible when it: is still an open story (not
     closed/merged), passed clustering review, clears the article/image bar
     from the publisher's config, has no video already in flight or
     published (so this never takes over a cluster a human is already
-    working on via the dashboard), and isn't excluded (already claimed by
-    another pending slot, or already tried and rejected for this slot).
+    working on via the dashboard), isn't excluded (already claimed by
+    another pending slot, or already tried and rejected for this slot), and
+    -- if `since` is given -- has had real activity on/after that instant.
+    Without `since`, a slow news day could resurface a cluster whose last
+    article landed days ago just because nothing fresher clears the bar
+    yet; callers that only want "today's" news (e.g. the auto-publish
+    worker) pass the start of the current calendar day.
     Not scoped by category -- YouTube doesn't need topical consistency
     within a channel. Ranked by trend score, freshest first."""
     query = {
@@ -15,6 +20,8 @@ def find_eligible_cluster(db, *, min_articles, min_images, excluded_cluster_ids)
         "clustering.review_required": {"$ne": True},
         "article_count": {"$gte": min_articles},
     }
+    if since is not None:
+        query["last_activity_at"] = {"$gte": since}
     if excluded_cluster_ids:
         query["cluster_id"] = {"$nin": list(excluded_cluster_ids)}
     candidates = list(
