@@ -154,6 +154,14 @@ export default function ClusterDetail() {
                 </a>
                 <p className="mt-1 text-xs text-gray-500">
                   {item.source_id} · {item.published_at ? new Date(item.published_at).toLocaleString('vi-VN') : '—'}
+                  {item.landing_url && (
+                    <>
+                      {' · '}
+                      <a href={item.landing_url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+                        Mở trên Tin360 ↗
+                      </a>
+                    </>
+                  )}
                 </p>
               </div>
               <div className="text-xs text-gray-500 md:text-right">

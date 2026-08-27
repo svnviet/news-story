@@ -50,6 +50,10 @@ class Config:
     # onto a shared/production host.
     VIMO_AI_URL = os.environ.get("VIMO_AI_URL", default="http://127.0.0.1:8000")
     YB_INTEGRATION_URL = os.environ.get("YB_INTEGRATION_URL", default="http://127.0.0.1:8002")
+    # news-collection's Flask app -- used by NewsCollectionClient to build the
+    # /news/<source_item_key> landing-page link attached to cluster memberships
+    # (see clients/news_collection_client.py, services/dashboard_service.py).
+    NEWS_COLLECTION_URL = os.environ.get("NEWS_COLLECTION_URL", default="http://127.0.0.1:5000")
     # This service's own public base URL, as reachable from yb-integration
     # (now off-host, see YB_INTEGRATION_URL above). Used to build a
     # /story-intelligence/clusters/{id}/video/file URL yb-integration can

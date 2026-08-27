@@ -159,6 +159,10 @@ class DashboardService:
         if not cluster:
             return None
         memberships = self.pipeline.memberships.list_for_cluster(cluster_id, include_items=True)
+        for member in memberships:
+            source_item_key = member.get("source_item_key")
+            if source_item_key:
+                member["landing_url"] = self.pipeline.news_collection_client.landing_url(source_item_key)
         legacy_fact_sheet = self.pipeline.facts.repository.get_latest(cluster_id)
         images = self.pipeline.cluster_service.images.list_for_cluster(cluster_id)
         script_plan = self.pipeline.script_plans.get_latest_for_cluster(cluster_id)

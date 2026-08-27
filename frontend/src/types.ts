@@ -39,6 +39,10 @@ export interface Membership {
   published_at?: string | null
   similarity_score: number
   assignment_status: string
+  // Set by dashboard_service.py::cluster_detail via NewsCollectionClient when
+  // the member has a source_item_key -- Tin360's own /news/<id> landing page
+  // for this article, distinct from canonical_url (the publisher's page).
+  landing_url?: string
 }
 
 export interface LegacyFact {
