@@ -55,7 +55,7 @@ export default function ClusterDetail() {
     )
   }
 
-  const { cluster, memberships, images, fact_sheet, script_plan, video_job, verification } = state.data
+  const { cluster, memberships, landing_url, images, fact_sheet, script_plan, video_job, verification } = state.data
   const canCreateVideo = Boolean(fact_sheet)
 
   return (
@@ -63,15 +63,29 @@ export default function ClusterDetail() {
       <Link to="/" className="text-sm text-gray-500 hover:text-red-600">← Quay lại dashboard</Link>
 
       <header className="mt-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-        <div className="flex flex-wrap gap-2 text-xs">
-          <StatusBadge label={cluster.status} tone="blue" />
-          <StatusBadge label={cluster.category_id ?? 'chưa phân loại'} tone="gray" />
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex flex-wrap gap-2 text-xs">
+              <StatusBadge label={cluster.status} tone="blue" />
+              <StatusBadge label={cluster.category_id ?? 'chưa phân loại'} tone="gray" />
+            </div>
+            <h1 className="mt-2 text-2xl font-bold text-gray-900">{cluster.canonical_title}</h1>
+            <p className="mt-2 text-sm text-gray-500">
+              {cluster.source_count} nguồn · {cluster.article_count} bài · Cập nhật{' '}
+              {cluster.last_activity_at ? new Date(cluster.last_activity_at).toLocaleString('vi-VN') : '—'}
+            </p>
+          </div>
+          {landing_url && (
+            <a
+              href={landing_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="shrink-0 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
+            >
+              Mở trên Tin360 ↗
+            </a>
+          )}
         </div>
-        <h1 className="mt-2 text-2xl font-bold text-gray-900">{cluster.canonical_title}</h1>
-        <p className="mt-2 text-sm text-gray-500">
-          {cluster.source_count} nguồn · {cluster.article_count} bài · Cập nhật{' '}
-          {cluster.last_activity_at ? new Date(cluster.last_activity_at).toLocaleString('vi-VN') : '—'}
-        </p>
       </header>
 
       <section className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
@@ -154,14 +168,6 @@ export default function ClusterDetail() {
                 </a>
                 <p className="mt-1 text-xs text-gray-500">
                   {item.source_id} · {item.published_at ? new Date(item.published_at).toLocaleString('vi-VN') : '—'}
-                  {item.landing_url && (
-                    <>
-                      {' · '}
-                      <a href={item.landing_url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
-                        Mở trên Tin360 ↗
-                      </a>
-                    </>
-                  )}
                 </p>
               </div>
               <div className="text-xs text-gray-500 md:text-right">
