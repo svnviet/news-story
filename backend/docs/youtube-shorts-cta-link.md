@@ -16,6 +16,9 @@ and `services/video_publish_service.py::upload`.
 - Target: `news_landing.html` (existing funnel page, `noindex,follow`), not the
   canonical `/vn-vi/` SEO page.
 - The CTA line sits in the description before the hashtag footer.
+- Also surfaced on the dashboard's cluster detail page (`cluster_detail`'s
+  `cta_link` field, `frontend/src/pages/ClusterDetail.tsx`) so an editor can
+  see/copy it before the video is even uploaded.
 - Requires `W3_URL` (public site domain) to be set in the deploying `.env` —
   `NewsCollectionClient` only builds a URL string from it, so an empty value
   silently produces a domain-less link. See tin360-stack's `.env.example`.
