@@ -161,6 +161,12 @@ class DashboardService:
         memberships = self.pipeline.memberships.list_for_cluster(cluster_id, include_items=True)
         landing = self.pipeline.get_landing_url(cluster_id)
         landing_url = landing[0] if landing else None
+        # Same link that goes into the published video's description (see
+        # docs/youtube-shorts-cta-link.md) -- shown here too so an editor can
+        # see/copy it before the video is even uploaded. get_or_create means
+        # repeat page loads reuse the stored shortlink instead of minting a
+        # new one each time.
+        cta_link = self.pipeline.build_youtube_cta_link(cluster_id)
         legacy_fact_sheet = self.pipeline.facts.repository.get_latest(cluster_id)
         images = self.pipeline.cluster_service.images.list_for_cluster(cluster_id)
         script_plan = self.pipeline.script_plans.get_latest_for_cluster(cluster_id)
@@ -170,6 +176,7 @@ class DashboardService:
             "cluster": cluster,
             "memberships": memberships,
             "landing_url": landing_url,
+            "cta_link": cta_link,
             "images": images,
             "fact_sheet": legacy_fact_sheet,
             "script_plan": script_plan,

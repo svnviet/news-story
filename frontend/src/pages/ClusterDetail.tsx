@@ -55,7 +55,7 @@ export default function ClusterDetail() {
     )
   }
 
-  const { cluster, memberships, landing_url, images, fact_sheet, script_plan, video_job, verification } = state.data
+  const { cluster, memberships, landing_url, cta_link, images, fact_sheet, script_plan, video_job, verification } = state.data
   const canCreateVideo = Boolean(fact_sheet)
 
   return (
@@ -74,6 +74,14 @@ export default function ClusterDetail() {
               {cluster.source_count} nguồn · {cluster.article_count} bài · Cập nhật{' '}
               {cluster.last_activity_at ? new Date(cluster.last_activity_at).toLocaleString('vi-VN') : '—'}
             </p>
+            {cta_link && (
+              <p className="mt-2 text-xs text-gray-500">
+                Link CTA (trong mô tả video):{' '}
+                <a href={cta_link} target="_blank" rel="noopener noreferrer" className="font-mono text-blue-600 hover:underline">
+                  {cta_link}
+                </a>
+              </p>
+            )}
           </div>
           {landing_url && (
             <a

@@ -258,6 +258,11 @@ export interface ClusterDetail {
   // Tin360's /news/<id> landing page for the newest article in this cluster --
   // set by dashboard_service.py::cluster_detail via NewsCollectionClient.
   landing_url: string | null
+  // Shortened (LinkFlow) version of landing_url with utm tags -- the exact
+  // link that goes into the published video's description, see
+  // docs/youtube-shorts-cta-link.md. Null if the cluster has no landing
+  // page yet.
+  cta_link: string | null
   images: ImageAsset[]
   fact_sheet: FactSheet | null
   script_plan: ScriptPlan | null
