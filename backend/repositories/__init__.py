@@ -6,6 +6,7 @@ from .fact_sheet_repository import FactSheetRepository
 from .image_repository import ClusterImageRepository
 from .membership_repository import MembershipRepository
 from .script_plan_repository import ScriptPlanRepository
+from .shortlink_repository import ShortlinkRepository
 from .source_item_repository import SourceItemRepository
 from .video_job_repository import VideoJobRepository
 
@@ -20,6 +21,7 @@ def ensure_indexes(db):
         VideoJobRepository(db),
         AutoPublishConfigRepository(db),
         AutoPublishSlotRepository(db),
+        ShortlinkRepository(db),
     ):
         repository.ensure_indexes()
     db.story_runs.create_index(
