@@ -31,3 +31,10 @@ def test_description_places_cta_line_before_hashtag_footer():
     cta_index = description.index("Đọc chi tiết trên Tin360: https://lnkfl.sbs/abc123")
     hashtag_index = description.index("#Shorts")
     assert cta_index < hashtag_index
+
+
+def test_description_excludes_external_source_links():
+    description, _ = build_youtube_metadata(_job(), cta_link="https://lnkfl.sbs/abc123")
+
+    assert "example.test" not in description
+    assert "Nguồn" not in description
