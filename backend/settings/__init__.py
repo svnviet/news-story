@@ -60,11 +60,12 @@ class Config:
     # fetch the render from, since it can no longer read vimo-ai's local
     # path directly -- see clients/youtube_integration_client.py.
     STORY_API_PUBLIC_URL = os.environ.get("STORY_API_PUBLIC_URL", default="http://127.0.0.1:8003")
-    # No shortlink provider is chosen/deployed yet -- see clients/shortlink_client.py
-    # and docs/youtube-shorts-cta-link.md. Left empty until one exists; kept as
-    # its own setting (not reused from another *_URL) so switching providers
-    # later is a one-line config change, not a code change.
-    SHORTLINK_SERVICE_URL = os.environ.get("SHORTLINK_SERVICE_URL", default="")
+    # LinkFlow (see clients/shortlink_client.py, https://api.lnkfl.sbs/developers).
+    # Kept as its own setting (not reused from another *_URL) so switching
+    # providers later is a config change, not a code change.
+    SHORTLINK_SERVICE_URL = os.environ.get("SHORTLINK_SERVICE_URL", default="https://api.lnkfl.sbs")
+    # Bearer token (JWT or lfk_... API key) for LinkFlow -- empty until issued.
+    SHORTLINK_API_KEY = os.environ.get("SHORTLINK_API_KEY", default="")
     # Shared volume vimo-ai renders land in (same one yb-integration reads
     # from to upload to YouTube, and news-collection's Flask app mounts
     # under the same env var name). video_uri on a job doc is an absolute
