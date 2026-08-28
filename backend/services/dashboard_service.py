@@ -159,14 +159,8 @@ class DashboardService:
         if not cluster:
             return None
         memberships = self.pipeline.memberships.list_for_cluster(cluster_id, include_items=True)
-        # Single link for the whole cluster, not one per membership: news-collection's
-        # /news/<id> landing page already resolves to the newest article in the cluster
-        # regardless of which member's key you open it with (see get_landing_detail()
-        # there), so one link per row would just be N different URLs for the same
-        # rendered page -- pick the newest membership here and expose one link.
-        dated_members = [m for m in memberships if m.get("source_item_key") and m.get("published_at")]
-        newest_member = max(dated_members, key=lambda m: m["published_at"], default=None)
-        landing_url = self.pipeline.news_collection_client.landing_url(newest_member["source_item_key"]) if newest_member else None
+        landing = self.pipeline.get_landing_url(cluster_id)
+        landing_url = landing[0] if landing else None
         legacy_fact_sheet = self.pipeline.facts.repository.get_latest(cluster_id)
         images = self.pipeline.cluster_service.images.list_for_cluster(cluster_id)
         script_plan = self.pipeline.script_plans.get_latest_for_cluster(cluster_id)

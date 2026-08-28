@@ -13,14 +13,17 @@ def _hashtag(text: str) -> str:
     return "#" + re.sub(r"[\s-]+", "", text.strip())
 
 
-def build_youtube_metadata(job: dict) -> tuple[str, list[str]]:
+def build_youtube_metadata(job: dict, cta_link: str | None = None) -> tuple[str, list[str]]:
     """Each scene's headline as a short bullet (not the full narration --
     that made descriptions very long), each source article as its own link
-    line (YouTube auto-linkifies bare URLs), and a hashtag footer --
-    #Shorts so the API upload (unlike an in-app recording) reliably
-    classifies as a Short, #tin360 as the fixed brand tag, then 2 more
-    drawn from this cluster's own category/keywords instead of a static,
-    identical-on-every-video #tintuc."""
+    line (YouTube auto-linkifies bare URLs), an optional CTA line back to
+    Tin360's own funnel page (cta_link, built by
+    StoryApiServices.build_youtube_cta_link -- see
+    docs/youtube-shorts-cta-link.md; omitted entirely if the caller has
+    none), and a hashtag footer -- #Shorts so the API upload (unlike an
+    in-app recording) reliably classifies as a Short, #tin360 as the fixed
+    brand tag, then 2 more drawn from this cluster's own category/keywords
+    instead of a static, identical-on-every-video #tintuc."""
     story_plan = ((job.get("story_plan_preview") or {}).get("story_plan")) or {}
     scenes = ((job.get("script_snapshot") or {}).get("scenes")) or []
 
@@ -52,6 +55,7 @@ def build_youtube_metadata(job: dict) -> tuple[str, list[str]]:
     description_lines = [line for line in (
         bullets,
         "Nguồn:\n" + "\n".join(source_urls) if source_urls else None,
+        f"Đọc chi tiết trên Tin360: {cta_link}" if cta_link else None,
         hashtags,
     ) if line]
     description = "\n\n".join(description_lines)[:4900]  # YouTube's description cap is 5000 chars

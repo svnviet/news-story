@@ -1,6 +1,8 @@
 """Dependencies exposed to HTTP routes; contains no pipeline executor."""
 
 import asyncio
+import logging
+from urllib.parse import urlencode
 
 from clients import NewsCollectionClient, VimoClient, YouTubeIntegrationClient
 from pipeline.clustering.cluster_service import ClusterService
@@ -16,12 +18,23 @@ from repositories import (
     VideoJobRepository,
 )
 from services.pipeline_job_submitter import PipelineJobSubmitter
+from services.shortlink_service import ShortlinkService
 from settings.db import get_db
 from settings import Config
 
+log = logging.getLogger("story_api.services")
+
 
 class StoryApiServices:
-    def __init__(self, db, facts_service=None, vimo_client=None, youtube_client=None, news_collection_client=None):
+    def __init__(
+        self,
+        db,
+        facts_service=None,
+        vimo_client=None,
+        youtube_client=None,
+        news_collection_client=None,
+        shortlink_service=None,
+    ):
         self.db = db
         self.sources = SourceItemRepository(db)
         self.clusters = ClusterRepository(db)
@@ -43,6 +56,44 @@ class StoryApiServices:
         self.vimo_client = vimo_client or VimoClient(config.VIMO_AI_URL)
         self.youtube_client = youtube_client or YouTubeIntegrationClient(config.YB_INTEGRATION_URL)
         self.news_collection_client = news_collection_client or NewsCollectionClient(config.NEWS_COLLECTION_URL)
+        self.shortlink_service = shortlink_service or ShortlinkService(db)
 
     def wake_pipeline_worker(self):
         self.pipeline_worker_wakeup.set()
+
+    def get_landing_url(self, cluster_id):
+        """(landing_url, source_item_key) for the cluster's newest member, or
+        None if the cluster has no dated membership yet. Single link for the
+        whole cluster: news-collection's /news/<id> page already resolves to
+        the newest article in the cluster regardless of which member's key
+        you open it with (see news_landing() there), so any dated member
+        would produce the same rendered page -- picking the newest one just
+        keeps the source_item_key (used for utm_content) meaningful."""
+        dated_members = [
+            m for m in self.memberships.list_for_cluster(cluster_id, include_items=True)
+            if m.get("source_item_key") and m.get("published_at")
+        ]
+        if not dated_members:
+            return None
+        newest_member = max(dated_members, key=lambda m: m["published_at"])
+        source_item_key = newest_member["source_item_key"]
+        return self.news_collection_client.landing_url(source_item_key), source_item_key
+
+    def build_youtube_cta_link(self, cluster_id):
+        """Short URL for the 'read more on Tin360' line in a published
+        video's description -- see docs/youtube-shorts-cta-link.md. Falls
+        back to the plain (unshortened) tagged URL if the shortlink service
+        is unreachable, and to None (caller omits the CTA line entirely) if
+        the cluster has no landing page yet -- neither failure should block
+        a video upload."""
+        landing = self.get_landing_url(cluster_id)
+        if not landing:
+            return None
+        landing_url, source_item_key = landing
+        query = urlencode({"utm_source": "youtube", "utm_medium": "shorts", "utm_content": source_item_key})
+        long_url = f"{landing_url}?{query}"
+        try:
+            return self.shortlink_service.get_or_create(cluster_id, long_url)
+        except Exception:
+            log.warning("build_youtube_cta_link: shortlink service failed, falling back to long URL", exc_info=True)
+            return long_url

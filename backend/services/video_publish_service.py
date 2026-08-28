@@ -155,7 +155,8 @@ class VideoPublishService:
         except Exception:
             pass
 
-        description, tags = build_youtube_metadata(job)
+        cta_link = self.pipeline.build_youtube_cta_link(cluster_id)
+        description, tags = build_youtube_metadata(job, cta_link=cta_link)
 
         self.jobs.mark_uploading(cluster_id)
 

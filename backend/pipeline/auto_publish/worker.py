@@ -228,7 +228,8 @@ class AutoPublishWorker:
         # yb-integration fetches the render over HTTP from story-api's own
         # video/file route -- see routes_video.py's get_video_file.
         file_url = f"{Config.STORY_API_PUBLIC_URL.rstrip('/')}/story-intelligence/clusters/{cluster_id}/video/file"
-        description, tags = build_youtube_metadata(job)
+        cta_link = self.pipeline.build_youtube_cta_link(cluster_id)
+        description, tags = build_youtube_metadata(job, cta_link=cta_link)
 
         try:
             yb_job_id = self.youtube_client.publish(
