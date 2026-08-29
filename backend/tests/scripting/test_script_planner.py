@@ -1,3 +1,5 @@
+from unittest.mock import Mock
+
 import mongomock
 
 from pipeline.scripting.script_planner import ScriptPlanner
@@ -285,6 +287,35 @@ def test_recommended_seconds_reflects_selected_word_count():
         for item in section["items"]
         if section["section"] != "hook"
     )
+    assert plan["duration"]["recommended_seconds"] == round(total_words / 2.2)
+
+
+def test_recommended_seconds_uses_vimo_ai_speaking_rate_when_available():
+    vimo_client = Mock()
+    vimo_client.get_tts_settings.return_value = {"speaking_rate": 2.0}
+    plan = ScriptPlanner(vimo_client=vimo_client).build(sheet())
+    total_words = sum(
+        len(item["sentence_raw"].split())
+        for section in plan["sections"]
+        for item in section["items"]
+        if section["section"] != "hook"
+    )
+
+    # 150 wpm * 2.0 speaking_rate / 60 = 5.0 words/sec, not the 2.2 default.
+    assert plan["duration"]["recommended_seconds"] == round(total_words / 5.0)
+
+
+def test_recommended_seconds_falls_back_when_vimo_ai_is_unreachable():
+    vimo_client = Mock()
+    vimo_client.get_tts_settings.side_effect = RuntimeError("connection refused")
+    plan = ScriptPlanner(vimo_client=vimo_client).build(sheet())
+    total_words = sum(
+        len(item["sentence_raw"].split())
+        for section in plan["sections"]
+        for item in section["items"]
+        if section["section"] != "hook"
+    )
+
     assert plan["duration"]["recommended_seconds"] == round(total_words / 2.2)
 
 

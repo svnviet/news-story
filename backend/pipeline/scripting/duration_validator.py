@@ -15,10 +15,16 @@ class ScriptDurationValidator:
     DEFAULT_MIN_SECONDS = 35
     DEFAULT_MAX_SECONDS = 120
 
-    def __init__(self, target_seconds=None, min_seconds=None, max_seconds=None):
+    def __init__(self, target_seconds=None, min_seconds=None, max_seconds=None, words_per_second=None):
         self.target_seconds = self.DEFAULT_TARGET_SECONDS if target_seconds is None else target_seconds
         self.min_seconds = self.DEFAULT_MIN_SECONDS if min_seconds is None else min_seconds
         self.max_seconds = self.DEFAULT_MAX_SECONDS if max_seconds is None else max_seconds
+        # Instance override for vimo-ai's actual current TTS speed (see
+        # ScriptPlanner._effective_words_per_second) -- shadows the class
+        # constant above without touching it, so a fetch failure just falls
+        # back to the fixed estimate transparently.
+        if words_per_second is not None:
+            self.WORDS_PER_SECOND = words_per_second
 
     @classmethod
     def count_words(cls, script: str) -> int:

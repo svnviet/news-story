@@ -8,6 +8,7 @@ templates -- redundant, since news-vimo-ai runs its own SCRIPT_GENERATION
 LLM stage on the StoryPlan built from this plan (pipeline/video/story_plan.py).
 """
 
+import logging
 import uuid
 import re
 import unicodedata
@@ -16,6 +17,12 @@ from datetime import datetime, timezone
 from .duration_validator import ScriptDurationValidator
 from .script_context_builder import ScriptContextBuilder
 from .script_template import ScriptTemplateLoader
+
+log = logging.getLogger("story_api.scripting")
+
+# vimo-ai's own duration-estimate formula (see VimoClient.get_tts_settings),
+# used to convert its speaking_rate into an effective words-per-second.
+VIMO_BASE_WORDS_PER_MINUTE = 150
 
 # predicate values that mean "someone is saying something" -- these facts
 # keep attribution.speaker and certainty "attributed"; anything else
@@ -98,10 +105,30 @@ def _distinct_timeline(events):
 
 
 class ScriptPlanner:
-    def __init__(self, loader=None, repository=None):
+    def __init__(self, loader=None, repository=None, vimo_client=None):
         self.loader = loader or ScriptTemplateLoader()
         self.repository = repository
+        self.vimo_client = vimo_client
         self.context_builder = ScriptContextBuilder()
+
+    def _effective_words_per_second(self):
+        """vimo-ai's actual current TTS speed, converted to words/second, or
+        None to fall back to ScriptDurationValidator's fixed estimate.
+        vimo_client caches the underlying settings fetch for about a day
+        (see VimoClient.TTS_SETTINGS_CACHE_SECONDS), so this doesn't add a
+        network call to every plan build. Never raises -- an unreachable or
+        misconfigured vimo-ai must not block script planning, just fall back
+        to the same fixed estimate used before this existed."""
+        if not self.vimo_client:
+            return None
+        try:
+            speaking_rate = self.vimo_client.get_tts_settings().get("speaking_rate")
+        except Exception:
+            log.warning("_effective_words_per_second: vimo-ai tts-settings fetch failed", exc_info=True)
+            return None
+        if not speaking_rate:
+            return None
+        return (VIMO_BASE_WORDS_PER_MINUTE * speaking_rate) / 60
 
     def build(self, fact_sheet: dict, template_id: str = "short-news") -> dict:
         category_id = (fact_sheet.get("event") or {}).get("category_id")
@@ -112,6 +139,7 @@ class ScriptPlanner:
             target_seconds=duration_cfg.get("preferred_seconds"),
             min_seconds=duration_cfg.get("min_seconds"),
             max_seconds=duration_cfg.get("max_seconds"),
+            words_per_second=self._effective_words_per_second(),
         )
         ctx = self.context_builder.build(fact_sheet)
         excluded = []

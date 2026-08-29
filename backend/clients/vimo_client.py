@@ -18,6 +18,11 @@ from .dto import (
 
 class VimoClient:
     TERMINAL_STATUSES = {"COMPLETED", "FAILED", "CANCELLED", "SCRIPT_REVIEW_REQUIRED"}
+    # ScriptPlanner.build() calls get_tts_settings() on every script plan
+    # (see _effective_words_per_second), but the TTS provider/voice/speed
+    # changes rarely -- cache in-process for about a day rather than hitting
+    # the network on every plan.
+    TTS_SETTINGS_CACHE_SECONDS = 24 * 60 * 60
 
     def __init__(
         self,
@@ -30,6 +35,26 @@ class VimoClient:
         self.http = http or HttpServiceClient(f"{base_url.rstrip('/')}/api")
         self.poll_interval_seconds = poll_interval_seconds
         self.poll_timeout_seconds = poll_timeout_seconds
+        self._tts_settings_cache = None
+        self._tts_settings_cached_at = 0.0
+
+    def get_tts_settings(self) -> dict:
+        """Provider/voice/speaking_rate vimo-ai's TTS is currently
+        configured with (GET /v1/media/tts-settings) -- cached in-process,
+        see TTS_SETTINGS_CACHE_SECONDS."""
+        now = time.monotonic()
+        if self._tts_settings_cache is None or now - self._tts_settings_cached_at > self.TTS_SETTINGS_CACHE_SECONDS:
+            self._tts_settings_cache = self.http.request_json("GET", "/v1/media/tts-settings")
+            self._tts_settings_cached_at = now
+        return self._tts_settings_cache
+
+    def estimate_narration_seconds(self, words: int) -> dict | None:
+        """vimo-ai's own duration estimate for a given word count (GET
+        /v1/media/tts-settings?words=N -- "150 wpm x speaking_rate", per
+        vimo-ai's own docs). Not cached: varies per word count, and callers
+        needing per-script accuracy should use this directly rather than
+        ScriptPlanner's cached, locally-computed estimate."""
+        return self.http.request_optional_json("GET", "/v1/media/tts-settings", params={"words": words})
 
     def create_video_project(self, request: dict, *, idempotency_key: str) -> dict:
         if not idempotency_key.strip():

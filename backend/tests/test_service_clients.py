@@ -4,6 +4,41 @@ from clients import VimoClient, YouTubeIntegrationClient
 from clients.http_service_client import HttpServiceClient
 
 
+def test_get_tts_settings_caches_across_calls():
+    http = Mock(spec=HttpServiceClient)
+    http.request_json.return_value = {"provider": "google", "voice": "vi-VN-Wavenet-A", "speaking_rate": 1.0}
+    client = VimoClient("https://vimo.test", http=http)
+
+    first = client.get_tts_settings()
+    second = client.get_tts_settings()
+
+    assert first == second == {"provider": "google", "voice": "vi-VN-Wavenet-A", "speaking_rate": 1.0}
+    http.request_json.assert_called_once_with("GET", "/v1/media/tts-settings")
+
+
+def test_get_tts_settings_refetches_after_cache_expires():
+    http = Mock(spec=HttpServiceClient)
+    http.request_json.return_value = {"speaking_rate": 1.0}
+    client = VimoClient("https://vimo.test", http=http)
+
+    client.get_tts_settings()
+    client._tts_settings_cached_at -= VimoClient.TTS_SETTINGS_CACHE_SECONDS + 1
+    client.get_tts_settings()
+
+    assert http.request_json.call_count == 2
+
+
+def test_estimate_narration_seconds_passes_word_count_uncached():
+    http = Mock(spec=HttpServiceClient)
+    http.request_optional_json.return_value = {"speaking_rate": 1.0, "estimated_seconds": 100}
+    client = VimoClient("https://vimo.test", http=http)
+
+    result = client.estimate_narration_seconds(250)
+
+    assert result == {"speaking_rate": 1.0, "estimated_seconds": 100}
+    http.request_optional_json.assert_called_once_with("GET", "/v1/media/tts-settings", params={"words": 250})
+
+
 def test_vimo_client_creates_project_with_deterministic_idempotency_key():
     http = Mock(spec=HttpServiceClient)
     http.request_json.return_value = {"video_project_id": "project-1", "status": "RECEIVED"}
