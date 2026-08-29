@@ -304,16 +304,22 @@ export interface AvailableTemplate {
 // pairs are enabled. Can fire at several VN local clock times (`times`).
 // `schedule_id` is the identifying key; `times` can be edited in place via
 // PUT (see AutoPublishScheduleDetail.tsx) without changing identity.
-export interface ScheduleConfig {
-  schedule_id: string
-  times: string[]
-  // null -> "short-news" (the base template's own hook instruction, no A/B override).
+export interface ScheduleItemConfig {
+  schedule_item_id?: string | null
+  schedule_time_id?: string | null
+  time: string
   template_id: string | null
   enabled: boolean
   min_articles: number
   min_images: number
-  // null -> yb-integration falls back to its own first-active-channel pick.
+}
+
+export interface ScheduleConfig {
+  schedule_id: string
+  enabled: boolean
+  // A channel belongs to exactly one schedule aggregate; items cannot override it.
   channel_id: string | null
+  items: ScheduleItemConfig[]
 }
 
 // Body for POST/PUT .../auto-publish/schedules -- everything except the
@@ -332,6 +338,9 @@ export interface AutoPublishSlot {
   _id: string
   date: string
   slot_time: string
+  schedule_id: string
+  schedule_item_id: string
+  schedule_time_id: string
   status: AutoPublishSlotStatus
   cluster_id: string | null
   // Absent on slots created before this field existed.

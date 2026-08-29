@@ -41,24 +41,7 @@ function ChannelPicker({ onUpload, label }: { onUpload: (channelId?: string) => 
 
 const VIDEO_DONE_STATUSES: VideoJob['status'][] = ['VIDEO_READY', 'UPLOADING', 'UPLOAD_FAILED', 'PUBLISHED']
 
-export default function VideoPipeline({
-  clusterId,
-  videoJob,
-  templateId,
-  canCreate,
-  onChanged,
-}: {
-  clusterId: string
-  videoJob: VideoJob | null
-  // Which script template (short-news / impact-first / ...) built this
-  // video's StoryPlan -- for auto-published videos, the same one their
-  // schedule slot was mapped to (see AutoPublishSettings' slot_templates).
-  // Needed here, not just on the schedule's history row, so opening the
-  // video via "xem cluster" still shows which template produced it.
-  templateId?: string
-  canCreate: boolean
-  onChanged: () => void
-}) {
+export default function VideoPipeline({ clusterId, videoJob, canCreate, onChanged }: { clusterId: string; videoJob: VideoJob | null; canCreate: boolean; onChanged: () => void }) {
   const [generatedScript, setGeneratedScript] = useState<GeneratedVideoScript | null>(null)
   const [scriptError, setScriptError] = useState<string | null>(null)
   const status = videoJob?.status
@@ -94,7 +77,6 @@ export default function VideoPipeline({
       >
         <div className="mb-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
           <strong>Lịch sử:</strong> {videoJob?.story_generation_count ?? 0} story · {videoJob?.script_generation_count ?? 0} script · {videoJob?.video_generation_count ?? 0} video
-          {templateId && <> · Template <span className="font-semibold text-gray-800">{templateId}</span></>}
           {videoJob?.story_generated_at && <> · Story mới nhất {new Date(videoJob.story_generated_at).toLocaleString('vi-VN')}</>}
           {videoJob?.video_started_at && <> · Video mới nhất {new Date(videoJob.video_started_at).toLocaleString('vi-VN')}</>}
           {' · '}<Link className="font-semibold text-blue-700 hover:underline" to={`/clusters/${clusterId}/history`}>Xem lịch sử</Link>

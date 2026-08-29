@@ -39,7 +39,7 @@ function ScheduleRow({
   }
 
   async function handleDelete() {
-    if (!window.confirm(`Xoá schedule này (${schedule.times.join(', ') || 'chưa có giờ'})?`)) return
+    if (!window.confirm(`Xoá schedule này (${schedule.items.length} item)?`)) return
     setBusy(true)
     setError(null)
     try {
@@ -54,17 +54,18 @@ function ScheduleRow({
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        {schedule.times.length === 0 ? (
-          <span className="text-xs italic text-gray-400">chưa có giờ</span>
+        {schedule.items.length === 0 ? (
+          <span className="text-xs italic text-gray-400">chưa có item</span>
         ) : (
-          schedule.times.map((time) => (
-            <span key={time} className="rounded-full bg-gray-900 px-2 py-0.5 font-mono text-xs font-semibold text-white">{time}</span>
+          schedule.items.map((item, index) => (
+            <span key={item.schedule_item_id ?? index} className="rounded-full bg-gray-900 px-2 py-0.5 text-xs font-semibold text-white">
+              <span className="font-mono">{item.time}</span> · {templateName(templates, item.template_id)} · ≥{item.min_articles}/{item.min_images}
+            </span>
           ))
         )}
         <StatusBadge label={schedule.enabled ? 'BẬT' : 'TẮT'} tone={schedule.enabled ? 'green' : 'gray'} />
-        <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600">{templateName(templates, schedule.template_id)}</span>
         <span className="text-[11px] text-gray-400">
-          ≥{schedule.min_articles} bài · ≥{schedule.min_images} ảnh · {channelName(channels, schedule.channel_id)}
+          Channel: {channelName(channels, schedule.channel_id)}
         </span>
       </div>
       <div className="flex items-center gap-3">
@@ -119,8 +120,7 @@ export default function AutoPublishSettings() {
           <p className="text-xs font-semibold uppercase tracking-wider text-blue-600">Tin360 Editorial</p>
           <h1 className="text-2xl font-bold text-gray-900">Tự động đăng video</h1>
           <p className="mt-1 text-sm text-gray-500">
-            Mỗi schedule tự chọn cluster đủ điều kiện riêng, tự tạo script + video theo template riêng (không cần duyệt), rồi
-            đăng YouTube ở một hoặc nhiều giờ đã đặt.
+            Mỗi schedule gắn với một channel; từng item có giờ chạy, template và điều kiện chọn cluster riêng.
           </p>
         </div>
         <Link to="/" className="text-sm text-blue-600 hover:underline">← Dashboard</Link>

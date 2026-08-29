@@ -136,7 +136,6 @@ export default function ClusterDetail() {
           title="Editorial Plan"
           badgeLabel={script_plan ? script_plan.status : 'NOT GENERATED'}
           badgeTone={script_plan ? SCRIPT_PLAN_TONE[script_plan.status] ?? 'amber' : 'gray'}
-          subtext={script_plan ? `Template: ${script_plan.template_id}` : undefined}
           code="scripting/script_planner.py · ScriptPlanner"
           to={script_plan ? `/clusters/${cluster.cluster_id}/layer/script-plan` : undefined}
         >
@@ -163,7 +162,7 @@ export default function ClusterDetail() {
       </section>
 
       <section className="mt-4 flex flex-col gap-3">
-        <VideoPipeline clusterId={cluster.cluster_id} videoJob={video_job} templateId={script_plan?.template_id} canCreate={canCreateVideo} onChanged={() => load(true)} />
+        <VideoPipeline clusterId={cluster.cluster_id} videoJob={video_job} canCreate={canCreateVideo} onChanged={() => load(true)} />
       </section>
 
       <section className="mt-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">

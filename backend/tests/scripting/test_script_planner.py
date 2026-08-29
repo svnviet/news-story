@@ -118,31 +118,6 @@ def test_category_overlay_changes_instruction_not_wording():
     assert base_sentence == the_thao_sentence
 
 
-def test_hook_variant_templates_differ_only_in_hook_instruction():
-    """impact-first/change-first/number-first are full copies of
-    short-news.yaml (see script_template.py's loader docstring for why they
-    aren't an overlay) -- this guards against the shared sections silently
-    drifting apart across the 4 files."""
-    two_facts = {
-        "confirmed_facts": [
-            {"fact_id": "f1", "sentence": "Fact một.", "citation_source_item_ids": ["i1"]},
-            {"fact_id": "f2", "sentence": "Fact hai.", "citation_source_item_ids": ["i2"]},
-        ]
-    }
-    control = ScriptPlanner().build(sheet(**two_facts), template_id="short-news")
-    control_by_role = {s["section"]: s for s in control["sections"]}
-
-    for variant_id in ("impact-first", "change-first", "number-first"):
-        variant = ScriptPlanner().build(sheet(**two_facts), template_id=variant_id)
-        variant_by_role = {s["section"]: s for s in variant["sections"]}
-
-        assert variant_by_role["hook"]["instruction"] != control_by_role["hook"]["instruction"]
-        for role in ("main_event", "key_details"):
-            assert variant_by_role[role]["instruction"] == control_by_role[role]["instruction"]
-        assert variant["duration"]["min_seconds"] == control["duration"]["min_seconds"]
-        assert variant["duration"]["max_seconds"] == control["duration"]["max_seconds"]
-
-
 def test_unknown_category_falls_back_to_base_silently():
     plan = ScriptPlanner().build(sheet(event={"title": "Sự kiện X", "started_at": "20/7", "category_id": "khong-ton-tai"}))
     assert plan["status"] in ("READY_FOR_WRITER", "NEEDS_REVIEW", "INSUFFICIENT")

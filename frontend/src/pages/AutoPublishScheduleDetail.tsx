@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, deleteAutoPublishSchedule, getAutoPublishSchedule, getAutoPublishSlots, listAutoPublishTemplates, listYoutubeChannels, updateAutoPublishSchedule } from '../api'
 import type { AutoPublishSlot, AvailableTemplate, ScheduleConfig, YoutubeChannel } from '../types'
 import StatusBadge from '../components/StatusBadge'
-import ScheduleTimesEditor from '../components/ScheduleTimesEditor'
+import ScheduleItemsEditor from '../components/ScheduleItemsEditor'
 import { SLOT_LABEL, SLOT_TONE, formatSlotDate, formatSlotTime, groupSlotsByDate } from './autoPublishShared'
 
 export default function AutoPublishScheduleDetail() {
@@ -21,11 +21,11 @@ export default function AutoPublishScheduleDetail() {
   const [error, setError] = useState<string | null>(null)
   const [savedAt, setSavedAt] = useState<number | null>(null)
 
-  function loadSlots(times: string[]) {
+  function loadSlots() {
     // 14 days is enough to read a 14-day A/B hook experiment's results per
     // schedule/template.
     getAutoPublishSlots({ days: 14 })
-      .then((all) => setSlots(all.filter((slot) => times.includes(slot.slot_time))))
+      .then((all) => setSlots(all.filter((slot) => slot.schedule_id === scheduleId)))
       .catch(() => setSlots([]))
   }
 
@@ -33,7 +33,7 @@ export default function AutoPublishScheduleDetail() {
     getAutoPublishSchedule(scheduleId)
       .then((schedule) => {
         setForm(schedule)
-        loadSlots(schedule.times)
+        loadSlots()
       })
       .catch((err: unknown) => {
         if (err instanceof ApiError && err.status === 404) setNotFound(true)
@@ -46,10 +46,10 @@ export default function AutoPublishScheduleDetail() {
 
   useEffect(() => {
     if (!form) return
-    const interval = window.setInterval(() => loadSlots(form.times), 15000)
+    const interval = window.setInterval(loadSlots, 15000)
     return () => window.clearInterval(interval)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the time list matters, not the whole form object identity
-  }, [form?.times.join(',')])
+  }, [form?.items.map((item) => item.schedule_item_id).join(',')])
 
   async function handleSave() {
     if (!form) return
@@ -59,7 +59,7 @@ export default function AutoPublishScheduleDetail() {
       const { schedule_id, ...body } = form
       const updated = await updateAutoPublishSchedule(schedule_id, body)
       setForm(updated)
-      loadSlots(updated.times)
+      loadSlots()
       setSavedAt(Date.now())
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Không lưu được schedule.')
@@ -70,7 +70,7 @@ export default function AutoPublishScheduleDetail() {
 
   async function handleDelete() {
     if (!form) return
-    if (!window.confirm(`Xoá schedule này (${form.times.join(', ') || 'chưa có giờ'})?`)) return
+    if (!window.confirm(`Xoá schedule này (${form.items.length} item)?`)) return
     await deleteAutoPublishSchedule(form.schedule_id)
     navigate('/auto-publish')
   }
@@ -79,7 +79,7 @@ export default function AutoPublishScheduleDetail() {
     <main className="mx-auto max-w-4xl px-4 py-6">
       <Link to="/auto-publish" className="text-sm text-gray-500 hover:text-blue-600">← Quay lại danh sách schedule</Link>
       <h1 className="mt-2 text-2xl font-bold text-gray-900">
-        Schedule {form ? form.times.join(', ') || '(chưa có giờ)' : scheduleId}
+        Schedule {scheduleId}
       </h1>
 
       {loadError && <p className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{loadError}</p>}
@@ -101,50 +101,6 @@ export default function AutoPublishScheduleDetail() {
             Bật schedule này
           </label>
 
-          <div className="mt-3">
-            <p className="text-xs text-gray-500">Giờ đăng (giờ Việt Nam) -- có thể thêm nhiều giờ</p>
-            <div className="mt-1">
-              <ScheduleTimesEditor times={form.times} onChange={(times) => setForm({ ...form, times })} />
-            </div>
-          </div>
-
-          <label className="mt-3 block text-xs text-gray-500">
-            Mẫu video (template)
-            <select
-              value={form.template_id ?? ''}
-              onChange={(e) => setForm({ ...form, template_id: e.target.value || null })}
-              className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm text-gray-900"
-            >
-              <option value="">Mặc định (short-news)</option>
-              {templates.map((tpl) => (
-                <option key={tpl.template_id} value={tpl.template_id}>{tpl.name}</option>
-              ))}
-            </select>
-          </label>
-
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <label className="text-xs text-gray-500">
-              Tối thiểu số bài
-              <input
-                type="number"
-                min={1}
-                value={form.min_articles}
-                onChange={(e) => setForm({ ...form, min_articles: Number(e.target.value) })}
-                className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm text-gray-900"
-              />
-            </label>
-            <label className="text-xs text-gray-500">
-              Tối thiểu số ảnh
-              <input
-                type="number"
-                min={0}
-                value={form.min_images}
-                onChange={(e) => setForm({ ...form, min_images: Number(e.target.value) })}
-                className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm text-gray-900"
-              />
-            </label>
-          </div>
-
           <label className="mt-3 block text-xs text-gray-500">
             Kênh YouTube
             <select
@@ -158,6 +114,11 @@ export default function AutoPublishScheduleDetail() {
               ))}
             </select>
           </label>
+
+          <div className="mt-4">
+            <p className="mb-2 text-xs font-semibold text-gray-700">Schedule items</p>
+            <ScheduleItemsEditor items={form.items} templates={templates} onChange={(items) => setForm({ ...form, items })} />
+          </div>
 
           <div className="mt-4 flex items-center gap-2">
             <button

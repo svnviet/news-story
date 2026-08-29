@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from pipeline.scripting.script_template import ScriptTemplateLoader
-from repositories import AutoPublishScheduleRepository, AutoPublishSlotRepository
+from repositories import AutoPublishConfigRepository, AutoPublishScheduleRepository, AutoPublishSlotRepository
 from .responses import MongoJSONResponse
 
 VN_TZ = timezone(timedelta(hours=7))
@@ -29,46 +29,70 @@ def _list_templates() -> list[dict]:
     return templates
 
 
-class ScheduleRequest(BaseModel):
-    times: list[str] = Field(default_factory=list)
-    # None -> "short-news" (see AutoPublishWorker._select_and_start).
+class ScheduleItemRequest(BaseModel):
+    schedule_item_id: str | None = None
+    schedule_time_id: str | None = None
+    time: str
     template_id: str | None = None
-    # No separate master switch -- disabling one schedule doesn't touch any
-    # other, and "videos/day" is simply how many schedules are enabled.
     enabled: bool = True
     min_articles: int = Field(default=4, ge=1)
     min_images: int = Field(default=4, ge=0)
-    # None -> yb_client falls back to its own first-active-channel pick.
+
+
+class LegacyAutoPublishConfigRequest(BaseModel):
+    """Runtime config retained until the worker is migrated in a later release."""
+
+    enabled: bool = False
+    videos_per_day: int = Field(default=0, ge=0, le=20)
+    upload_times: list[str] = Field(default_factory=list)
+    min_articles: int = Field(default=4, ge=1)
+    min_images: int = Field(default=4, ge=0)
     channel_id: str | None = None
 
-    def validate_times(self, schedules: AutoPublishScheduleRepository, *, schedule_id: str | None) -> None:
+
+class ScheduleRequest(BaseModel):
+    enabled: bool = True
+    # The channel belongs to the schedule, never to an individual item.
+    channel_id: str | None = None
+    items: list[ScheduleItemRequest] = Field(default_factory=list)
+
+    def validate_items(self, schedules: AutoPublishScheduleRepository | None = None, *, schedule_id: str | None = None) -> None:
+        if schedules and self.channel_id:
+            owner = schedules.channel_owner(self.channel_id)
+            if owner and owner != schedule_id:
+                raise HTTPException(422, f"Channel {self.channel_id!r} already belongs to schedule {owner!r}")
         seen = set()
-        for value in self.times:
+        for item in self.items:
+            value = item.time
             try:
                 hour, minute = value.split(":")
                 if not (0 <= int(hour) <= 23 and 0 <= int(minute) <= 59):
                     raise ValueError
             except ValueError:
                 raise HTTPException(422, f"Invalid schedule time {value!r} -- expected HH:MM")
-            if value in seen:
-                raise HTTPException(422, f"Duplicate time {value!r} within the same schedule")
-            seen.add(value)
-            owner = schedules.time_owner(value)
-            if owner and owner != schedule_id:
-                raise HTTPException(422, f"Time {value!r} already belongs to schedule {owner!r}")
-        if self.template_id:
-            # A missing template file raises TemplateNotFound, which the
-            # global handler (api/app.py's handle_not_found) already turns
-            # into a 404 -- no new exception plumbing needed here.
-            ScriptTemplateLoader().load(self.template_id)
+            key = (value, item.template_id or "short-news")
+            if key in seen:
+                raise HTTPException(422, f"Duplicate schedule item for time {value!r} and template {key[1]!r}")
+            seen.add(key)
+            if item.template_id:
+                ScriptTemplateLoader().load(item.template_id)
 
 
 def create_auto_publish_router(db) -> APIRouter:
     router = APIRouter()
+    legacy_configs = AutoPublishConfigRepository(db)
     schedules = AutoPublishScheduleRepository(db)
     slots = AutoPublishSlotRepository(db)
     schedules.ensure_indexes()
     slots.ensure_indexes()
+
+    @router.get("/story-intelligence/auto-publish/config")
+    def get_legacy_config():
+        return MongoJSONResponse(legacy_configs.get())
+
+    @router.put("/story-intelligence/auto-publish/config")
+    def update_legacy_config(body: LegacyAutoPublishConfigRequest):
+        return MongoJSONResponse(legacy_configs.upsert(body.model_dump()))
 
     @router.get("/story-intelligence/auto-publish/schedules")
     def list_schedules():
@@ -76,7 +100,7 @@ def create_auto_publish_router(db) -> APIRouter:
 
     @router.post("/story-intelligence/auto-publish/schedules")
     def create_schedule(body: ScheduleRequest):
-        body.validate_times(schedules, schedule_id=None)
+        body.validate_items(schedules, schedule_id=None)
         return MongoJSONResponse(schedules.create(body.model_dump()))
 
     @router.get("/story-intelligence/auto-publish/schedules/{schedule_id}")
@@ -90,7 +114,7 @@ def create_auto_publish_router(db) -> APIRouter:
     def update_schedule(schedule_id: str, body: ScheduleRequest):
         if not schedules.get(schedule_id):
             raise HTTPException(404, f"Schedule {schedule_id!r} not found")
-        body.validate_times(schedules, schedule_id=schedule_id)
+        body.validate_items(schedules, schedule_id=schedule_id)
         return MongoJSONResponse(schedules.update(schedule_id, body.model_dump()))
 
     @router.delete("/story-intelligence/auto-publish/schedules/{schedule_id}")
