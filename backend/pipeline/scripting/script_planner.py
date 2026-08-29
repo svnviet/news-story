@@ -49,6 +49,19 @@ DEFAULT_CONSTRAINTS = [
 REMOVABLE_SECTIONS = ["timeline", "unknown", "conflicting_information", "explanation", "key_details"]
 
 
+def _narration_word_count(sections):
+    """Total spoken word count across sections, excluding `hook`: hook is
+    always either empty or a verbatim copy of main_event's sentence (see
+    hook_items in build()), so counting both would charge the same words
+    against the duration budget twice."""
+    return sum(
+        len(item["sentence_raw"].split())
+        for section in sections
+        for item in section["items"]
+        if section["section"] != "hook"
+    )
+
+
 def _item_from_fact(fact, certainty):
     return {
         "fact_id": fact.get("fact_id"),
@@ -208,7 +221,7 @@ class ScriptPlanner:
                 {"section": "closing", "instruction": sections_config.get("closing", {}).get("instruction", ""), "items": closing_items}
             )
 
-        total_words = sum(len(item["sentence_raw"].split()) for section in sections for item in section["items"])
+        total_words = _narration_word_count(sections)
         recommended_seconds = round(total_words / validator.WORDS_PER_SECOND) if total_words else 0
 
         if not main_event_items:
@@ -248,7 +261,7 @@ class ScriptPlanner:
         by_section = {section["section"]: section for section in sections}
 
         def total_words():
-            return sum(len(item["sentence_raw"].split()) for section in sections for item in section["items"])
+            return _narration_word_count(sections)
 
         while total_words() > maximum_words:
             removed = False

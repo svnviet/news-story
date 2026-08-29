@@ -261,7 +261,14 @@ def test_duration_budget_trims_lowest_priority_first_and_never_drops_main_event(
     plan = ScriptPlanner().build(data)
     sections_by_role = {s["section"]: s for s in plan["sections"]}
 
-    total_words = sum(len(item["sentence_raw"].split()) for section in plan["sections"] for item in section["items"])
+    # hook mirrors main_event verbatim -- excluded here too, matching
+    # production's _narration_word_count (it's not additional content).
+    total_words = sum(
+        len(item["sentence_raw"].split())
+        for section in plan["sections"]
+        for item in section["items"]
+        if section["section"] != "hook"
+    )
     assert total_words <= int(plan["duration"]["max_seconds"] * 2.2)
     assert len(sections_by_role["main_event"]["items"]) == 1
     budget_excluded = [e for e in plan["excluded"] if e["reason"] == "duration_budget_exceeded"]
@@ -272,7 +279,12 @@ def test_duration_budget_trims_lowest_priority_first_and_never_drops_main_event(
 
 def test_recommended_seconds_reflects_selected_word_count():
     plan = ScriptPlanner().build(sheet())
-    total_words = sum(len(item["sentence_raw"].split()) for section in plan["sections"] for item in section["items"])
+    total_words = sum(
+        len(item["sentence_raw"].split())
+        for section in plan["sections"]
+        for item in section["items"]
+        if section["section"] != "hook"
+    )
     assert plan["duration"]["recommended_seconds"] == round(total_words / 2.2)
 
 
