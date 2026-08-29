@@ -23,7 +23,19 @@ class AutoPublishSlotRepository:
         self.collection = db.auto_publish_slots
 
     def ensure_indexes(self):
-        self.collection.create_index([("date", 1), ("schedule_item_id", 1)], unique=True)
+        # Excludes schedule_item_id: null via partialFilterExpression --
+        # without it, index creation crashes outright on any existing data
+        # from before this field existed (multiple legacy slots share date +
+        # null schedule_item_id, which a plain unique index rejects as
+        # duplicates; MongoDB does not treat separate nulls as distinct the
+        # way it does for a normal unique index). Learned this the hard way:
+        # first version of this index took production down in a crash loop
+        # on deploy. Same pattern already used for auto_publish_schedules'
+        # channel_id (see auto_publish_schedule_repository.py).
+        self.collection.create_index(
+            [("date", 1), ("schedule_item_id", 1)], unique=True,
+            partialFilterExpression={"schedule_item_id": {"$type": "string"}},
+        )
         self.collection.create_index("status")
         self.collection.create_index("cluster_id")
 
