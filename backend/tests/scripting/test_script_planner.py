@@ -252,7 +252,7 @@ def test_max_items_truncation_records_excluded_reason():
 
 
 def test_duration_budget_trims_lowest_priority_first_and_never_drops_main_event():
-    long_sentence = " ".join(["tin"] * 60) + "."
+    long_sentence = " ".join(["tin"] * 30) + "."
     data = sheet(
         confirmed_facts=[{"fact_id": "f1", "sentence": long_sentence, "citation_source_item_ids": ["i1"]}]
         + [{"fact_id": f"k{i}", "sentence": long_sentence, "citation_source_item_ids": ["i1"]} for i in range(1, 4)],

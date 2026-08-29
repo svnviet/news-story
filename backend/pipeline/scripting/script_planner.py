@@ -40,8 +40,13 @@ DEFAULT_CONSTRAINTS = [
 ]
 
 # Priority order for duration trimming, least important first. main_event is
-# deliberately absent -- it is never removable.
-REMOVABLE_SECTIONS = ["unknown", "conflicting_information", "explanation", "key_details"]
+# deliberately absent -- it is never removable. timeline is here (and
+# trimmed first): a multi-date recap is the most skippable content under a
+# tight budget -- it was previously omitted, which let a rich timeline
+# alone blow well past max_seconds untrimmed (e.g. 2 events = ~99 words =
+# ~45s on its own), same failure mode `closing` is deliberately exempt from
+# but timeline never was meant to be.
+REMOVABLE_SECTIONS = ["timeline", "unknown", "conflicting_information", "explanation", "key_details"]
 
 
 def _item_from_fact(fact, certainty):
@@ -126,10 +131,16 @@ class ScriptPlanner:
         if len(qualifying_timeline) >= 2:
             max_items = sections_config.get("timeline", {}).get("max_items", 3)
             for event in qualifying_timeline[:max_items]:
+                description = event["description"]
+                date = event.get("date", "")
+                # Content leads, date follows -- a video shouldn't open on a
+                # timestamp; the date is context for an already-stated event,
+                # not the hook itself.
+                sentence_raw = f"{description} (ngày {date})" if date else description
                 timeline_items.append(
                     {
                         "fact_id": None,
-                        "sentence_raw": f"{event.get('date', '')}: {event['description']}".strip(": "),
+                        "sentence_raw": sentence_raw,
                         "certainty": "corroborated" if event.get("independent_source_count", 0) >= 2 else "single_source",
                         "source_ids": event.get("source_item_ids", []),
                         "citations": [],

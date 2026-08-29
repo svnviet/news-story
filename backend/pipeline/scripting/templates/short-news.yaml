@@ -2,38 +2,50 @@ template_id: short-news
 name: Tin ngắn theo logic kể chuyện
 format: youtube_short
 # The length constraint -- ScriptPlanner reads this block directly (not a
-# hardcoded Python constant). Content-adaptive: 60s is preferred, not a hard
-# target. Category overlays never define `duration` -- this is always the
-# base template's policy.
+# hardcoded Python constant). max_seconds is a loose safety net only, not
+# the primary lever: at 60s (132 words) it rarely triggers
+# _fit_duration_budget's item-by-item removal for normal content, since
+# that mechanism drops whole facts wholesale (choppy, loses information) --
+# empirically it collapsed most real clusters down to just hook+main_event
+# when tried tighter (30-50s). The actual 30-40s target is pursued instead
+# through per-sentence word caps in each section's instruction below, which
+# the LLM writer applies while still keeping every selected fact -- shorter
+# sentences, not fewer facts. Category overlays never define `duration` --
+# this is always the base template's policy.
 duration:
   mode: content_adaptive
-  preferred_seconds: 60
-  min_seconds: 35
-  max_seconds: 120
+  preferred_seconds: 35
+  min_seconds: 20
+  max_seconds: 60
 sections:
   hook:
     required: true
     max_items: 1
     instruction: >
-      Nêu ngay diễn biến mới hoặc đáng chú ý nhất. Không dùng khung mở đầu
-      chung chung kiểu "đang được nhiều báo đài quan tâm".
+      Nêu ngay diễn biến mới hoặc đáng chú ý nhất trong một câu, tối đa
+      khoảng 15 từ. Không dùng khung mở đầu chung chung kiểu "đang được
+      nhiều báo đài quan tâm".
   main_event:
     required: true
     max_items: 1
     instruction: >
-      Làm rõ chủ thể và sự kiện chính. Giữ nguyên modality (đề xuất/đã duyệt/
-      đang điều tra...).
+      Làm rõ chủ thể và sự kiện chính trong một câu, tối đa khoảng 20 từ,
+      đi thẳng vào sự kiện. Giữ nguyên modality (đề xuất/đã duyệt/đang điều
+      tra...). Không dùng câu đệm hoặc chuyển ý chậm.
   key_details:
     required: true
     max_items: 4
     instruction: >
       Chọn các chi tiết quan trọng giúp người xem hiểu đúng sự kiện. Tránh
-      lặp lại main event.
+      lặp lại main event. Mỗi câu tối đa khoảng 15-18 từ, mang thông tin
+      mới, không có câu đệm hay lặp ý -- giữ nhịp liên tục, không tạo điểm
+      nghỉ khiến người xem rời đi.
   explanation:
     required: false
     max_items: 6
     instruction: >
-      Trình bày lý do, mục đích hoặc bối cảnh nếu có. Giữ attribution.
+      Trình bày lý do, mục đích hoặc bối cảnh nếu có, mỗi câu tối đa khoảng
+      18 từ. Giữ attribution.
   timeline:
     required: false
     max_items: 3
@@ -53,5 +65,6 @@ sections:
     required: false
     max_items: 1
     instruction: >
-      Chỉ kết thúc bằng uncertainty hoặc next development cụ thể -- không
-      dùng câu chung chung kiểu "sẽ tiếp tục cập nhật".
+      Một câu ngắn, tối đa khoảng 15 từ. Chỉ kết thúc bằng uncertainty hoặc
+      next development cụ thể -- không dùng câu chung chung kiểu "sẽ tiếp
+      tục cập nhật".
