@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from pipeline.scripting.script_template import ScriptTemplateLoader
-from repositories import AutoPublishConfigRepository, AutoPublishScheduleRepository, AutoPublishSlotRepository
+from repositories import AutoPublishScheduleRepository, AutoPublishSlotRepository
 from .responses import MongoJSONResponse
 
 VN_TZ = timezone(timedelta(hours=7))
@@ -37,17 +37,6 @@ class ScheduleItemRequest(BaseModel):
     enabled: bool = True
     min_articles: int = Field(default=4, ge=1)
     min_images: int = Field(default=4, ge=0)
-
-
-class LegacyAutoPublishConfigRequest(BaseModel):
-    """Runtime config retained until the worker is migrated in a later release."""
-
-    enabled: bool = False
-    videos_per_day: int = Field(default=0, ge=0, le=20)
-    upload_times: list[str] = Field(default_factory=list)
-    min_articles: int = Field(default=4, ge=1)
-    min_images: int = Field(default=4, ge=0)
-    channel_id: str | None = None
 
 
 class ScheduleRequest(BaseModel):
@@ -83,19 +72,10 @@ class ScheduleRequest(BaseModel):
 
 def create_auto_publish_router(db) -> APIRouter:
     router = APIRouter()
-    legacy_configs = AutoPublishConfigRepository(db)
     schedules = AutoPublishScheduleRepository(db)
     slots = AutoPublishSlotRepository(db)
     schedules.ensure_indexes()
     slots.ensure_indexes()
-
-    @router.get("/story-intelligence/auto-publish/config")
-    def get_legacy_config():
-        return MongoJSONResponse(legacy_configs.get())
-
-    @router.put("/story-intelligence/auto-publish/config")
-    def update_legacy_config(body: LegacyAutoPublishConfigRequest):
-        return MongoJSONResponse(legacy_configs.upsert(body.model_dump()))
 
     @router.get("/story-intelligence/auto-publish/schedules")
     def list_schedules():

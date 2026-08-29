@@ -8,28 +8,40 @@ ACTIVE_STATUSES = ("generating", "selecting", "ready", "uploading")
 
 
 class AutoPublishSlotRepository:
-    """One row per (VN calendar date, HH:MM slot) -- the autonomous
+    """One row per (VN calendar date, schedule item) -- the autonomous
     publisher's durable memory of which cluster it picked for which
-    scheduled upload, so a restart doesn't re-pick or double-publish. Not
-    scoped by category: YouTube doesn't need topical consistency within a
-    channel, so there is one global schedule, not one per category."""
+    scheduled upload, so a restart doesn't re-pick or double-publish.
+
+    Everything the pipeline needs to advance a slot (channel_id, platform,
+    template_id, min_articles, min_images) is snapshotted onto the slot
+    itself at creation time, from whatever schedule/item owned that time
+    slot at that moment -- same reasoning as cluster_id: state persists
+    here instead of being re-derived from a schedule that a user could
+    edit or delete out from under an in-flight slot."""
 
     def __init__(self, db):
         self.collection = db.auto_publish_slots
 
     def ensure_indexes(self):
-        self.collection.create_index([("date", 1), ("slot_time", 1)], unique=True)
+        self.collection.create_index([("date", 1), ("schedule_item_id", 1)], unique=True)
         self.collection.create_index("status")
         self.collection.create_index("cluster_id")
 
-    def ensure_slot(self, date, slot_time):
+    def ensure_slot(self, date, schedule_item_id, slot_time, *, schedule_id, platform, channel_id, template_id, min_articles, min_images):
         now = datetime.now(timezone.utc)
         self.collection.update_one(
-            {"date": date, "slot_time": slot_time},
+            {"date": date, "schedule_item_id": schedule_item_id},
             {
                 "$setOnInsert": {
                     "date": date,
+                    "schedule_item_id": schedule_item_id,
                     "slot_time": slot_time,
+                    "schedule_id": schedule_id,
+                    "platform": platform,
+                    "channel_id": channel_id,
+                    "template_id": template_id,
+                    "min_articles": min_articles,
+                    "min_images": min_images,
                     "status": "pending_selection",
                     "cluster_id": None,
                     "tried_cluster_ids": [],
@@ -39,7 +51,7 @@ class AutoPublishSlotRepository:
             },
             upsert=True,
         )
-        return self.collection.find_one({"date": date, "slot_time": slot_time})
+        return self.collection.find_one({"date": date, "schedule_item_id": schedule_item_id})
 
     def update(self, slot_id, changes):
         self.collection.update_one({"_id": slot_id}, {"$set": {**changes, "updated_at": datetime.now(timezone.utc)}})
@@ -67,7 +79,17 @@ class AutoPublishSlotRepository:
             {"$addToSet": {"tried_cluster_ids": cluster_id}, "$set": {"updated_at": datetime.now(timezone.utc)}},
         )
 
-    def active_cluster_ids(self):
-        """Clusters already claimed by a slot that hasn't reached a
-        terminal state -- never pick the same cluster into a second slot."""
-        return set(self.collection.distinct("cluster_id", {"status": {"$in": ACTIVE_STATUSES}, "cluster_id": {"$ne": None}}))
+    def active_cluster_ids(self, platform):
+        """Clusters already claimed by a slot (on this platform) that
+        hasn't reached a terminal state -- never pick the same cluster into
+        a second slot on the same platform. Scoped per platform, not
+        global: the same cluster may still go out on a different platform
+        (e.g. already claimed for a YouTube slot, still eligible for a
+        TikTok slot) -- matches ClusterPublicationRepository's own
+        (cluster_id, platform) uniqueness at the actual reservation step."""
+        return set(
+            self.collection.distinct(
+                "cluster_id",
+                {"platform": platform, "status": {"$in": ACTIVE_STATUSES}, "cluster_id": {"$ne": None}},
+            )
+        )

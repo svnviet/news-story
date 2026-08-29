@@ -1,13 +1,15 @@
 """Autonomous video publisher.
 
-One global schedule (auto_publish_configs, created/edited from the
-settings UI) drives every auto-publish upload -- not scoped per category,
-since YouTube doesn't need topical consistency within a channel. run()
-advances each of today's slots by at most one step: start generation,
-check generation progress, start upload, check upload progress. Invoked
-on an interval by story-api's own process (see
-services/auto_publish_worker_loop.py, wired into api/app.py's lifespan) --
-no separate process or scheduler to run.
+Any number of independent schedules (auto_publish_schedules, created/edited
+from the settings UI) drive auto-publish uploads concurrently -- each
+schedule owns one destination channel and has its own items (clock time +
+script template + article/image eligibility bar), not scoped per category
+since a channel doesn't need topical consistency within itself. run()
+expands every enabled schedule's enabled items into today's slots and
+advances each by at most one step: start generation, check generation
+progress, start upload, check upload progress. Invoked on an interval by
+story-api's own process (see services/auto_publish_worker_loop.py, wired
+into api/app.py's lifespan) -- no separate process or scheduler to run.
 
 Slots are advanced concurrently (bounded by Config.AUTO_PUBLISH_CONCURRENCY,
 default 1) so that if videos_per_day > 1, one slow/stuck slot (a slow
@@ -35,7 +37,7 @@ from datetime import datetime, timedelta, timezone
 
 from pipeline.video import story_plan as story_plan_builder
 from pipeline.video.youtube_metadata import build_youtube_metadata
-from repositories import AutoPublishConfigRepository, AutoPublishSlotRepository, ClusterPublicationRepository
+from repositories import AutoPublishScheduleRepository, AutoPublishSlotRepository, ClusterPublicationRepository
 from settings import Config
 
 from .selector import find_eligible_cluster
@@ -53,7 +55,7 @@ class AutoPublishWorker:
     def __init__(self, pipeline, db, *, max_concurrency=None):
         self.pipeline = pipeline
         self.db = db
-        self.configs = AutoPublishConfigRepository(db)
+        self.schedules = AutoPublishScheduleRepository(db)
         self.slots = AutoPublishSlotRepository(db)
         self.publications = ClusterPublicationRepository(db)
         self.jobs = pipeline.video_jobs
@@ -63,22 +65,35 @@ class AutoPublishWorker:
 
     def run(self) -> dict:
         counters = {"slots_ensured": 0, "generation_started": 0, "uploads_started": 0, "published": 0, "errors": 0}
-        config = self.configs.get()
-        if not config.get("enabled"):
-            return counters
         counters_lock = threading.Lock()
         now_vn = datetime.now(VN_TZ)
         today = now_vn.strftime("%Y-%m-%d")
 
-        upload_times = (config.get("upload_times") or [])[: config.get("videos_per_day", 0)]
         slots = []
-        for slot_time in upload_times:
-            slots.append(self.slots.ensure_slot(today, slot_time))
-            counters["slots_ensured"] += 1
+        for schedule in self.schedules.list():
+            if not schedule.get("enabled"):
+                continue
+            for item in schedule.get("items", []):
+                if not item.get("enabled"):
+                    continue
+                slots.append(
+                    self.slots.ensure_slot(
+                        today,
+                        item["schedule_item_id"],
+                        item["time"],
+                        schedule_id=schedule["schedule_id"],
+                        platform=schedule.get("platform", "youtube"),
+                        channel_id=schedule.get("channel_id"),
+                        template_id=item.get("template_id") or "short-news",
+                        min_articles=item.get("min_articles", 4),
+                        min_images=item.get("min_images", 4),
+                    )
+                )
+                counters["slots_ensured"] += 1
 
         def process(slot):
             try:
-                self._advance_slot(config, slot, now_vn, counters, counters_lock)
+                self._advance_slot(slot, now_vn, counters, counters_lock)
             except Exception as exc:
                 with counters_lock:
                     counters["errors"] += 1
@@ -103,22 +118,22 @@ class AutoPublishWorker:
         hour, minute = (int(part) for part in slot_time.split(":"))
         return datetime.strptime(date_str, "%Y-%m-%d").replace(hour=hour, minute=minute, tzinfo=VN_TZ)
 
-    def _advance_slot(self, config, slot, now_vn, counters, counters_lock):
+    def _advance_slot(self, slot, now_vn, counters, counters_lock):
         status = slot["status"]
         slot_at = self._slot_datetime(slot["date"], slot["slot_time"])
         if status == "pending_selection":
-            self._select_and_start(config, slot, now_vn, slot_at, counters, counters_lock)
+            self._select_and_start(slot, now_vn, slot_at, counters, counters_lock)
         elif status == "generating":
             self._check_generation(slot)
         elif status == "ready":
-            self._maybe_upload(config, slot, now_vn, slot_at, counters, counters_lock)
+            self._maybe_upload(slot, now_vn, slot_at, counters, counters_lock)
         elif status == "uploading":
             self._check_upload(slot, counters, counters_lock)
         # "selecting" is a transient claim held by whichever worker is
         # mid-selection; "published" / "failed" are terminal. Neither
         # advances further here.
 
-    def _select_and_start(self, config, slot, now_vn, slot_at, counters, counters_lock):
+    def _select_and_start(self, slot, now_vn, slot_at, counters, counters_lock):
         if now_vn < slot_at - LEAD_TIME:
             return  # too early to start generating for this slot yet
         claimed = self.slots.claim(slot["_id"], from_status="pending_selection", to_status="selecting")
@@ -130,16 +145,17 @@ class AutoPublishWorker:
             # already moved it on to "generating" and must not be undone.
             self.slots.claim(slot["_id"], from_status="selecting", to_status="pending_selection")
 
-        excluded = self.slots.active_cluster_ids() | set(claimed.get("tried_cluster_ids") or [])
+        excluded = self.slots.active_cluster_ids(slot["platform"]) | set(claimed.get("tried_cluster_ids") or [])
         cluster_id = find_eligible_cluster(
             self.db,
-            min_articles=config.get("min_articles", 4),
-            min_images=config.get("min_images", 4),
+            min_articles=slot.get("min_articles", 4),
+            min_images=slot.get("min_images", 4),
             excluded_cluster_ids=excluded,
             # Only today's news, in VN calendar time -- see selector.py's
             # docstring for why an unbounded search can go stale on a slow
             # news day.
             since=now_vn.replace(hour=0, minute=0, second=0, microsecond=0),
+            platform=slot["platform"],
         )
         if not cluster_id:
             revert()
@@ -154,7 +170,7 @@ class AutoPublishWorker:
             self.slots.add_tried_cluster(slot["_id"], cluster_id)
             revert()
             return
-        script_plan = self.pipeline.script_planner.generate(fact_sheet)
+        script_plan = self.pipeline.script_planner.generate(fact_sheet, template_id=slot.get("template_id") or "short-news")
         try:
             plan = story_plan_builder.build_story_plan(self.db, cluster, script_plan)
         except ValueError:
@@ -213,7 +229,7 @@ class AutoPublishWorker:
             self.slots.update(slot["_id"], {"status": "failed", "last_error": project.get("failure_message")})
         # else: still rendering -- checked again next tick.
 
-    def _maybe_upload(self, config, slot, now_vn, slot_at, counters, counters_lock):
+    def _maybe_upload(self, slot, now_vn, slot_at, counters, counters_lock):
         if now_vn < slot_at:
             return  # video's ready early -- hold until the configured clock time
         claimed = self.slots.claim(slot["_id"], from_status="ready", to_status="uploading")
@@ -233,12 +249,22 @@ class AutoPublishWorker:
         description, tags = build_youtube_metadata(job, cta_link=cta_link)
 
         publication = self.publications.reserve(
-            cluster_id, "youtube", destination_id=config.get("channel_id")
+            cluster_id,
+            slot["platform"],
+            destination_id=slot.get("channel_id"),
+            schedule_id=slot.get("schedule_id"),
+            schedule_item_id=slot.get("schedule_item_id"),
         )
         if not publication:
-            error = "Cluster already has a YouTube publication"
+            error = f"Cluster already has a {slot['platform']} publication"
             self.slots.update(slot["_id"], {"status": "failed", "last_error": error})
             return
+
+        # self.youtube_client is the only publish path that exists today --
+        # a schedule on any platform other than "youtube" would still route
+        # here and hit yb-integration, which only understands YouTube. No
+        # non-YouTube integration exists yet; scheduling is platform-aware
+        # ahead of there being anywhere else to actually publish to.
 
         try:
             yb_job_id = self.youtube_client.publish(
@@ -249,7 +275,7 @@ class AutoPublishWorker:
                 job.get("video_checksum"),
                 job.get("video_file_size"),
                 job.get("duration_seconds"),
-                channel_id=config.get("channel_id"),
+                channel_id=slot.get("channel_id"),
                 description=description,
                 tags=tags,
             )

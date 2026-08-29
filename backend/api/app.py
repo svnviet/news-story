@@ -66,10 +66,11 @@ async def lifespan(app: FastAPI):
         )
     )
     # Autonomous video publisher (pipeline/auto_publish/) -- runs whenever
-    # this process runs, same as the pipeline loop above. Enabling it is
-    # entirely a settings-page concern (auto_publish_configs.enabled): the
-    # loop itself is always ticking, it just no-ops immediately when
-    # disabled. See services/auto_publish_worker_loop.py.
+    # this process runs, same as the pipeline loop above. Enabling/disabling
+    # individual schedules is entirely a settings-page concern
+    # (auto_publish_schedules[].enabled): the loop itself is always ticking,
+    # it just finds nothing to do when every schedule is disabled. See
+    # services/auto_publish_worker_loop.py.
     auto_publish_task = asyncio.create_task(
         run_auto_publish_worker_forever(story_services, db, config.AUTO_PUBLISH_INTERVAL_SECONDS)
     )

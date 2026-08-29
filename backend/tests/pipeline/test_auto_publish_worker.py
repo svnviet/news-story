@@ -1,16 +1,17 @@
 """Tests for pipeline/auto_publish/worker.py: the full slot lifecycle
 driven by repeated run() ticks, and the atomic claim() guard that keeps
 concurrent ticks (or ThreadPoolExecutor workers within one tick) from
-double-submitting the same slot to vimo-ai/YouTube. One global schedule,
-not per-category -- YouTube doesn't need topical consistency within a
-channel, so auto_publish_configs is a singleton, not one doc per category."""
+double-submitting the same slot to vimo-ai/YouTube. Any number of
+independent schedules can run concurrently (auto_publish_schedules), each
+owning one channel -- not per-category, since a channel doesn't need
+topical consistency within itself."""
 
 from datetime import datetime, timezone
 
 import mongomock
 
 from pipeline.auto_publish.worker import AutoPublishWorker
-from repositories import AutoPublishConfigRepository, AutoPublishSlotRepository, ensure_indexes
+from repositories import AutoPublishScheduleRepository, AutoPublishSlotRepository, ensure_indexes
 from services.story_api_services import StoryApiServices
 
 
@@ -55,13 +56,26 @@ def _seed_eligible_cluster(db):
     )
 
 
-def _enable_publisher(db, slot_time="00:00"):
-    AutoPublishConfigRepository(db).upsert(
-        {"enabled": True, "videos_per_day": 1, "upload_times": [slot_time], "min_articles": 4, "min_images": 4}
+def _enable_publisher(db, slot_time="00:00", *, channel_id="channel-1", platform="youtube", min_articles=4, min_images=4):
+    return AutoPublishScheduleRepository(db).create(
+        {
+            "enabled": True,
+            "platform": platform,
+            "channel_id": channel_id,
+            "items": [
+                {
+                    "time": slot_time,
+                    "template_id": "short-news",
+                    "enabled": True,
+                    "min_articles": min_articles,
+                    "min_images": min_images,
+                }
+            ],
+        }
     )
 
 
-def _build_worker(db, monkeypatch, *, video_status="COMPLETED"):
+def _build_worker(db, monkeypatch, *, video_status="COMPLETED", max_concurrency=4):
     pipeline = StoryApiServices(db)
     monkeypatch.setattr(
         pipeline.vimo_client,
@@ -85,7 +99,7 @@ def _build_worker(db, monkeypatch, *, video_status="COMPLETED"):
         "get_publication_job",
         lambda job_id: {"status": "PUBLISHED", "published_video": {"youtube_url": "https://youtu.be/xyz"}},
     )
-    return AutoPublishWorker(pipeline, db, max_concurrency=4), pipeline
+    return AutoPublishWorker(pipeline, db, max_concurrency=max_concurrency), pipeline
 
 
 def test_full_lifecycle_across_ticks(monkeypatch):
@@ -126,7 +140,8 @@ def test_disabled_publisher_does_nothing(monkeypatch):
     db = mongomock.MongoClient().db
     ensure_indexes(db)
     _seed_eligible_cluster(db)
-    # No _enable_publisher() call -- config defaults to enabled=False.
+    # No _enable_publisher() call -- no schedule exists at all, run() has
+    # nothing to iterate.
     worker, _pipeline = _build_worker(db, monkeypatch)
 
     counters = worker.run()
@@ -163,7 +178,11 @@ def test_claim_only_lets_one_caller_transition_a_slot():
     db = mongomock.MongoClient().db
     ensure_indexes(db)
     slots = AutoPublishSlotRepository(db)
-    slot = slots.ensure_slot("2026-01-01", "08:00")
+    slot = slots.ensure_slot(
+        "2026-01-01", "item-1", "08:00",
+        schedule_id="schedule-1", platform="youtube", channel_id="channel-1",
+        template_id="short-news", min_articles=4, min_images=4,
+    )
 
     first = slots.claim(slot["_id"], from_status="pending_selection", to_status="selecting")
     second = slots.claim(slot["_id"], from_status="pending_selection", to_status="selecting")
@@ -184,3 +203,51 @@ def test_no_eligible_cluster_leaves_slot_pending_for_retry(monkeypatch):
 
     assert counters["generation_started"] == 0
     assert db.auto_publish_slots.find_one({})["status"] == "pending_selection"
+
+
+def test_active_cluster_ids_is_scoped_per_platform():
+    """AutoPublishSlotRepository.active_cluster_ids(platform) -- the piece
+    this change actually adds -- must not leak a cluster claimed on one
+    platform into another platform's exclusion set, tested directly against
+    the repository rather than through the full worker (see the next test
+    for why the worker-level effect of this is currently masked by an
+    unrelated, pre-existing limit in pipeline/auto_publish/selector.py)."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    slots = AutoPublishSlotRepository(db)
+    slot = slots.ensure_slot(
+        "2026-01-01", "item-1", "08:00",
+        schedule_id="schedule-1", platform="youtube", channel_id="channel-1",
+        template_id="short-news", min_articles=4, min_images=4,
+    )
+    slots.claim(slot["_id"], from_status="pending_selection", to_status="selecting")
+    slots.update(slot["_id"], {"cluster_id": "cluster-1", "status": "generating"})
+
+    assert slots.active_cluster_ids("youtube") == {"cluster-1"}
+    assert slots.active_cluster_ids("tiktok") == set()
+
+
+def test_cluster_with_an_existing_video_job_is_not_reselected_for_another_platform(monkeypatch):
+    """Known current limitation, not a bug in this change: VideoJobRepository
+    (pipeline.video_jobs / cluster_video_jobs) stores at most one video job
+    per cluster_id, with no platform dimension -- so selector.py's
+    has_video_job check (unrelated to active_cluster_ids, see selector.py)
+    excludes a cluster from every platform once any platform has a job for
+    it, even though active_cluster_ids itself is now correctly platform-
+    scoped (previous test). Making the same cluster usable by two platforms
+    at once needs VideoJobRepository re-keyed to (cluster_id, platform) --
+    out of scope for this change; asserted here so a future fix has a
+    failing test to flip green instead of silently changing behavior."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seed_eligible_cluster(db)  # only one eligible cluster exists
+    _enable_publisher(db, channel_id="yt-channel-1", platform="youtube")
+    _enable_publisher(db, channel_id="tt-channel-1", platform="tiktok")
+    worker, _pipeline = _build_worker(db, monkeypatch, max_concurrency=1)
+
+    counters = worker.run()
+
+    slots = list(db.auto_publish_slots.find({}))
+    statuses = sorted(s["status"] for s in slots)
+    assert statuses == ["generating", "pending_selection"]
+    assert counters["generation_started"] == 1
