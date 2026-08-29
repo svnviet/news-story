@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ApiError, deleteAutoPublishSchedule, getAutoPublishSchedule, getAutoPublishSlots, listAutoPublishTemplates, listYoutubeChannels, updateAutoPublishSchedule } from '../api'
-import type { AutoPublishSlot, AvailableTemplate, ScheduleConfig, YoutubeChannel } from '../types'
-import StatusBadge from '../components/StatusBadge'
+import { ApiError, deleteAutoPublishSchedule, getAutoPublishSchedule, listAutoPublishTemplates, listYoutubeChannels, updateAutoPublishSchedule } from '../api'
+import type { AvailableTemplate, ScheduleConfig, YoutubeChannel } from '../types'
 import ScheduleItemsEditor from '../components/ScheduleItemsEditor'
-import { SLOT_LABEL, SLOT_TONE, formatSlotDate, formatSlotTime, groupSlotsByDate } from './autoPublishShared'
 
 export default function AutoPublishScheduleDetail() {
   const { scheduleId = '' } = useParams()
@@ -12,7 +10,6 @@ export default function AutoPublishScheduleDetail() {
 
   const [templates, setTemplates] = useState<AvailableTemplate[]>([])
   const [channels, setChannels] = useState<YoutubeChannel[]>([])
-  const [slots, setSlots] = useState<AutoPublishSlot[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [notFound, setNotFound] = useState(false)
 
@@ -21,19 +18,10 @@ export default function AutoPublishScheduleDetail() {
   const [error, setError] = useState<string | null>(null)
   const [savedAt, setSavedAt] = useState<number | null>(null)
 
-  function loadSlots() {
-    // 14 days is enough to read a 14-day A/B hook experiment's results per
-    // schedule/template.
-    getAutoPublishSlots({ days: 14 })
-      .then((all) => setSlots(all.filter((slot) => slot.schedule_id === scheduleId)))
-      .catch(() => setSlots([]))
-  }
-
   useEffect(() => {
     getAutoPublishSchedule(scheduleId)
       .then((schedule) => {
         setForm(schedule)
-        loadSlots()
       })
       .catch((err: unknown) => {
         if (err instanceof ApiError && err.status === 404) setNotFound(true)
@@ -44,13 +32,6 @@ export default function AutoPublishScheduleDetail() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-running on scheduleId change is intentional
   }, [scheduleId])
 
-  useEffect(() => {
-    if (!form) return
-    const interval = window.setInterval(loadSlots, 15000)
-    return () => window.clearInterval(interval)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the time list matters, not the whole form object identity
-  }, [form?.items.map((item) => item.schedule_item_id).join(',')])
-
   async function handleSave() {
     if (!form) return
     setSaving(true)
@@ -59,7 +40,6 @@ export default function AutoPublishScheduleDetail() {
       const { schedule_id, ...body } = form
       const updated = await updateAutoPublishSchedule(schedule_id, body)
       setForm(updated)
-      loadSlots()
       setSavedAt(Date.now())
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Không lưu được schedule.')
@@ -102,6 +82,14 @@ export default function AutoPublishScheduleDetail() {
           </label>
 
           <label className="mt-3 block text-xs text-gray-500">
+            Nền tảng upload
+            <select value={form.platform} onChange={(e) => setForm({ ...form, platform: e.target.value })} className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm">
+              <option value="youtube">YouTube</option>
+              <option value="tiktok">TikTok</option>
+            </select>
+          </label>
+
+          <label className="mt-3 block text-xs text-gray-500">
             Kênh YouTube
             <select
               value={form.channel_id ?? ''}
@@ -137,49 +125,6 @@ export default function AutoPublishScheduleDetail() {
         </div>
       )}
 
-      <section className="mt-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
-        <div className="border-b border-gray-100 px-4 py-3">
-          <h2 className="text-sm font-semibold text-gray-700">Lịch sử video của schedule này (14 ngày gần nhất)</h2>
-        </div>
-        {groupSlotsByDate(slots ?? []).map(([date, dateSlots]) => (
-          <div key={date}>
-            <div className="border-b border-gray-100 bg-gray-50 px-4 py-1.5 text-xs font-semibold text-gray-500">
-              {formatSlotDate(date)}
-            </div>
-            <div className="divide-y divide-gray-100">
-              {dateSlots.map((slot) => (
-                <div key={slot._id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-                  <div className="flex items-center gap-3">
-                    <span className="font-mono text-xs text-gray-500">{slot.slot_time}</span>
-                    {slot.cluster_id && (
-                      <Link to={`/clusters/${encodeURIComponent(slot.cluster_id)}`} className="text-xs text-blue-600 hover:underline">
-                        xem cluster
-                      </Link>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {(slot.status === 'published' || slot.status === 'failed') && slot.updated_at && (
-                      <span className="text-[11px] text-gray-400">{formatSlotTime(slot.updated_at)}</span>
-                    )}
-                    {slot.status === 'failed' && slot.last_error && (
-                      <span className="max-w-xs truncate text-xs text-red-500" title={slot.last_error}>{slot.last_error}</span>
-                    )}
-                    {slot.status === 'published' && slot.youtube_url && (
-                      <a href={slot.youtube_url} target="_blank" rel="noopener" className="text-xs text-blue-600 hover:underline">
-                        YouTube ↗
-                      </a>
-                    )}
-                    <StatusBadge label={SLOT_LABEL[slot.status]} tone={SLOT_TONE[slot.status]} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-        {slots && slots.length === 0 && (
-          <p className="px-4 py-8 text-center text-sm text-gray-400">Chưa có video nào được tạo cho schedule này.</p>
-        )}
-      </section>
     </main>
   )
 }

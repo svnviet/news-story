@@ -48,6 +48,42 @@ def test_skips_cluster_that_already_has_any_video_job():
     assert picked is None
 
 
+def test_skips_cluster_already_reserved_for_the_target_platform():
+    db = _db()
+    _cluster(db, "reserved-for-youtube")
+    _images(db, "reserved-for-youtube", 5)
+    db.cluster_publications.insert_one({
+        "publication_id": "publication-1",
+        "cluster_id": "reserved-for-youtube",
+        "platform": "youtube",
+        "status": "reserved",
+    })
+
+    picked = find_eligible_cluster(
+        db, min_articles=4, min_images=4, excluded_cluster_ids=set(), platform="youtube"
+    )
+
+    assert picked is None
+
+
+def test_publication_on_another_platform_does_not_block_selection():
+    db = _db()
+    _cluster(db, "published-on-tiktok")
+    _images(db, "published-on-tiktok", 5)
+    db.cluster_publications.insert_one({
+        "publication_id": "publication-1",
+        "cluster_id": "published-on-tiktok",
+        "platform": "tiktok",
+        "status": "published",
+    })
+
+    picked = find_eligible_cluster(
+        db, min_articles=4, min_images=4, excluded_cluster_ids=set(), platform="youtube"
+    )
+
+    assert picked == "published-on-tiktok"
+
+
 def test_skips_cluster_with_a_failed_video_job_too():
     """A previously-failed attempt still counts as "already handled" -- the
     worker doesn't auto-retry a cluster a human hasn't looked at."""

@@ -171,6 +171,7 @@ class DashboardService:
         images = self.pipeline.cluster_service.images.list_for_cluster(cluster_id)
         script_plan = self.pipeline.script_plans.get_latest_for_cluster(cluster_id)
         video_job = self.pipeline.video_jobs.get(cluster_id)
+        publications = list(self.db.cluster_publications.find({"cluster_id": cluster_id}).sort("created_at", 1))
         verification = self.pipeline.cluster_service.evaluate_cluster(cluster_id)
         return {
             "cluster": cluster,
@@ -181,5 +182,6 @@ class DashboardService:
             "fact_sheet": legacy_fact_sheet,
             "script_plan": script_plan,
             "video_job": video_job,
+            "publications": publications,
             "verification": verification,
         }

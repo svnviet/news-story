@@ -35,7 +35,7 @@ from datetime import datetime, timedelta, timezone
 
 from pipeline.video import story_plan as story_plan_builder
 from pipeline.video.youtube_metadata import build_youtube_metadata
-from repositories import AutoPublishConfigRepository, AutoPublishSlotRepository
+from repositories import AutoPublishConfigRepository, AutoPublishSlotRepository, ClusterPublicationRepository
 from settings import Config
 
 from .selector import find_eligible_cluster
@@ -55,6 +55,7 @@ class AutoPublishWorker:
         self.db = db
         self.configs = AutoPublishConfigRepository(db)
         self.slots = AutoPublishSlotRepository(db)
+        self.publications = ClusterPublicationRepository(db)
         self.jobs = pipeline.video_jobs
         self.vimo_client = pipeline.vimo_client
         self.youtube_client = pipeline.youtube_client
@@ -231,6 +232,14 @@ class AutoPublishWorker:
         cta_link = self.pipeline.build_youtube_cta_link(cluster_id)
         description, tags = build_youtube_metadata(job, cta_link=cta_link)
 
+        publication = self.publications.reserve(
+            cluster_id, "youtube", destination_id=config.get("channel_id")
+        )
+        if not publication:
+            error = "Cluster already has a YouTube publication"
+            self.slots.update(slot["_id"], {"status": "failed", "last_error": error})
+            return
+
         try:
             yb_job_id = self.youtube_client.publish(
                 cluster_id,
@@ -245,10 +254,12 @@ class AutoPublishWorker:
                 tags=tags,
             )
         except Exception:
+            self.publications.mark_failed(publication["publication_id"], "YouTube publish request failed")
             self.slots.claim(slot["_id"], from_status="uploading", to_status="ready")
             raise
         self.jobs.mark_uploading(cluster_id)
         self.jobs.link_upload_job(cluster_id, yb_job_id)
+        self.publications.mark_uploading(publication["publication_id"], yb_job_id)
         self._bump(counters, "uploads_started", counters_lock)
 
     def _check_upload(self, slot, counters, counters_lock):
@@ -264,9 +275,19 @@ class AutoPublishWorker:
         if pub_job["status"] in self.youtube_client.TERMINAL_STATUSES:
             youtube_url = (pub_job.get("published_video") or {}).get("youtube_url")
             self.jobs.mark_published(cluster_id, youtube_url)
+            publication = self.publications.get(cluster_id, "youtube")
+            if publication:
+                self.publications.mark_published(
+                    publication["publication_id"],
+                    external_post_id=(pub_job.get("published_video") or {}).get("youtube_video_id"),
+                    public_url=youtube_url,
+                )
             self.slots.update(slot["_id"], {"status": "published", "youtube_url": youtube_url})
             self._bump(counters, "published", counters_lock)
         elif pub_job["status"] in self.youtube_client.FAILED_STATUSES:
             self.jobs.mark_upload_failed(cluster_id, f"status={pub_job['status']}")
+            publication = self.publications.get(cluster_id, "youtube")
+            if publication:
+                self.publications.mark_failed(publication["publication_id"], f"status={pub_job['status']}")
             self.slots.update(slot["_id"], {"status": "failed", "last_error": f"status={pub_job['status']}"})
         # else: still uploading/processing -- checked again next tick.

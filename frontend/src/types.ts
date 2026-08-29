@@ -267,7 +267,26 @@ export interface ClusterDetail {
   fact_sheet: FactSheet | null
   script_plan: ScriptPlan | null
   video_job: VideoJob | null
+  publications: ClusterPublication[]
   verification: VerificationResult
+}
+
+export interface ClusterPublication {
+  publication_id: string
+  cluster_id: string
+  platform: string
+  destination_id?: string | null
+  schedule_id?: string | null
+  schedule_item_id?: string | null
+  status: 'reserved' | 'uploading' | 'published' | 'failed' | 'cancelled'
+  attempts: number
+  upload_job_id?: string | null
+  external_post_id?: string | null
+  public_url?: string | null
+  last_error?: string | null
+  created_at: string
+  updated_at: string
+  published_at?: string | null
 }
 
 export interface DashboardStats {
@@ -317,6 +336,7 @@ export interface ScheduleItemConfig {
 export interface ScheduleConfig {
   schedule_id: string
   enabled: boolean
+  platform: string
   // A channel belongs to exactly one schedule aggregate; items cannot override it.
   channel_id: string | null
   items: ScheduleItemConfig[]
@@ -338,9 +358,6 @@ export interface AutoPublishSlot {
   _id: string
   date: string
   slot_time: string
-  schedule_id: string
-  schedule_item_id: string
-  schedule_time_id: string
   status: AutoPublishSlotStatus
   cluster_id: string | null
   // Absent on slots created before this field existed.

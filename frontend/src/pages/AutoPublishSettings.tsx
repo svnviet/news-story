@@ -64,6 +64,7 @@ function ScheduleRow({
           ))
         )}
         <StatusBadge label={schedule.enabled ? 'BẬT' : 'TẮT'} tone={schedule.enabled ? 'green' : 'gray'} />
+        <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold uppercase text-blue-700">{schedule.platform}</span>
         <span className="text-[11px] text-gray-400">
           Channel: {channelName(channels, schedule.channel_id)}
         </span>

@@ -10,6 +10,7 @@ export default function AutoPublishScheduleCreate() {
   const [channels, setChannels] = useState<YoutubeChannel[]>([])
 
   const [enabled, setEnabled] = useState(true)
+  const [platform, setPlatform] = useState('youtube')
   const [items, setItems] = useState<ScheduleItemConfig[]>([])
   const [channelId, setChannelId] = useState('')
   const [saving, setSaving] = useState(false)
@@ -26,6 +27,7 @@ export default function AutoPublishScheduleCreate() {
     try {
       await createAutoPublishSchedule({
         enabled,
+        platform,
         channel_id: channelId || null,
         items,
       })
@@ -47,6 +49,14 @@ export default function AutoPublishScheduleCreate() {
         <label className="flex items-center gap-2 text-sm font-semibold text-gray-900">
           <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="h-4 w-4 rounded border-gray-300" />
           Bật ngay sau khi tạo
+        </label>
+
+        <label className="mt-3 block text-xs text-gray-500">
+          Nền tảng upload
+          <select value={platform} onChange={(e) => setPlatform(e.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm">
+            <option value="youtube">YouTube</option>
+            <option value="tiktok">TikTok</option>
+          </select>
         </label>
 
         <label className="mt-3 block text-xs text-gray-500">

@@ -53,3 +53,21 @@ def test_updating_item_preserves_its_ids():
     assert item["schedule_time_id"] == original["schedule_time_id"]
     assert item["time"] == "09:00"
     assert item["min_articles"] == 6
+
+
+def test_different_schedules_can_use_the_same_time():
+    db = mongomock.MongoClient().db
+    repository = AutoPublishScheduleRepository(db)
+    repository.ensure_indexes()
+    first = repository.create({
+        "enabled": True,
+        "channel_id": None,
+        "items": [{"time": "08:00", "template_id": None, "enabled": True, "min_articles": 4, "min_images": 4}],
+    })
+    second = repository.create({
+        "enabled": True,
+        "channel_id": None,
+        "items": [{"time": "08:00", "template_id": None, "enabled": True, "min_articles": 4, "min_images": 4}],
+    })
+
+    assert first["items"][0]["time"] == second["items"][0]["time"] == "08:00"

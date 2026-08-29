@@ -13,11 +13,16 @@ import uuid
 
 from pipeline.video import story_plan as story_plan_builder
 from pipeline.video.youtube_metadata import build_youtube_metadata
+from repositories import ClusterPublicationRepository
 from settings import Config
 from settings.exceptions import ClusterNotFound
 
 
 class VideoNotReady(Exception):
+    pass
+
+
+class PublicationAlreadyExists(Exception):
     pass
 
 
@@ -28,6 +33,8 @@ class VideoPublishService:
         self.jobs = pipeline.video_jobs
         self.vimo_client = pipeline.vimo_client
         self.youtube_client = pipeline.youtube_client
+        self.publications = ClusterPublicationRepository(db)
+        self.publications.ensure_indexes()
 
     def _generate_script_plan(self, cluster_id):
         fact_sheet = self.pipeline.facts.repository.get_latest(cluster_id)
@@ -158,6 +165,10 @@ class VideoPublishService:
         cta_link = self.pipeline.build_youtube_cta_link(cluster_id)
         description, tags = build_youtube_metadata(job, cta_link=cta_link)
 
+        publication = self.publications.reserve(cluster_id, "youtube", destination_id=channel_id)
+        if not publication:
+            raise PublicationAlreadyExists(f"Cluster {cluster_id!r} already has a YouTube publication")
+
         self.jobs.mark_uploading(cluster_id)
 
         def run():
@@ -175,15 +186,17 @@ class VideoPublishService:
                     tags=tags,
                 )
                 self.jobs.link_upload_job(cluster_id, job_id)
+                self.publications.mark_uploading(publication["publication_id"], job_id)
             except Exception as exc:
                 self.jobs.mark_upload_failed(cluster_id, str(exc))
+                self.publications.mark_failed(publication["publication_id"], exc)
                 return
-            self._poll_upload(cluster_id, job_id)
+            self._poll_upload(cluster_id, job_id, publication["publication_id"])
 
         threading.Thread(target=run, daemon=True).start()
         return job
 
-    def _poll_upload(self, cluster_id, yb_job_id):
+    def _poll_upload(self, cluster_id, yb_job_id, publication_id=None):
         try:
             result = self.youtube_client.poll_publication_job(
                 yb_job_id, lambda pub_job: self.jobs.record_upload_progress(cluster_id, pub_job["status"])
@@ -191,16 +204,27 @@ class VideoPublishService:
             if result["status"] == "PUBLISHED":
                 youtube_url = (result.get("published_video") or {}).get("youtube_url")
                 self.jobs.mark_published(cluster_id, youtube_url)
+                if publication_id:
+                    external_post_id = (result.get("published_video") or {}).get("youtube_video_id")
+                    self.publications.mark_published(
+                        publication_id, external_post_id=external_post_id, public_url=youtube_url
+                    )
             else:
                 self.jobs.mark_upload_failed(cluster_id, f"status={result['status']}")
+                if publication_id:
+                    self.publications.mark_failed(publication_id, f"status={result['status']}")
         except Exception as exc:
             self.jobs.mark_upload_failed(cluster_id, str(exc))
+            if publication_id:
+                self.publications.mark_failed(publication_id, exc)
 
     def continue_upload_polling(self, cluster_id, yb_job_id):
         """Resumes background polling for an in-flight YouTube upload after
         a story-api restart -- mirrors continue_polling for video
         generation. See resume_pending."""
-        threading.Thread(target=self._poll_upload, args=(cluster_id, yb_job_id), daemon=True).start()
+        publication = self.publications.get(cluster_id, "youtube")
+        publication_id = publication.get("publication_id") if publication else None
+        threading.Thread(target=self._poll_upload, args=(cluster_id, yb_job_id, publication_id), daemon=True).start()
 
     def resume_pending(self):
         """Call once at startup (see api/app.py's lifespan). A job stuck in

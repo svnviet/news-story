@@ -17,7 +17,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from services.video_publish_service import VideoNotReady, VideoPublishService
+from services.video_publish_service import PublicationAlreadyExists, VideoNotReady, VideoPublishService
 from settings.exceptions import ClusterNotFound
 from .responses import MongoJSONResponse
 
@@ -195,6 +195,8 @@ def create_video_router(pipeline, db) -> APIRouter:
         try:
             publisher.approve_script(cluster_id)
         except VideoNotReady as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except PublicationAlreadyExists as exc:
             raise HTTPException(409, str(exc)) from exc
         except Exception as exc:
             raise _service_error(exc, "Không duyệt được script") from exc

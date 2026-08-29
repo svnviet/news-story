@@ -55,7 +55,7 @@ export default function ClusterDetail() {
     )
   }
 
-  const { cluster, memberships, landing_url, cta_link, images, fact_sheet, script_plan, video_job, verification } = state.data
+  const { cluster, memberships, landing_url, cta_link, images, fact_sheet, script_plan, video_job, publications = [], verification } = state.data
   const canCreateVideo = Boolean(fact_sheet)
 
   return (
@@ -163,6 +163,33 @@ export default function ClusterDetail() {
 
       <section className="mt-4 flex flex-col gap-3">
         <VideoPipeline clusterId={cluster.cluster_id} videoJob={video_job} canCreate={canCreateVideo} onChanged={() => load(true)} />
+      </section>
+
+      <section className="mt-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+        <h2 className="font-bold text-gray-900">Nền tảng đã đăng</h2>
+        {publications.length === 0 ? (
+          <p className="mt-2 text-sm text-gray-400">Cluster chưa được gửi tới nền tảng nào.</p>
+        ) : (
+          <div className="mt-3 divide-y divide-gray-100">
+            {publications.map((publication) => (
+              <div key={publication.publication_id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                <div>
+                  <span className="font-semibold capitalize text-gray-900">{publication.platform}</span>
+                  {publication.destination_id && <span className="ml-2 text-xs text-gray-400">{publication.destination_id}</span>}
+                  <p className="mt-1 text-xs text-gray-400">{publication.attempts} lần thử</p>
+                </div>
+                <div className="flex items-center gap-3">
+                  {publication.last_error && <span className="max-w-xs truncate text-xs text-red-500">{publication.last_error}</span>}
+                  {publication.public_url && <a href={publication.public_url} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline">Mở bài đăng ↗</a>}
+                  <StatusBadge
+                    label={publication.status.toUpperCase()}
+                    tone={publication.status === 'published' ? 'green' : publication.status === 'failed' ? 'red' : 'blue'}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="mt-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">

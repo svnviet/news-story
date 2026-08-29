@@ -52,11 +52,15 @@ class LegacyAutoPublishConfigRequest(BaseModel):
 
 class ScheduleRequest(BaseModel):
     enabled: bool = True
+    platform: str = "youtube"
     # The channel belongs to the schedule, never to an individual item.
     channel_id: str | None = None
     items: list[ScheduleItemRequest] = Field(default_factory=list)
 
     def validate_items(self, schedules: AutoPublishScheduleRepository | None = None, *, schedule_id: str | None = None) -> None:
+        self.platform = self.platform.strip().lower()
+        if not self.platform:
+            raise HTTPException(422, "Upload platform is required")
         if schedules and self.channel_id:
             owner = schedules.channel_owner(self.channel_id)
             if owner and owner != schedule_id:
@@ -70,10 +74,9 @@ class ScheduleRequest(BaseModel):
                     raise ValueError
             except ValueError:
                 raise HTTPException(422, f"Invalid schedule time {value!r} -- expected HH:MM")
-            key = (value, item.template_id or "short-news")
-            if key in seen:
-                raise HTTPException(422, f"Duplicate schedule item for time {value!r} and template {key[1]!r}")
-            seen.add(key)
+            if value in seen:
+                raise HTTPException(422, f"Duplicate schedule time {value!r}")
+            seen.add(value)
             if item.template_id:
                 ScriptTemplateLoader().load(item.template_id)
 

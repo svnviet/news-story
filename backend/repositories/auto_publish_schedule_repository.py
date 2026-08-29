@@ -28,6 +28,9 @@ class AutoPublishScheduleRepository:
             partialFilterExpression={"channel_id": {"$type": "string"}},
         )
         self.times.create_index("schedule_time_id", unique=True)
+        # A clock time may be reused by different schedules; it is only
+        # unique within one schedule aggregate.
+        self.times.create_index([("schedule_id", 1), ("time", 1)], unique=True)
         self.times.create_index("schedule_id")
         self.items.create_index("schedule_item_id", unique=True)
         self.items.create_index([("schedule_id", 1), ("schedule_time_id", 1)], unique=True)
@@ -42,7 +45,7 @@ class AutoPublishScheduleRepository:
             self._item_view(item)
             for item in self.items.find({"schedule_id": schedule["schedule_id"]}).sort("created_at", 1)
         ]
-        return {**schedule, "items": items}
+        return {"platform": "youtube", **schedule, "items": items}
 
     def list(self):
         return [self._with_items(schedule) for schedule in self.schedules.find().sort("created_at", 1)]

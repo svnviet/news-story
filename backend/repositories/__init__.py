@@ -2,6 +2,7 @@ from .auto_publish_config_repository import AutoPublishConfigRepository
 from .auto_publish_schedule_repository import AutoPublishScheduleRepository
 from .auto_publish_slot_repository import AutoPublishSlotRepository
 from .cluster_repository import ClusterRepository
+from .cluster_publication_repository import ClusterPublicationRepository
 from .clustering_feedback_repository import ClusteringFeedbackRepository
 from .fact_sheet_repository import FactSheetRepository
 from .image_repository import ClusterImageRepository
@@ -15,6 +16,7 @@ from .video_job_repository import VideoJobRepository
 def ensure_indexes(db):
     for repository in (
         ClusterRepository(db),
+        ClusterPublicationRepository(db),
         MembershipRepository(db),
         FactSheetRepository(db),
         ScriptPlanRepository(db),
