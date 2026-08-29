@@ -12,9 +12,10 @@ story-api's own process (see services/auto_publish_worker_loop.py, wired
 into api/app.py's lifespan) -- no separate process or scheduler to run.
 
 Slots are advanced concurrently (bounded by Config.AUTO_PUBLISH_CONCURRENCY,
-default 1) so that if videos_per_day > 1, one slow/stuck slot (a slow
-vimo-ai render check, a hung request) doesn't delay another slot's own
-progress within the same tick. The two transitions that would create a
+default 1) so that with more than one slot today -- multiple items across
+one or more schedules -- one slow/stuck slot (a slow vimo-ai render check,
+a hung request) doesn't delay another slot's own progress within the same
+tick. The two transitions that would create a
 duplicate resource if two workers raced on the same slot (picking a
 cluster + submitting to vimo-ai; starting a YouTube upload) go through
 AutoPublishSlotRepository.claim()'s atomic status swap first -- same
