@@ -360,7 +360,13 @@ export interface AutoPublishSlot {
   slot_time: string
   status: AutoPublishSlotStatus
   cluster_id: string | null
-  // Absent on slots created before this field existed.
+  // Absent on slots created before these fields existed (the legacy
+  // single-schedule model) -- filter defensively rather than assuming
+  // presence.
+  schedule_id?: string
+  schedule_item_id?: string
+  platform?: string
+  channel_id?: string | null
   template_id?: string
   youtube_url?: string | null
   last_error?: string | null

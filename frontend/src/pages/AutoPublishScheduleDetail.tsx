@@ -1,8 +1,24 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ApiError, deleteAutoPublishSchedule, getAutoPublishSchedule, listAutoPublishTemplates, listYoutubeChannels, updateAutoPublishSchedule } from '../api'
-import type { AvailableTemplate, ScheduleConfig, YoutubeChannel } from '../types'
+import { ApiError, deleteAutoPublishSchedule, getAutoPublishSchedule, getAutoPublishSlots, listAutoPublishTemplates, listYoutubeChannels, updateAutoPublishSchedule } from '../api'
+import type { AutoPublishSlot, AutoPublishSlotStatus, AvailableTemplate, ScheduleConfig, YoutubeChannel } from '../types'
 import ScheduleItemsEditor from '../components/ScheduleItemsEditor'
+import StatusBadge from '../components/StatusBadge'
+
+const SLOT_STATUS_TONE: Record<AutoPublishSlotStatus, 'green' | 'amber' | 'red' | 'gray' | 'blue'> = {
+  pending_selection: 'gray',
+  generating: 'blue',
+  ready: 'blue',
+  uploading: 'blue',
+  published: 'green',
+  failed: 'red',
+}
+
+// History days back -- getAutoPublishSlots({days}) returns that many
+// calendar days ending today (see routes_auto_publish.py::list_slots);
+// filtered client-side to this schedule since the endpoint isn't
+// schedule-scoped.
+const HISTORY_DAYS = 14
 
 export default function AutoPublishScheduleDetail() {
   const { scheduleId = '' } = useParams()
@@ -18,6 +34,9 @@ export default function AutoPublishScheduleDetail() {
   const [error, setError] = useState<string | null>(null)
   const [savedAt, setSavedAt] = useState<number | null>(null)
 
+  const [history, setHistory] = useState<AutoPublishSlot[] | null>(null)
+  const [historyError, setHistoryError] = useState<string | null>(null)
+
   useEffect(() => {
     getAutoPublishSchedule(scheduleId)
       .then((schedule) => {
@@ -29,8 +48,17 @@ export default function AutoPublishScheduleDetail() {
       })
     listAutoPublishTemplates().then(setTemplates).catch(() => setTemplates([]))
     listYoutubeChannels().then(setChannels).catch(() => setChannels([]))
+    // Not schedule-scoped server-side -- filtered to this schedule_id below,
+    // once loaded.
+    getAutoPublishSlots({ days: HISTORY_DAYS })
+      .then(setHistory)
+      .catch((err: unknown) => setHistoryError(err instanceof ApiError ? err.message : 'Không tải được lịch sử.'))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-running on scheduleId change is intentional
   }, [scheduleId])
+
+  const scheduleHistory = (history ?? [])
+    .filter((slot) => slot.schedule_id === scheduleId)
+    .sort((a, b) => (a.date === b.date ? b.slot_time.localeCompare(a.slot_time) : b.date.localeCompare(a.date)))
 
   async function handleSave() {
     if (!form) return
@@ -125,6 +153,31 @@ export default function AutoPublishScheduleDetail() {
         </div>
       )}
 
+      <div className="mt-6 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+        <p className="mb-2 text-xs font-semibold text-gray-700">Lịch sử ({HISTORY_DAYS} ngày gần nhất)</p>
+        {historyError && <p className="text-xs text-red-600">{historyError}</p>}
+        {!historyError && history === null && <p className="text-xs text-gray-400">Đang tải…</p>}
+        {!historyError && history !== null && scheduleHistory.length === 0 && (
+          <p className="text-xs text-gray-400">Chưa có lần chạy nào cho schedule này.</p>
+        )}
+        {scheduleHistory.length > 0 && (
+          <div className="space-y-1.5">
+            {scheduleHistory.map((slot) => (
+              <div key={slot._id} className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-100 px-2 py-1.5 text-xs">
+                <span className="font-mono text-gray-500">{slot.date} {slot.slot_time}</span>
+                <StatusBadge label={slot.status} tone={SLOT_STATUS_TONE[slot.status]} />
+                {slot.cluster_id && <span className="text-gray-400">cluster: {slot.cluster_id}</span>}
+                {slot.status === 'published' && slot.youtube_url && (
+                  <a href={slot.youtube_url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+                    Xem video ↗
+                  </a>
+                )}
+                {slot.status === 'failed' && slot.last_error && <span className="text-red-600">{slot.last_error}</span>}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </main>
   )
 }
