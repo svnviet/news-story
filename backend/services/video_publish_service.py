@@ -89,7 +89,7 @@ class VideoPublishService:
             )
             if project["status"] == "COMPLETED":
                 self.jobs.mark_video_ready(cluster_id, self.vimo_client.get_video_project_output(project_id), video_generation_id)
-            elif project["status"] == "SCRIPT_READY" and not project.get("script_approved"):
+            elif project["status"] in self.vimo_client.AWAITING_APPROVAL_STATUSES and not project.get("script_approved"):
                 script = self.vimo_client.get_script(project_id)
                 if script:
                     self.jobs.record_script(cluster_id, script, video_generation_id)

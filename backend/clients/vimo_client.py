@@ -18,6 +18,16 @@ from .dto import (
 
 class VimoClient:
     TERMINAL_STATUSES = {"COMPLETED", "FAILED", "CANCELLED", "SCRIPT_REVIEW_REQUIRED"}
+    # Since vimo-ai's 71e367a, IMAGE_ACQUISITION runs before the approval
+    # gate too (previously only script generation did), so a project now
+    # reaches MEDIA_READY -- not just SCRIPT_READY -- while still awaiting
+    # approval (script_approved stays false either way). Image acquisition
+    # finishes in seconds, so by the time anything here polls again the
+    # status has almost always already moved past SCRIPT_READY -- callers
+    # that only checked for SCRIPT_READY missed the window entirely and got
+    # stuck forever (auto-publish) or timed out after poll_timeout_seconds
+    # (manual upload, via poll_video_project below). Treat both the same.
+    AWAITING_APPROVAL_STATUSES = {"SCRIPT_READY", "MEDIA_READY"}
     # ScriptPlanner.build() calls get_tts_settings() on every script plan
     # (see _effective_words_per_second), but the TTS provider/voice/speed
     # changes rarely -- cache in-process for about a day rather than hitting
@@ -133,7 +143,7 @@ class VimoClient:
             on_update(project)
             if project["status"] in self.TERMINAL_STATUSES:
                 return project
-            if project["status"] == "SCRIPT_READY" and not project["script_approved"]:
+            if project["status"] in self.AWAITING_APPROVAL_STATUSES and not project["script_approved"]:
                 return project
             if time.monotonic() > deadline:
                 raise TimeoutError(f"video-project {project_id} did not finish within {self.poll_timeout_seconds}s")

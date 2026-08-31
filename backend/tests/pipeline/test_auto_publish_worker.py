@@ -136,6 +136,37 @@ def test_full_lifecycle_across_ticks(monkeypatch):
     assert pipeline.video_jobs.get("cluster-1")["status"] == "PUBLISHED"
 
 
+def test_check_generation_approves_from_media_ready_not_just_script_ready(monkeypatch):
+    """Regression: vimo-ai's IMAGE_ACQUISITION runs before the approval gate
+    as of its 71e367a, and finishes in seconds -- so by the time this polls
+    again, status has almost always already moved past SCRIPT_READY to
+    MEDIA_READY while still awaiting approval (script_approved stays false
+    either way). A check for SCRIPT_READY alone missed this window
+    entirely: real production videos got stuck in "generating" forever
+    (auto-publish never approves) or timed out after 20 minutes (manual
+    upload's poll_video_project, see VimoClient.AWAITING_APPROVAL_STATUSES)."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seed_eligible_cluster(db)
+    _enable_publisher(db)
+    worker, pipeline = _build_worker(db, monkeypatch)
+    monkeypatch.setattr(
+        pipeline.vimo_client, "get_video_project",
+        lambda project_id: {"status": "MEDIA_READY", "script_approved": False},
+    )
+    approve_calls = []
+    monkeypatch.setattr(
+        pipeline.vimo_client, "approve_script",
+        lambda project_id, *, idempotency_key: approve_calls.append(project_id),
+    )
+    monkeypatch.setattr(pipeline.vimo_client, "get_script", lambda project_id: None)
+
+    worker.run()  # pending_selection -> generating
+    worker.run()  # generating: sees MEDIA_READY, not yet approved -> must approve
+
+    assert approve_calls == ["vimo-project-1"]
+
+
 def test_disabled_publisher_does_nothing(monkeypatch):
     db = mongomock.MongoClient().db
     ensure_indexes(db)

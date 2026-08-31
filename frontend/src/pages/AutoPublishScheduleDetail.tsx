@@ -166,7 +166,11 @@ export default function AutoPublishScheduleDetail() {
               <div key={slot._id} className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-100 px-2 py-1.5 text-xs">
                 <span className="font-mono text-gray-500">{slot.date} {slot.slot_time}</span>
                 <StatusBadge label={slot.status} tone={SLOT_STATUS_TONE[slot.status]} />
-                {slot.cluster_id && <span className="text-gray-400">cluster: {slot.cluster_id}</span>}
+                {slot.cluster_id && (
+                  <Link to={`/clusters/${slot.cluster_id}`} className="font-mono text-gray-500 hover:text-blue-600 hover:underline">
+                    {slot.cluster_id}
+                  </Link>
+                )}
                 {slot.status === 'published' && slot.youtube_url && (
                   <a href={slot.youtube_url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
                     Xem video ↗
