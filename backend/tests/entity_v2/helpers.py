@@ -8,7 +8,9 @@ def candidate(text, entity_type, source="ner", score=0.55):
 
 def organization_candidate(text, surface):
     start = text.index(surface)
-    return RawCandidate(surface, start, start + len(surface), "ORGANIZATION", "ner", 0.55)
+    return RawCandidate(
+        surface, start, start + len(surface), "ORGANIZATION", "ner", 0.55
+    )
 
 
 class StaticProvider:

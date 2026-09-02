@@ -8,13 +8,23 @@ FIXTURES = Path(__file__).parent
 
 @pytest.mark.test_id("REG-CATALOG-001")
 def test_vietnamese_fixture_bundles_have_complete_risk_shapes():
-    payload = json.loads((FIXTURES / "vietnamese_cases.json").read_text(encoding="utf-8"))
+    payload = json.loads(
+        (FIXTURES / "vietnamese_cases.json").read_text(encoding="utf-8")
+    )
     assert payload["review_status"] == "REVIEWED"
     required = {"positive", "near_positive", "negative", "ambiguous", "missing_anchor"}
     assert len(payload["bundles"]) == 6
     assert all(required <= bundle.keys() for bundle in payload["bundles"])
-    categories = {category for bundle in payload["bundles"] for category in bundle["categories"]}
-    assert {"unicode_nfc_nfd", "passive", "currency", "route", "cross_sentence"} <= categories
+    categories = {
+        category for bundle in payload["bundles"] for category in bundle["categories"]
+    }
+    assert {
+        "unicode_nfc_nfd",
+        "passive",
+        "currency",
+        "route",
+        "cross_sentence",
+    } <= categories
 
 
 @pytest.mark.test_id("REG-CATALOG-002")

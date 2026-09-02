@@ -89,7 +89,10 @@ class EntityTypeResolver:
             stops.append(current_end + dash.start())
         proposed_end = min(stops) if stops else limit
         proposed = text[start:proposed_end].rstrip()
-        if len(re.findall(r"\w+", proposed, re.UNICODE)) > boundary.max_expansion_tokens:
+        if (
+            len(re.findall(r"\w+", proposed, re.UNICODE))
+            > boundary.max_expansion_tokens
+        ):
             return current_end
         return start + len(proposed)
 
@@ -105,24 +108,41 @@ class EntityTypeResolver:
         context_matches = [
             match
             for match in self.matcher.match(text, start, end)
-            if not rules_by_id.get(match.rule_id) or not rules_by_id[match.rule_id].consume_marker
+            if not rules_by_id.get(match.rule_id)
+            or not rules_by_id[match.rule_id].consume_marker
         ]
         ranked = []
         for entity_type, typed_candidates in by_type.items():
-            provider_priority = max((_PROVIDER_PRIORITY.get(candidate.source, 10) for candidate in typed_candidates), default=0)
-            provider_score = max((candidate.score for candidate in typed_candidates), default=0.0)
-            typed_context = [match for match in context_matches if match.entity_type == entity_type]
-            context_priority = max((match.priority for match in typed_context), default=0)
+            provider_priority = max(
+                (
+                    _PROVIDER_PRIORITY.get(candidate.source, 10)
+                    for candidate in typed_candidates
+                ),
+                default=0,
+            )
+            provider_score = max(
+                (candidate.score for candidate in typed_candidates), default=0.0
+            )
+            typed_context = [
+                match for match in context_matches if match.entity_type == entity_type
+            ]
+            context_priority = max(
+                (match.priority for match in typed_context), default=0
+            )
             context_score = max((match.score for match in typed_context), default=0.0)
             ranked.append(
                 {
                     "entity_type": entity_type,
                     "priority": max(provider_priority, context_priority),
                     "score": max(provider_score, context_score),
-                    "context_rule_ids": sorted({match.rule_id for match in typed_context}),
+                    "context_rule_ids": sorted(
+                        {match.rule_id for match in typed_context}
+                    ),
                 }
             )
-        ranked.sort(key=lambda item: (-item["priority"], -item["score"], item["entity_type"]))
+        ranked.sort(
+            key=lambda item: (-item["priority"], -item["score"], item["entity_type"])
+        )
         winner = ranked[0]
         runner_up = ranked[1] if len(ranked) > 1 else None
         ambiguous = bool(
@@ -131,7 +151,10 @@ class EntityTypeResolver:
             and winner["score"] - runner_up["score"] < TYPE_CONFLICT_MARGIN
         )
 
-        role = next((candidate.role_span for candidate in candidates if candidate.role_span), None)
+        role = next(
+            (candidate.role_span for candidate in candidates if candidate.role_span),
+            None,
+        )
         geo = next((candidate.geo for candidate in candidates if candidate.geo), None)
         return {
             "start": start,

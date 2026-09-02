@@ -7,8 +7,7 @@ no underthesea/keybert model download, just regex + small hand-built lists.
 # A compact Vietnamese stopword list -- not exhaustive, tuned for headline/summary text
 # rather than long-form prose. Used only when computing token-overlap similarity, never
 # applied to title_raw/summary_raw themselves (§4 last bullet: never mutate the raw fields).
-VN_STOPWORDS = frozenset(
-    """
+VN_STOPWORDS = frozenset("""
     và là của có cho không đã sẽ đang được các những này đó khi để mà với
     trong ngoài trên dưới từ đến theo về như hay hoặc nhưng nếu thì cũng
     rất còn chỉ vẫn phải nên bị bởi vì do tại nơi sau trước giữa cùng
@@ -17,8 +16,7 @@ VN_STOPWORDS = frozenset(
     ạ à ừ nhé nha thôi vậy đây kia ấy này nọ
     là gì sao nào đâu ai
     theo đó cho biết cho hay
-    """.split()
-)
+    """.split())
 
 # Regex-safe title/role prefixes preceding a capitalized-word run -> "people" entity.
 PERSON_TITLE_PREFIXES = (

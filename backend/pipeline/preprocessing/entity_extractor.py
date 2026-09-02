@@ -1,15 +1,30 @@
 import re
 
-from settings.constants import ORGANIZATION_KEYWORDS, PERSON_TITLE_PREFIXES, VN_PROVINCES
 from domain.source_item import EntitySet
+from settings.constants import (
+    ORGANIZATION_KEYWORDS,
+    PERSON_TITLE_PREFIXES,
+    VN_PROVINCES,
+)
 
 
 class EntityExtractor:
     _person_trailing_noise = {"sáng", "chiều", "tối", "đêm", "ngày", "hôm"}
     _invalid_person_names = {"trung", "trung ương", "thành", "tỉnh", "thành phố"}
-    _date = re.compile(r"\b(?:\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d{1,2}\s+tháng\s+\d{1,2})\b", re.I)
-    _number = re.compile(r"\b\d+(?:[.,]\d+)?(?:\s*(?:%|triệu|tỷ|nghìn|ngàn|đồng|VND|USD))?\b", re.I)
-    _document_prefixes = ("Nghị quyết", "Nghị định", "Quyết định", "Đề án", "Thông tư", "Chỉ thị")
+    _date = re.compile(
+        r"\b(?:\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d{1,2}\s+tháng\s+\d{1,2})\b", re.I
+    )
+    _number = re.compile(
+        r"\b\d+(?:[.,]\d+)?(?:\s*(?:%|triệu|tỷ|nghìn|ngàn|đồng|VND|USD))?\b", re.I
+    )
+    _document_prefixes = (
+        "Nghị quyết",
+        "Nghị định",
+        "Quyết định",
+        "Đề án",
+        "Thông tư",
+        "Chỉ thị",
+    )
     _document = re.compile(
         rf"\b(?:{'|'.join(_document_prefixes)})\s+(?:số\s+)?[\wĐ]*\d[\wĐ./-]*",
         re.I,
@@ -21,10 +36,20 @@ class EntityExtractor:
 
     def extract(self, text: str) -> EntitySet:
         people, person_honorifics = self._people_with_honorifics(text)
-        organizations = self._remove_contained(self._after_prefix(text, ORGANIZATION_KEYWORDS, include_prefix=True))
-        locations = [place for place in VN_PROVINCES if re.search(rf"(?<!\w){re.escape(place)}(?!\w)", text, re.I)]
+        organizations = self._remove_contained(
+            self._after_prefix(text, ORGANIZATION_KEYWORDS, include_prefix=True)
+        )
+        locations = [
+            place
+            for place in VN_PROVINCES
+            if re.search(rf"(?<!\w){re.escape(place)}(?!\w)", text, re.I)
+        ]
         person_names = {name.casefold() for name in people}
-        locations = [location for location in locations if location.casefold() not in person_names]
+        locations = [
+            location
+            for location in locations
+            if location.casefold() not in person_names
+        ]
         return EntitySet(
             people=self._unique(people),
             person_honorifics=person_honorifics,
@@ -32,7 +57,9 @@ class EntityExtractor:
             locations=self._unique(locations),
             numbers=self._unique(self._number.findall(text)),
             dates=self._unique(self._date.findall(text)),
-            documents=self._unique(match.strip(" ,.;:") for match in self._document.findall(text)),
+            documents=self._unique(
+                match.strip(" ,.;:") for match in self._document.findall(text)
+            ),
         )
 
     def _people_with_honorifics(self, text: str) -> tuple[list[str], dict[str, str]]:
@@ -50,7 +77,11 @@ class EntityExtractor:
                 if (
                     not name
                     or name.casefold() in self._invalid_person_names
-                    or (prefix.casefold() == "bí thư" and name.casefold() in {province.casefold() for province in VN_PROVINCES})
+                    or (
+                        prefix.casefold() == "bí thư"
+                        and name.casefold()
+                        in {province.casefold() for province in VN_PROVINCES}
+                    )
                 ):
                     continue
                 people.append(name)
@@ -60,7 +91,9 @@ class EntityExtractor:
         return self._unique(people), honorifics
 
     @classmethod
-    def _after_prefix(cls, text: str, prefixes: tuple[str, ...], include_prefix: bool = False) -> list[str]:
+    def _after_prefix(
+        cls, text: str, prefixes: tuple[str, ...], include_prefix: bool = False
+    ) -> list[str]:
         # Continuation word is either a capitalized token, or one of a small set of
         # lowercase linking syllables that Vietnamese official names commonly use
         # (see _org_connectors). The whole tail is optional so a bare keyword like
@@ -85,5 +118,9 @@ class EntityExtractor:
         return [
             value
             for value in unique
-            if not any(value.casefold() != other.casefold() and other.casefold().startswith(value.casefold()) for other in unique)
+            if not any(
+                value.casefold() != other.casefold()
+                and other.casefold().startswith(value.casefold())
+                for other in unique
+            )
         ]

@@ -15,9 +15,7 @@ class GoogleTrendsService:
         return {"geo": geo, "count": count, "observed_at": observed_at}
 
     def list(self, *, geo=None, active=True, limit=100):
-        return self.repository.list(
-            geo=self._geo(geo), active=active, limit=limit
-        )
+        return self.repository.list(geo=self._geo(geo), active=active, limit=limit)
 
     def _geo(self, value):
         geo = str(value or self.default_geo).strip().upper()

@@ -6,7 +6,6 @@ not classify facts or assign story sections.
 """
 
 import pytest
-
 from pipeline.entity.pipeline import EntityPipeline
 
 from .helpers import evidence
@@ -30,7 +29,10 @@ def test_organization_boundary_does_not_swallow_connector_or_clause_tail(text):
 
     assert organization.entity_type == "ORGANIZATION"
     assert organization.entity_subtype == "GOVERNMENT_BODY"
-    assert all(mention.text not in {"Bộ Công an và", "Bộ Công an Trong đó"} for mention in mentions)
+    assert all(
+        mention.text not in {"Bộ Công an và", "Bộ Công an Trong đó"}
+        for mention in mentions
+    )
 
 
 @pytest.mark.parametrize(
@@ -48,7 +50,9 @@ def test_organization_boundary_does_not_swallow_connector_or_clause_tail(text):
         ),
     ],
 )
-def test_location_inside_government_body_is_nested_not_event_location(text, organization_text, location_text):
+def test_location_inside_government_body_is_nested_not_event_location(
+    text, organization_text, location_text
+):
     mentions = EntityPipeline().extract(evidence(text))
 
     organization = _mention(mentions, organization_text)

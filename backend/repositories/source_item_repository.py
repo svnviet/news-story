@@ -32,16 +32,26 @@ class SourceItemRepository:
         """
         limit = max(1, limit)
         assigned = self._resolved_ids(memberships)
-        source_ids = sorted(value for value in self.collection.distinct("source_id") if value)
+        source_ids = sorted(
+            value for value in self.collection.distinct("source_id") if value
+        )
         queues = {
             source_id: list(
-                self.collection.find({"source_id": source_id, "_id": {"$nin": assigned}}).sort("published_at", -1).limit(limit)
+                self.collection.find(
+                    {"source_id": source_id, "_id": {"$nin": assigned}}
+                )
+                .sort("published_at", -1)
+                .limit(limit)
             )
             for source_id in source_ids
         }
         # Start with the source whose next item is freshest, then round-robin.
         source_ids.sort(
-            key=lambda source_id: queues[source_id][0].get("published_at") if queues[source_id] else _MIN_DATE,
+            key=lambda source_id: (
+                queues[source_id][0].get("published_at")
+                if queues[source_id]
+                else _MIN_DATE
+            ),
             reverse=True,
         )
         selected = []
@@ -60,7 +70,9 @@ class SourceItemRepository:
         permanently marked ineligible (excluded source, no extractable text,
         etc.) so they stop being recounted as "chưa xử lý" forever."""
         assigned = memberships.collection.distinct("source_item_id", {"active": True})
-        ineligible = self.collection.database.cluster_jobs.distinct("source_item_id", {"status": "ineligible"})
+        ineligible = self.collection.database.cluster_jobs.distinct(
+            "source_item_id", {"status": "ineligible"}
+        )
         return assigned + ineligible
 
     def count_unclustered(self, memberships, extra_query=None):
@@ -75,10 +87,17 @@ class SourceItemRepository:
         before re-moving an item that's already elsewhere, instead of moving
         it blind."""
         limit = max(1, min(limit, 50))
-        query = {"title_raw": {"$regex": re.escape(text), "$options": "i"}} if text else {}
-        items = list(self.collection.find(query).sort("published_at", -1).limit(limit * 3))
+        query = (
+            {"title_raw": {"$regex": re.escape(text), "$options": "i"}} if text else {}
+        )
+        items = list(
+            self.collection.find(query).sort("published_at", -1).limit(limit * 3)
+        )
         active_by_item = {
-            m["source_item_id"]: m["cluster_id"] for m in memberships.collection.find({"active": True}, {"source_item_id": 1, "cluster_id": 1})
+            m["source_item_id"]: m["cluster_id"]
+            for m in memberships.collection.find(
+                {"active": True}, {"source_item_id": 1, "cluster_id": 1}
+            )
         }
         results = []
         for item in items:

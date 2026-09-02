@@ -11,7 +11,9 @@ class Config:
     DB_USER = os.environ.get("DB_USER", default="<DB_USER>")
     DB_NAME = os.environ.get("DB_NAME", default="<DB_USER>")
     DB_HOST = os.environ.get("DB_HOST", default="<DB_HOST>")
-    MONGO_URI = f"mongodb://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:27017/{DB_NAME}?authSource=admin"
+    MONGO_URI = (
+        f"mongodb://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:27017/{DB_NAME}?authSource=admin"
+    )
     # Named MongoDB connection targets (settings/db.py:get_db). "core" is the
     # one database everything uses today; every caller currently hardcodes
     # "vn-news" rather than using DB_NAME (which defaults to the placeholder
@@ -49,21 +51,29 @@ class Config:
     # APIs -- fine for local dev, must be locked down before this crosses
     # onto a shared/production host.
     VIMO_AI_URL = os.environ.get("VIMO_AI_URL", default="http://127.0.0.1:8000")
-    YB_INTEGRATION_URL = os.environ.get("YB_INTEGRATION_URL", default="http://127.0.0.1:8002")
+    YB_INTEGRATION_URL = os.environ.get(
+        "YB_INTEGRATION_URL", default="http://127.0.0.1:8002"
+    )
     # news-collection's Flask app -- used by NewsCollectionClient to build the
     # /news/<source_item_key> landing-page link attached to cluster memberships
     # (see clients/news_collection_client.py, services/dashboard_service.py).
-    NEWS_COLLECTION_URL = os.environ.get("NEWS_COLLECTION_URL", default="http://127.0.0.1:5000")
+    NEWS_COLLECTION_URL = os.environ.get(
+        "NEWS_COLLECTION_URL", default="http://127.0.0.1:5000"
+    )
     # This service's own public base URL, as reachable from yb-integration
     # (now off-host, see YB_INTEGRATION_URL above). Used to build a
     # /story-intelligence/clusters/{id}/video/file URL yb-integration can
     # fetch the render from, since it can no longer read vimo-ai's local
     # path directly -- see clients/youtube_integration_client.py.
-    STORY_API_PUBLIC_URL = os.environ.get("STORY_API_PUBLIC_URL", default="http://127.0.0.1:8003")
+    STORY_API_PUBLIC_URL = os.environ.get(
+        "STORY_API_PUBLIC_URL", default="http://127.0.0.1:8003"
+    )
     # LinkFlow (see clients/shortlink_client.py, https://api.lnkfl.sbs/developers).
     # Kept as its own setting (not reused from another *_URL) so switching
     # providers later is a config change, not a code change.
-    SHORTLINK_SERVICE_URL = os.environ.get("SHORTLINK_SERVICE_URL", default="https://api.lnkfl.sbs")
+    SHORTLINK_SERVICE_URL = os.environ.get(
+        "SHORTLINK_SERVICE_URL", default="https://api.lnkfl.sbs"
+    )
     # Bearer token (JWT or lfk_... API key) for LinkFlow -- empty until issued.
     SHORTLINK_API_KEY = os.environ.get("SHORTLINK_API_KEY", default="")
     # Shared volume vimo-ai renders land in (same one yb-integration reads
@@ -72,28 +82,44 @@ class Config:
     # path under this root -- routes_video.py's /video/file route serves it
     # to the browser directly, since story-api is otherwise never given
     # network access to vimo-ai's storage layer.
-    VIMO_ARTIFACT_ROOT = os.environ.get("VIMO_ARTIFACT_ROOT", default="/shared/artifacts")
+    VIMO_ARTIFACT_ROOT = os.environ.get(
+        "VIMO_ARTIFACT_ROOT", default="/shared/artifacts"
+    )
     # How often api/app.py's single StoryPipelineWorker checks scheduled
     # inputs and drains clustering/verification/context queues.
     # Replaces the old standalone story-pipeline container's shell loop.
-    STORY_PIPELINE_INTERVAL_SECONDS = int(os.environ.get("STORY_PIPELINE_INTERVAL_SECONDS", default="1800"))
+    STORY_PIPELINE_INTERVAL_SECONDS = int(
+        os.environ.get("STORY_PIPELINE_INTERVAL_SECONDS", default="1800")
+    )
     # How many category pipelines pipeline/auto_publish/worker.py advances
     # in parallel per tick. Default is 1 -- news-vimo-ai is a single-process
     # worker with no distributed lock (see its README) and its own
     # concurrency is a hardcoded take:10 with no per-render thread cap, so
     # this side deliberately never submits more than one video generation
     # at a time unless that machine is sized and tuned for more.
-    AUTO_PUBLISH_CONCURRENCY = int(os.environ.get("AUTO_PUBLISH_CONCURRENCY", default="1"))
+    AUTO_PUBLISH_CONCURRENCY = int(
+        os.environ.get("AUTO_PUBLISH_CONCURRENCY", default="1")
+    )
     # How often api/app.py runs one AutoPublishWorker.run() tick, in-process
     # -- same "runs automatically as soon as story-api starts" model as
     # STORY_PIPELINE_INTERVAL_SECONDS above, so no separate cron/systemd
     # timer is required. 300s (5 min) matches the granularity slots are
     # advanced at (LEAD_TIME / upload-time precision in worker.py).
-    AUTO_PUBLISH_INTERVAL_SECONDS = int(os.environ.get("AUTO_PUBLISH_INTERVAL_SECONDS", default="300"))
-    GOOGLE_TRENDS_ENABLED = os.environ.get("GOOGLE_TRENDS_ENABLED", "true").strip().lower() in {"1", "true", "yes"}
+    AUTO_PUBLISH_INTERVAL_SECONDS = int(
+        os.environ.get("AUTO_PUBLISH_INTERVAL_SECONDS", default="300")
+    )
+    GOOGLE_TRENDS_ENABLED = os.environ.get(
+        "GOOGLE_TRENDS_ENABLED", "true"
+    ).strip().lower() in {"1", "true", "yes"}
     GOOGLE_TRENDS_GEO = os.environ.get("GOOGLE_TRENDS_GEO", "VN").strip().upper()
-    GOOGLE_TRENDS_INTERVAL_SECONDS = int(os.environ.get("GOOGLE_TRENDS_INTERVAL_SECONDS", "1800"))
-    GOOGLE_TRENDS_TIMEOUT_SECONDS = float(os.environ.get("GOOGLE_TRENDS_TIMEOUT_SECONDS", "20"))
+    GOOGLE_TRENDS_INTERVAL_SECONDS = int(
+        os.environ.get("GOOGLE_TRENDS_INTERVAL_SECONDS", "1800")
+    )
+    GOOGLE_TRENDS_TIMEOUT_SECONDS = float(
+        os.environ.get("GOOGLE_TRENDS_TIMEOUT_SECONDS", "20")
+    )
     LOG_LEVEL = logging.DEBUG
     LOG_FORMAT = "('%(asctime)s - %(levelname)s - %(message)s')"
-    logging.basicConfig(level=LOG_LEVEL, format=LOG_FORMAT, handlers=[logging.StreamHandler()])
+    logging.basicConfig(
+        level=LOG_LEVEL, format=LOG_FORMAT, handlers=[logging.StreamHandler()]
+    )

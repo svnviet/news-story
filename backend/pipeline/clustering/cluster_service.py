@@ -3,23 +3,23 @@ import uuid
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
+from domain.source_item import SourceItem
+from pipeline.images import ClusterImageCollector
+from pipeline.preprocessing import VietnameseKeywordExtractor, VietnameseNormalizer
+from pipeline.trending.google_trend_matcher import GoogleTrendMatcher
+from pipeline.trending.trend_calculator import TrendCalculator
+from pipeline.trending.trend_service import TrendService
+from repositories import ClusterImageRepository
+from services.content_intelligence import ContentTypeDetector, SyndicationDetector
+from services.snapshot_service import SnapshotService
 from settings.config import (
     AUTO_MERGE_THRESHOLD,
     CLUSTER_COHESION_THRESHOLD,
     CLUSTER_INACTIVITY_HOURS,
-    REVIEW_THRESHOLD,
     GOOGLE_TRENDS_WEIGHT,
+    REVIEW_THRESHOLD,
 )
-from domain.source_item import SourceItem
 from settings.exceptions import ClusterNotFound, SourceItemNotFound
-from pipeline.images import ClusterImageCollector
-from pipeline.preprocessing import VietnameseKeywordExtractor, VietnameseNormalizer
-from repositories import ClusterImageRepository
-from services.content_intelligence import ContentTypeDetector, SyndicationDetector
-from services.snapshot_service import SnapshotService
-from pipeline.trending.trend_calculator import TrendCalculator
-from pipeline.trending.trend_service import TrendService
-from pipeline.trending.google_trend_matcher import GoogleTrendMatcher
 
 from .candidate_finder import CandidateFinder
 from .similarity_calculator import SimilarityCalculator
@@ -27,17 +27,30 @@ from .similarity_calculator import SimilarityCalculator
 
 class ClusterService:
     def __init__(
-        self, sources, clusters, memberships, content_types=None, syndication=None, trend_service=None, images=None, clustering_feedback=None
+        self,
+        sources,
+        clusters,
+        memberships,
+        content_types=None,
+        syndication=None,
+        trend_service=None,
+        images=None,
+        clustering_feedback=None,
     ):
         self.sources, self.clusters, self.memberships = sources, clusters, memberships
-        self.normalizer, self.similarity = VietnameseNormalizer(), SimilarityCalculator()
+        self.normalizer, self.similarity = (
+            VietnameseNormalizer(),
+            SimilarityCalculator(),
+        )
         self.keyword_extractor = VietnameseKeywordExtractor(top_n=8)
         self.candidates = CandidateFinder(clusters)
         db = sources.collection.database
         self.snapshots = SnapshotService(db)
         self.content_types = content_types or ContentTypeDetector()
         self.syndication = syndication or SyndicationDetector()
-        self.trend_service = trend_service or TrendService(clusters, memberships, TrendCalculator())
+        self.trend_service = trend_service or TrendService(
+            clusters, memberships, TrendCalculator()
+        )
         self.google_trends = GoogleTrendMatcher(db)
         self.images = images or ClusterImageCollector(db, ClusterImageRepository(db))
         # Optional: when set, manual add/remove membership actions log a
@@ -48,7 +61,9 @@ class ClusterService:
 
     def enrich(self, raw: dict) -> SourceItem:
         payload = dict(raw)
-        payload["content_text"] = payload.get("content_text") or self.snapshots.clean_text(self.snapshots.get(payload))
+        payload["content_text"] = payload.get(
+            "content_text"
+        ) or self.snapshots.clean_text(self.snapshots.get(payload))
         item = SourceItem.model_validate(payload)
         item.title_enriched = self.normalizer.normalize(item.title_raw)
         item.summary_enriched = self.normalizer.normalize(item.summary_raw)
@@ -73,7 +88,9 @@ class ClusterService:
             for trend_cluster_id in self.google_trends.cluster_ids(
                 trend_match["trend"]["trend_id"]
             ):
-                candidate = self.find_matching_cluster(item, cluster_id=trend_cluster_id)
+                candidate = self.find_matching_cluster(
+                    item, cluster_id=trend_cluster_id
+                )
                 if not candidate:
                     continue
                 candidate["organic_score"] = candidate["score"]
@@ -97,8 +114,14 @@ class ClusterService:
             if trend_cluster_matches
             else self.find_matching_cluster(item)
         )
-        if match and match["score"] >= AUTO_MERGE_THRESHOLD and match["auto_merge_eligible"]:
-            self.add_item_to_cluster(match["cluster_id"], item, match["score"], "automatic", match)
+        if (
+            match
+            and match["score"] >= AUTO_MERGE_THRESHOLD
+            and match["auto_merge_eligible"]
+        ):
+            self.add_item_to_cluster(
+                match["cluster_id"], item, match["score"], "automatic", match
+            )
             action, cluster_id = "joined", match["cluster_id"]
         elif match and match["score"] >= REVIEW_THRESHOLD:
             cluster = self.create_cluster(item, assignment_status="review_required")
@@ -126,9 +149,15 @@ class ClusterService:
 
     def find_matching_cluster(self, item: SourceItem, cluster_id=None):
         best = None
-        candidates = [self.clusters.get(cluster_id)] if cluster_id else self.candidates.find(item)
+        candidates = (
+            [self.clusters.get(cluster_id)]
+            if cluster_id
+            else self.candidates.find(item)
+        )
         for cluster in (candidate for candidate in candidates if candidate):
-            members = self.memberships.list_for_cluster(cluster["cluster_id"], include_items=True)
+            members = self.memberships.list_for_cluster(
+                cluster["cluster_id"], include_items=True
+            )
             comparison_members = self._comparison_members(cluster, members)
             results = []
             for member in comparison_members:
@@ -138,20 +167,32 @@ class ClusterService:
                 results.append(
                     {
                         "source_item_id": member["_id"],
-                        "is_representative": member["_id"] == cluster.get("representative_item_id"),
+                        "is_representative": member["_id"]
+                        == cluster.get("representative_item_id"),
                         **result.model_dump(),
                     }
                 )
             if not results:
                 continue
             scores = [result["score"] for result in results]
-            representative = next((result for result in results if result["is_representative"]), results[0])
+            representative = next(
+                (result for result in results if result["is_representative"]),
+                results[0],
+            )
             eligible = [result for result in results if result["auto_merge_eligible"]]
-            cluster_score = round(0.45 * max(scores) + 0.30 * representative["score"] + 0.25 * (sum(scores) / len(scores)), 4)
+            cluster_score = round(
+                0.45 * max(scores)
+                + 0.30 * representative["score"]
+                + 0.25 * (sum(scores) / len(scores)),
+                4,
+            )
             # A multi-member cluster requires support from more than one core
             # member. This prevents A~B~C chains where A and C are unrelated.
             cohesion_passed = (
-                bool(eligible) if len(results) == 1 else len(eligible) >= 2 and sum(scores) / len(scores) >= REVIEW_THRESHOLD
+                bool(eligible)
+                if len(results) == 1
+                else len(eligible) >= 2
+                and sum(scores) / len(scores) >= REVIEW_THRESHOLD
             )
             candidate = {
                 "cluster_id": cluster["cluster_id"],
@@ -166,8 +207,12 @@ class ClusterService:
                     "maximum_similarity": round(max(scores), 4),
                 },
                 "member_comparisons": results,
-                "reason_codes": sorted({code for result in eligible for code in result["reason_codes"]}),
-                "contradictions": sorted({code for result in results for code in result["contradictions"]}),
+                "reason_codes": sorted(
+                    {code for result in eligible for code in result["reason_codes"]}
+                ),
+                "contradictions": sorted(
+                    {code for result in results for code in result["contradictions"]}
+                ),
             }
             if not best or candidate["score"] > best["score"]:
                 best = candidate
@@ -178,13 +223,19 @@ class ClusterService:
         if not members:
             return []
         representative_id = cluster.get("representative_item_id")
-        representative = next((member for member in members if member["_id"] == representative_id), None)
+        representative = next(
+            (member for member in members if member["_id"] == representative_id), None
+        )
         recent = sorted(
             members,
-            key=lambda member: member["published_at"].timestamp() if member.get("published_at") else 0,
+            key=lambda member: (
+                member["published_at"].timestamp() if member.get("published_at") else 0
+            ),
             reverse=True,
         )[:3]
-        strongest = sorted(members, key=lambda member: member.get("similarity_score", 0), reverse=True)[:2]
+        strongest = sorted(
+            members, key=lambda member: member.get("similarity_score", 0), reverse=True
+        )[:2]
         selected = ([representative] if representative else []) + recent + strongest
         return list({member["_id"]: member for member in selected if member}.values())
 
@@ -200,7 +251,11 @@ class ClusterService:
             "source_ids": [item.source_id],
             "article_count": 1,
             "representative_item_id": item.id,
-            "entities": {"people": entities.people, "organizations": entities.organizations, "locations": entities.locations},
+            "entities": {
+                "people": entities.people,
+                "organizations": entities.organizations,
+                "locations": entities.locations,
+            },
             "keywords": item.title_enriched.important_tokens,
             "candidate_tokens": item.title_enriched.important_tokens,
             "first_published_at": item.published_at,
@@ -222,7 +277,9 @@ class ClusterService:
         self.add_item_to_cluster(cluster["cluster_id"], item, 1.0, assignment_status)
         return cluster
 
-    def add_item_to_cluster(self, cluster_id, item, score=1.0, status="automatic", evidence=None):
+    def add_item_to_cluster(
+        self, cluster_id, item, score=1.0, status="automatic", evidence=None
+    ):
         if not self.clusters.get(cluster_id):
             raise ClusterNotFound(cluster_id)
         if not isinstance(item, SourceItem):
@@ -253,15 +310,25 @@ class ClusterService:
         entities = {
             key: list(
                 dict.fromkeys(
-                    value for m in members for value in self.normalizer.normalize(self._entity_text(m)).entities.model_dump()[key]
+                    value
+                    for m in members
+                    for value in self.normalizer.normalize(
+                        self._entity_text(m)
+                    ).entities.model_dump()[key]
                 )
             )
             for key in ("people", "organizations", "locations")
         }
-        keyword_text = ". ".join(m.get("title_raw", "") for m in members if m.get("title_raw"))
+        keyword_text = ". ".join(
+            m.get("title_raw", "") for m in members if m.get("title_raw")
+        )
         keywords = self.keyword_extractor.extract(keyword_text)
         candidate_tokens = [
-            token for member in members for token in self.normalizer.normalize(member.get("title_raw", "")).important_tokens
+            token
+            for member in members
+            for token in self.normalizer.normalize(
+                member.get("title_raw", "")
+            ).important_tokens
         ]
         representative, cluster_cohesion = self._select_representative(members)
         times = [m["published_at"] for m in members]
@@ -302,13 +369,18 @@ class ClusterService:
 
     def _select_representative(self, members: list[dict]) -> tuple[dict, dict]:
         if len(members) == 1:
-            return members[0], {"average_pair_similarity": 1.0, "minimum_pair_similarity": 1.0}
+            return members[0], {
+                "average_pair_similarity": 1.0,
+                "minimum_pair_similarity": 1.0,
+            }
         enriched = {member["_id"]: self.enrich(member) for member in members}
         scores = {member["_id"]: [] for member in members}
         all_scores = []
         for index, left in enumerate(members):
             for right in members[index + 1 :]:
-                score = self.similarity.calculate(enriched[left["_id"]], enriched[right["_id"]]).score
+                score = self.similarity.calculate(
+                    enriched[left["_id"]], enriched[right["_id"]]
+                ).score
                 scores[left["_id"]].append(score)
                 scores[right["_id"]].append(score)
                 all_scores.append(score)
@@ -342,14 +414,20 @@ class ClusterService:
         pair_scores, contradictions = [], set()
         for index, left in enumerate(members):
             for right in members[index + 1 :]:
-                result = self.similarity.calculate(enriched[left["_id"]], enriched[right["_id"]])
+                result = self.similarity.calculate(
+                    enriched[left["_id"]], enriched[right["_id"]]
+                )
                 pair_scores.append(result.score)
                 contradictions.update(result.contradictions)
                 if result.auto_merge_eligible and result.score >= AUTO_MERGE_THRESHOLD:
                     support[left["_id"]] += 1
                     support[right["_id"]] += 1
         average = sum(pair_scores) / len(pair_scores)
-        unsupported = [str(source_item_id) for source_item_id, count in support.items() if count == 0]
+        unsupported = [
+            str(source_item_id)
+            for source_item_id, count in support.items()
+            if count == 0
+        ]
         reasons = []
         if average < CLUSTER_COHESION_THRESHOLD:
             reasons.append("LOW_AVERAGE_COHESION")
@@ -376,7 +454,12 @@ class ClusterService:
         items = self.memberships.list_for_cluster(cluster_id, include_items=True)
         for item in items:
             item["snapshot_text"] = self.snapshots.clean_text(self.snapshots.get(item))
-            item.update(self.content_types.detect(item.get("title_raw", ""), item["snapshot_text"] or item.get("summary_raw", "")))
+            item.update(
+                self.content_types.detect(
+                    item.get("title_raw", ""),
+                    item["snapshot_text"] or item.get("summary_raw", ""),
+                )
+            )
         self.syndication.group(items)
         db = self.sources.collection.database
         for item in items:
@@ -390,7 +473,12 @@ class ClusterService:
                 content_intelligence["version"] = version
             db.source_items.update_one(
                 {"_id": item["_id"]},
-                {"$set": {"syndication_group_id": item["syndication_group_id"], "content_intelligence": content_intelligence}},
+                {
+                    "$set": {
+                        "syndication_group_id": item["syndication_group_id"],
+                        "content_intelligence": content_intelligence,
+                    }
+                },
             )
         independent_count = len({item["syndication_group_id"] for item in items})
         trend_eligible = any(item["trend_eligible"] for item in items)
@@ -414,19 +502,34 @@ class ClusterService:
     def _representative_quality(self, member: dict) -> tuple[int, int]:
         """Prefer an informative title as the cluster grows."""
         enriched = self.normalizer.normalize(member.get("title_raw", ""))
-        entity_count = len(enriched.entities.people + enriched.entities.organizations + enriched.entities.locations)
-        return (entity_count * 3 + len(set(enriched.important_tokens)), len(enriched.normalized))
+        entity_count = len(
+            enriched.entities.people
+            + enriched.entities.organizations
+            + enriched.entities.locations
+        )
+        return (
+            entity_count * 3 + len(set(enriched.important_tokens)),
+            len(enriched.normalized),
+        )
 
     @staticmethod
     def _entity_text(member: dict) -> str:
         summary = member.get("summary_raw", "")
-        first_summary_sentence = re.split(r"(?<=[.!?])\s+", summary, maxsplit=1)[0] if summary else ""
-        return " ".join(part for part in (member.get("title_raw", ""), first_summary_sentence) if part)
+        first_summary_sentence = (
+            re.split(r"(?<=[.!?])\s+", summary, maxsplit=1)[0] if summary else ""
+        )
+        return " ".join(
+            part
+            for part in (member.get("title_raw", ""), first_summary_sentence)
+            if part
+        )
 
     def move_item_between_clusters(self, item_id, target_cluster_id):
         old = self.memberships.get_active_for_item(item_id)
         self.memberships.move(item_id, target_cluster_id)
-        self._record_membership_feedback(target_cluster_id, item_id, label=True, action="manual-add")
+        self._record_membership_feedback(
+            target_cluster_id, item_id, label=True, action="manual-add"
+        )
         if old:
             self.recalculate_cluster_metadata(old["cluster_id"])
         return self.recalculate_cluster_metadata(target_cluster_id)
@@ -435,7 +538,9 @@ class ClusterService:
         old = self.memberships.get_active_for_item(item_id)
         if not old:
             raise SourceItemNotFound(str(item_id))
-        self._record_membership_feedback(old["cluster_id"], item_id, label=False, action="manual-remove")
+        self._record_membership_feedback(
+            old["cluster_id"], item_id, label=False, action="manual-remove"
+        )
         self.memberships.remove(item_id, reason)
         return self.recalculate_cluster_metadata(old["cluster_id"])
 
@@ -447,20 +552,37 @@ class ClusterService:
         if not self.clustering_feedback:
             return
         item_id = str(item_id)
-        members = [m for m in self.memberships.list_for_cluster(cluster_id, include_items=True) if str(m["source_item_id"]) != item_id]
+        members = [
+            m
+            for m in self.memberships.list_for_cluster(cluster_id, include_items=True)
+            if str(m["source_item_id"]) != item_id
+        ]
         item_raw = self.sources.get(item_id)
         if not members or not item_raw:
             return
         enriched_item = self.enrich(item_raw)
-        pair_results = [(member["source_item_id"], self.similarity.calculate(enriched_item, self.enrich(member))) for member in members]
-        self.clustering_feedback.record_pairs(cluster_id, item_id, pair_results, label, action)
+        pair_results = [
+            (
+                member["source_item_id"],
+                self.similarity.calculate(enriched_item, self.enrich(member)),
+            )
+            for member in members
+        ]
+        self.clustering_feedback.record_pairs(
+            cluster_id, item_id, pair_results, label, action
+        )
 
     def merge_clusters(self, source_cluster_id, target_cluster_id):
         if source_cluster_id == target_cluster_id:
             return self.clusters.get(target_cluster_id)
         self.memberships.merge(source_cluster_id, target_cluster_id)
         self.clusters.update(
-            source_cluster_id, {"status": "merged", "merged_into": target_cluster_id, "updated_at": datetime.now(timezone.utc)}
+            source_cluster_id,
+            {
+                "status": "merged",
+                "merged_into": target_cluster_id,
+                "updated_at": datetime.now(timezone.utc),
+            },
         )
         return self.recalculate_cluster_metadata(target_cluster_id)
 
@@ -472,5 +594,9 @@ class ClusterService:
         # own published_at is old.
         cutoff = datetime.now(timezone.utc) - timedelta(hours=CLUSTER_INACTIVITY_HOURS)
         return self.clusters.collection.update_many(
-            {"status": {"$in": ["developing", "active"]}, "last_added_at": {"$lt": cutoff}}, {"$set": {"status": "closed"}}
+            {
+                "status": {"$in": ["developing", "active"]},
+                "last_added_at": {"$lt": cutoff},
+            },
+            {"$set": {"status": "closed"}},
         ).modified_count

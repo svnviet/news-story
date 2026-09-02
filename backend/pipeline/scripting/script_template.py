@@ -1,7 +1,6 @@
 from pathlib import Path
 
 import yaml
-
 from settings.exceptions import TemplateNotFound
 
 
@@ -23,7 +22,11 @@ class ScriptTemplateLoader:
             raise TemplateNotFound(template_id)
         with path.open(encoding="utf-8") as stream:
             template = yaml.safe_load(stream)
-        overlay_path = self.directory / "categories" / f"{category_id}.yaml" if category_id else None
+        overlay_path = (
+            self.directory / "categories" / f"{category_id}.yaml"
+            if category_id
+            else None
+        )
         if overlay_path and overlay_path.is_file():
             with overlay_path.open(encoding="utf-8") as stream:
                 overlay = yaml.safe_load(stream) or {}
@@ -38,6 +41,11 @@ class ScriptTemplateLoader:
             # missing/wrong, so this must degrade to the base template
             # silently, which a missing or section-less overlay file already
             # does for free).
-            for section_name, section_overlay in (overlay.get("sections") or {}).items():
-                template["sections"][section_name] = {**template["sections"].get(section_name, {}), **section_overlay}
+            for section_name, section_overlay in (
+                overlay.get("sections") or {}
+            ).items():
+                template["sections"][section_name] = {
+                    **template["sections"].get(section_name, {}),
+                    **section_overlay,
+                }
         return template

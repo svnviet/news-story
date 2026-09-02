@@ -8,7 +8,9 @@ class GoogleTrendMatchRepository:
     def ensure_indexes(self):
         self.collection.create_index([("trend_id", 1), ("cluster_id", 1)], unique=True)
         self.collection.create_index([("cluster_id", 1), ("active", 1)])
-        self.collection.create_index([("trend_id", 1), ("active", 1), ("match_score", -1)])
+        self.collection.create_index(
+            [("trend_id", 1), ("active", 1), ("match_score", -1)]
+        )
 
     def cluster_ids_for_trend(self, trend_id, limit=100):
         return [
@@ -43,10 +45,14 @@ class GoogleTrendMatchRepository:
             },
             upsert=True,
         )
-        return self.collection.find_one({"trend_id": trend["trend_id"], "cluster_id": cluster_id})
+        return self.collection.find_one(
+            {"trend_id": trend["trend_id"], "cluster_id": cluster_id}
+        )
 
     def keywords_for_cluster(self, cluster_id):
         return [
             item["keyword"]
-            for item in self.collection.find({"cluster_id": cluster_id, "active": True}).sort("match_score", -1)
+            for item in self.collection.find(
+                {"cluster_id": cluster_id, "active": True}
+            ).sort("match_score", -1)
         ]

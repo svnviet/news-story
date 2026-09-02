@@ -17,7 +17,9 @@ class ShortlinkService:
 
     def _get_client(self):
         if self._client is None:
-            self._client = ShortlinkClient(Config.SHORTLINK_SERVICE_URL, Config.SHORTLINK_API_KEY)
+            self._client = ShortlinkClient(
+                Config.SHORTLINK_SERVICE_URL, Config.SHORTLINK_API_KEY
+            )
         return self._client
 
     def get_or_create(self, cluster_id, long_url) -> str:
@@ -27,6 +29,10 @@ class ShortlinkService:
         client = self._get_client()
         result = client.create(long_url)
         record = self.repository.create(
-            cluster_id, long_url, result["short_url"], client.http.base_url, code=result.get("code")
+            cluster_id,
+            long_url,
+            result["short_url"],
+            client.http.base_url,
+            code=result.get("code"),
         )
         return record["short_url"]

@@ -43,16 +43,26 @@ class EvidenceUnitBuilder:
             paragraph_index = 0
             for p_start, p_end in self._paragraph_spans(text):
                 sentence_index = 0
-                for sentence_index, (rel_start, rel_end) in enumerate(self._sentence_spans(text[p_start:p_end])):
+                for sentence_index, (rel_start, rel_end) in enumerate(
+                    self._sentence_spans(text[p_start:p_end])
+                ):
                     sentence_text = text[p_start + rel_start : p_start + rel_end]
-                    for chunk_index, (chunk_text, chunk_start, chunk_end) in enumerate(self._chunk_if_long(sentence_text)):
+                    for chunk_index, (chunk_text, chunk_start, chunk_end) in enumerate(
+                        self._chunk_if_long(sentence_text)
+                    ):
                         if not self._is_meaningful(chunk_text):
                             continue
                         start = section_start + p_start + rel_start + chunk_start
                         end = section_start + p_start + rel_start + chunk_end
                         units.append(
                             EvidenceUnit(
-                                evidence_id=self._evidence_id(source_item_id, extractor_version, start, end, chunk_text),
+                                evidence_id=self._evidence_id(
+                                    source_item_id,
+                                    extractor_version,
+                                    start,
+                                    end,
+                                    chunk_text,
+                                ),
                                 source_item_id=source_item_id,
                                 article_extraction_id=article_extraction_id,
                                 cluster_id=cluster_id,
@@ -130,8 +140,12 @@ class EvidenceUnitBuilder:
         return not (len(text.split()) <= 20 and lowered.startswith(navigation_markers))
 
     @staticmethod
-    def _evidence_id(source_item_id, extractor_version: str, start: int, end: int, text: str) -> str:
-        digest = hashlib.sha256(f"{source_item_id}|{extractor_version}|{start}|{end}|{text}".encode()).hexdigest()
+    def _evidence_id(
+        source_item_id, extractor_version: str, start: int, end: int, text: str
+    ) -> str:
+        digest = hashlib.sha256(
+            f"{source_item_id}|{extractor_version}|{start}|{end}|{text}".encode()
+        ).hexdigest()
         return f"ev_{digest[:24]}"
 
     @staticmethod
@@ -141,5 +155,9 @@ class EvidenceUnitBuilder:
     @staticmethod
     def _chain(units: list[EvidenceUnit]) -> None:
         for index, unit in enumerate(units):
-            unit.previous_evidence_id = units[index - 1].evidence_id if index > 0 else None
-            unit.next_evidence_id = units[index + 1].evidence_id if index + 1 < len(units) else None
+            unit.previous_evidence_id = (
+                units[index - 1].evidence_id if index > 0 else None
+            )
+            unit.next_evidence_id = (
+                units[index + 1].evidence_id if index + 1 < len(units) else None
+            )

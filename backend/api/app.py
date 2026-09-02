@@ -14,23 +14,22 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-
-from settings.exceptions import StoryIntelligenceError
-from settings import Config
-from settings.db import get_db
 from services.auto_publish_worker_loop import run_auto_publish_worker_forever
+from services.google_trends_worker_loop import run_google_trends_worker_forever
 from services.story_api_services import StoryApiServices
 from services.story_pipeline_worker_loop import run_story_pipeline_worker_forever
 from services.video_publish_service import VideoPublishService
-from services.google_trends_worker_loop import run_google_trends_worker_forever
+from settings import Config
+from settings.db import get_db
+from settings.exceptions import StoryIntelligenceError
 
 from . import create_router
 from .responses import MongoJSONResponse
 from .routes_auto_publish import create_auto_publish_router
 from .routes_dashboard import create_dashboard_router
+from .routes_google_trends import create_google_trends_router
 from .routes_verification import create_verification_router
 from .routes_video import create_video_router
-from .routes_google_trends import create_google_trends_router
 
 config = Config()
 
@@ -74,7 +73,9 @@ async def lifespan(app: FastAPI):
     # it just finds nothing to do when every schedule is disabled. See
     # services/auto_publish_worker_loop.py.
     auto_publish_task = asyncio.create_task(
-        run_auto_publish_worker_forever(story_services, db, config.AUTO_PUBLISH_INTERVAL_SECONDS)
+        run_auto_publish_worker_forever(
+            story_services, db, config.AUTO_PUBLISH_INTERVAL_SECONDS
+        )
     )
     google_trends_task = None
     if config.GOOGLE_TRENDS_ENABLED:
@@ -91,10 +92,18 @@ async def lifespan(app: FastAPI):
         google_trends_task.cancel()
 
 
-app = FastAPI(title="story_intelligence", default_response_class=MongoJSONResponse, lifespan=lifespan)
+app = FastAPI(
+    title="story_intelligence",
+    default_response_class=MongoJSONResponse,
+    lifespan=lifespan,
+)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"] if config.STORY_API_CORS_ORIGINS == "*" else config.STORY_API_CORS_ORIGINS.split(","),
+    allow_origins=(
+        ["*"]
+        if config.STORY_API_CORS_ORIGINS == "*"
+        else config.STORY_API_CORS_ORIGINS.split(",")
+    ),
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -106,7 +115,9 @@ def handle_not_found(request: Request, exc: StoryIntelligenceError):
     # SourceItemNotFound, TemplateNotFound) represents a missing resource --
     # without this handler, e.g. an invalid template_id on generate-script
     # (routes_fact_sheets.py) surfaces as an unhandled 500 instead of a 404.
-    return MongoJSONResponse({"detail": str(exc) or type(exc).__name__}, status_code=404)
+    return MongoJSONResponse(
+        {"detail": str(exc) or type(exc).__name__}, status_code=404
+    )
 
 
 @app.exception_handler(Exception)
@@ -124,8 +135,12 @@ def handle_unexpected_error(request: Request, exc: Exception):
     # wiring them into ServerErrorMiddleware, which sits OUTSIDE all user
     # middleware (including CORSMiddleware) in the stack. So this response
     # needs its CORS header set by hand.
-    logging.getLogger(__name__).exception("Unhandled error in %s %s", request.method, request.url.path)
-    response = MongoJSONResponse({"detail": str(exc) or type(exc).__name__}, status_code=500)
+    logging.getLogger(__name__).exception(
+        "Unhandled error in %s %s", request.method, request.url.path
+    )
+    response = MongoJSONResponse(
+        {"detail": str(exc) or type(exc).__name__}, status_code=500
+    )
     origin = request.headers.get("origin")
     if config.STORY_API_CORS_ORIGINS == "*":
         response.headers["Access-Control-Allow-Origin"] = "*"
@@ -136,11 +151,20 @@ def handle_unexpected_error(request: Request, exc: Exception):
 
 
 app.include_router(create_router(story_services), dependencies=[Depends(verify_token)])
-app.include_router(create_dashboard_router(story_services), dependencies=[Depends(verify_token)])
-app.include_router(create_verification_router(story_services), dependencies=[Depends(verify_token)])
-app.include_router(create_video_router(story_services, db), dependencies=[Depends(verify_token)])
+app.include_router(
+    create_dashboard_router(story_services), dependencies=[Depends(verify_token)]
+)
+app.include_router(
+    create_verification_router(story_services), dependencies=[Depends(verify_token)]
+)
+app.include_router(
+    create_video_router(story_services, db), dependencies=[Depends(verify_token)]
+)
 app.include_router(create_auto_publish_router(db), dependencies=[Depends(verify_token)])
-app.include_router(create_google_trends_router(story_services.google_trends), dependencies=[Depends(verify_token)])
+app.include_router(
+    create_google_trends_router(story_services.google_trends),
+    dependencies=[Depends(verify_token)],
+)
 
 
 @app.get("/healthz")

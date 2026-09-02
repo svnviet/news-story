@@ -8,10 +8,10 @@ from datetime import datetime, timedelta, timezone
 
 import yaml
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
-
 from pipeline.scripting.script_template import ScriptTemplateLoader
+from pydantic import BaseModel, Field
 from repositories import AutoPublishScheduleRepository, AutoPublishSlotRepository
+
 from .responses import MongoJSONResponse
 
 VN_TZ = timezone(timedelta(hours=7))
@@ -25,7 +25,12 @@ def _list_templates() -> list[dict]:
     for path in sorted(ScriptTemplateLoader().directory.glob("*.yaml")):
         with path.open(encoding="utf-8") as stream:
             doc = yaml.safe_load(stream) or {}
-        templates.append({"template_id": doc.get("template_id", path.stem), "name": doc.get("name", path.stem)})
+        templates.append(
+            {
+                "template_id": doc.get("template_id", path.stem),
+                "name": doc.get("name", path.stem),
+            }
+        )
     return templates
 
 
@@ -46,14 +51,22 @@ class ScheduleRequest(BaseModel):
     channel_id: str | None = None
     items: list[ScheduleItemRequest] = Field(default_factory=list)
 
-    def validate_items(self, schedules: AutoPublishScheduleRepository | None = None, *, schedule_id: str | None = None) -> None:
+    def validate_items(
+        self,
+        schedules: AutoPublishScheduleRepository | None = None,
+        *,
+        schedule_id: str | None = None,
+    ) -> None:
         self.platform = self.platform.strip().lower()
         if not self.platform:
             raise HTTPException(422, "Upload platform is required")
         if schedules and self.channel_id:
             owner = schedules.channel_owner(self.channel_id)
             if owner and owner != schedule_id:
-                raise HTTPException(422, f"Channel {self.channel_id!r} already belongs to schedule {owner!r}")
+                raise HTTPException(
+                    422,
+                    f"Channel {self.channel_id!r} already belongs to schedule {owner!r}",
+                )
         seen = set()
         for item in self.items:
             value = item.time
@@ -62,7 +75,9 @@ class ScheduleRequest(BaseModel):
                 if not (0 <= int(hour) <= 23 and 0 <= int(minute) <= 59):
                     raise ValueError
             except ValueError:
-                raise HTTPException(422, f"Invalid schedule time {value!r} -- expected HH:MM")
+                raise HTTPException(
+                    422, f"Invalid schedule time {value!r} -- expected HH:MM"
+                )
             if value in seen:
                 raise HTTPException(422, f"Duplicate schedule time {value!r}")
             seen.add(value)
@@ -116,9 +131,15 @@ def create_auto_publish_router(db) -> APIRouter:
             target_dates = [date]
         else:
             today = datetime.now(VN_TZ).date()
-            target_dates = [(today - timedelta(days=i)).isoformat() for i in range(max(days, 1))]
+            target_dates = [
+                (today - timedelta(days=i)).isoformat() for i in range(max(days, 1))
+            ]
         return MongoJSONResponse(
-            list(slots.collection.find({"date": {"$in": target_dates}}).sort([("date", -1), ("slot_time", -1)]))
+            list(
+                slots.collection.find({"date": {"$in": target_dates}}).sort(
+                    [("date", -1), ("slot_time", -1)]
+                )
+            )
         )
 
     @router.get("/story-intelligence/auto-publish/templates")

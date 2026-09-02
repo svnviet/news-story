@@ -50,7 +50,9 @@ class EntityMention(BaseModel):
     text: str
     start: int  # offset within EvidenceUnit.text
     end: int
-    article_start: int  # offset within the stable article text, independent of evidence lookup
+    article_start: (
+        int  # offset within the stable article text, independent of evidence lookup
+    )
     article_end: int
     entity_type: str | None = None
     entity_subtype: str | None = None

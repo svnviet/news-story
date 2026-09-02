@@ -33,13 +33,26 @@ class AutoPublishSlotRepository:
         # on deploy. Same pattern already used for auto_publish_schedules'
         # channel_id (see auto_publish_schedule_repository.py).
         self.collection.create_index(
-            [("date", 1), ("schedule_item_id", 1)], unique=True,
+            [("date", 1), ("schedule_item_id", 1)],
+            unique=True,
             partialFilterExpression={"schedule_item_id": {"$type": "string"}},
         )
         self.collection.create_index("status")
         self.collection.create_index("cluster_id")
 
-    def ensure_slot(self, date, schedule_item_id, slot_time, *, schedule_id, platform, channel_id, template_id, min_articles, min_images):
+    def ensure_slot(
+        self,
+        date,
+        schedule_item_id,
+        slot_time,
+        *,
+        schedule_id,
+        platform,
+        channel_id,
+        template_id,
+        min_articles,
+        min_images
+    ):
         now = datetime.now(timezone.utc)
         self.collection.update_one(
             {"date": date, "schedule_item_id": schedule_item_id},
@@ -63,10 +76,15 @@ class AutoPublishSlotRepository:
             },
             upsert=True,
         )
-        return self.collection.find_one({"date": date, "schedule_item_id": schedule_item_id})
+        return self.collection.find_one(
+            {"date": date, "schedule_item_id": schedule_item_id}
+        )
 
     def update(self, slot_id, changes):
-        self.collection.update_one({"_id": slot_id}, {"$set": {**changes, "updated_at": datetime.now(timezone.utc)}})
+        self.collection.update_one(
+            {"_id": slot_id},
+            {"$set": {**changes, "updated_at": datetime.now(timezone.utc)}},
+        )
 
     def claim(self, slot_id, *, from_status, to_status):
         """Atomically transitions a slot's status -- the only safe way to
@@ -88,7 +106,10 @@ class AutoPublishSlotRepository:
         different candidate instead of picking the same one again."""
         self.collection.update_one(
             {"_id": slot_id},
-            {"$addToSet": {"tried_cluster_ids": cluster_id}, "$set": {"updated_at": datetime.now(timezone.utc)}},
+            {
+                "$addToSet": {"tried_cluster_ids": cluster_id},
+                "$set": {"updated_at": datetime.now(timezone.utc)},
+            },
         )
 
     def active_cluster_ids(self, platform):
@@ -102,6 +123,10 @@ class AutoPublishSlotRepository:
         return set(
             self.collection.distinct(
                 "cluster_id",
-                {"platform": platform, "status": {"$in": ACTIVE_STATUSES}, "cluster_id": {"$ne": None}},
+                {
+                    "platform": platform,
+                    "status": {"$in": ACTIVE_STATUSES},
+                    "cluster_id": {"$ne": None},
+                },
             )
         )

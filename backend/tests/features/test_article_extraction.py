@@ -1,7 +1,6 @@
 from datetime import datetime, timezone
 
 import mongomock
-
 from pipeline.features import ArticleExtractionService
 
 
@@ -20,7 +19,11 @@ def test_extracts_entities_products_keywords_and_market_event():
     product_keys = {product["normalized"] for product in result["products"]}
     assert "location:trung-quoc" in entity_keys
     assert "location:chau-au" in entity_keys
-    locations = {entity["canonical"]: entity["geo"] for entity in result["entities"] if entity["type"] == "LOCATION"}
+    locations = {
+        entity["canonical"]: entity["geo"]
+        for entity in result["entities"]
+        if entity["type"] == "LOCATION"
+    }
     assert locations["Trung Quốc"]["geo_id"] == "country:CN"
     assert locations["Trung Quốc"]["country_code"] == "CN"
     assert locations["Châu Âu"]["geo_id"] == "region:EU"
@@ -29,13 +32,19 @@ def test_extracts_entities_products_keywords_and_market_event():
     assert result["events"][0]["event_type"] == "market_demand"
     assert result["events"][0]["action"] == "demand_increase"
     assert result["keywords"]
-    assert all(len(keyword["normalized"].split("-")) >= 2 for keyword in result["keywords"])
+    assert all(
+        len(keyword["normalized"].split("-")) >= 2 for keyword in result["keywords"]
+    )
 
 
 def test_extraction_is_versioned_and_idempotent():
     db = mongomock.MongoClient().db
     service = ArticleExtractionService(db)
-    item = {"_id": "a", "title_raw": "PNJ thoái vốn khỏi Người Bạn Vàng", "summary_raw": ""}
+    item = {
+        "_id": "a",
+        "title_raw": "PNJ thoái vốn khỏi Người Bạn Vàng",
+        "summary_raw": "",
+    }
     first = service.extract_item(item)
     second = service.extract_item(item)
     assert first["input"]["input_hash"] == second["input"]["input_hash"]
@@ -52,10 +61,16 @@ def test_geo_aliases_share_one_stable_identity_and_are_persisted():
         "summary_raw": "Thông báo được phát đi từ Hoa Kỳ.",
     }
     result = service.extract_item(item)
-    us_locations = [entity for entity in result["entities"] if entity.get("geo", {}).get("geo_id") == "country:US"]
+    us_locations = [
+        entity
+        for entity in result["entities"]
+        if entity.get("geo", {}).get("geo_id") == "country:US"
+    ]
     assert len(us_locations) == 1
     assert us_locations[0]["canonical"] == "Hoa Kỳ"
-    assert db.geo_entities.find_one({"geo_id": "country:US"})["canonical_name"] == "Hoa Kỳ"
+    assert (
+        db.geo_entities.find_one({"geo_id": "country:US"})["canonical_name"] == "Hoa Kỳ"
+    )
 
 
 def test_extraction_includes_offset_addressable_evidence_units():
@@ -67,12 +82,16 @@ def test_extraction_includes_offset_addressable_evidence_units():
         "summary_raw": "Nghị quyết có hiệu lực từ ngày 1 tháng 8 năm nay.",
     }
     result = service.extract_item(item, persist=False)
-    extraction_text = "\n".join(value for value in (item["title_raw"], item["summary_raw"], "") if value)
+    extraction_text = "\n".join(
+        value for value in (item["title_raw"], item["summary_raw"], "") if value
+    )
     assert result["input"]["cleaned_article_text"] == extraction_text
     assert result["input"]["content_hash"] == f"sha256:{result['input']['input_hash']}"
     assert result["evidence_units"]
     for unit in result["evidence_units"]:
-        assert extraction_text[unit["start_offset"] : unit["end_offset"]] == unit["text"]
+        assert (
+            extraction_text[unit["start_offset"] : unit["end_offset"]] == unit["text"]
+        )
         assert unit["article_content_hash"] == result["input"]["content_hash"]
         assert unit["source_item_id"] == item["_id"]
         assert unit["article_extraction_id"] == result["_id"]
@@ -92,7 +111,11 @@ def test_extraction_includes_entity_mentions_v2_without_touching_legacy_entities
     result = service.extract_item(item, persist=False)
     assert result["entity_mentions_v2"]
     for mention in result["entity_mentions_v2"]:
-        evidence = next(u for u in result["evidence_units"] if u["evidence_id"] == mention["evidence_id"])
+        evidence = next(
+            u
+            for u in result["evidence_units"]
+            if u["evidence_id"] == mention["evidence_id"]
+        )
         assert evidence["text"][mention["start"] : mention["end"]] == mention["text"]
         assert mention["entity_id"] is None
         assert mention["link_status"] == "unresolved"
@@ -105,11 +128,19 @@ def test_action_matching_preserves_accents_and_ignores_ban_ket():
     db = mongomock.MongoClient().db
     service = ArticleExtractionService(db)
     semifinal = service.extract_item(
-        {"_id": "semi", "title_raw": "Hai đội đầu tiên vào bán kết U21 quốc gia", "summary_raw": ""},
+        {
+            "_id": "semi",
+            "title_raw": "Hai đội đầu tiên vào bán kết U21 quốc gia",
+            "summary_raw": "",
+        },
         persist=False,
     )
     season = service.extract_item(
-        {"_id": "season", "title_raw": "Mùa giải mới chuẩn bị khởi tranh", "summary_raw": ""},
+        {
+            "_id": "season",
+            "title_raw": "Mùa giải mới chuẩn bị khởi tranh",
+            "summary_raw": "",
+        },
         persist=False,
     )
     assert semifinal["events"] == []

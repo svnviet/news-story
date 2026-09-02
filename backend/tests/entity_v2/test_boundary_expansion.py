@@ -1,5 +1,4 @@
 import pytest
-
 from pipeline.entity import ContextMatcher, EntityTypeResolver
 from pipeline.entity.pipeline import EntityPipeline
 
@@ -41,7 +40,9 @@ from .helpers import StaticProvider, evidence, organization_candidate
         ),
     ],
 )
-def test_consume_marker_expands_boundary_without_swallowing_clause(text, candidate_surface, expected_surface):
+def test_consume_marker_expands_boundary_without_swallowing_clause(
+    text, candidate_surface, expected_surface
+):
     candidate = organization_candidate(text, candidate_surface)
 
     result = EntityTypeResolver().expand_boundaries(text, [candidate])[0]
@@ -75,7 +76,11 @@ def test_pipeline_emits_expanded_evidence_and_article_offsets():
 
 
 def test_consume_marker_is_exposed_by_rule_contract():
-    rule = next(rule for rule in ContextMatcher().list_rules() if rule.rule_id == "organization.consume-leading-marker")
+    rule = next(
+        rule
+        for rule in ContextMatcher().list_rules()
+        if rule.rule_id == "organization.consume-leading-marker"
+    )
 
     payload = rule.to_dict()
 
@@ -113,7 +118,9 @@ def test_consume_marker_is_exposed_by_rule_contract():
         ),
     ],
 )
-def test_real_data_expansion_stops_at_clause_time_or_next_organization(text, candidate_surface, expected_surface):
+def test_real_data_expansion_stops_at_clause_time_or_next_organization(
+    text, candidate_surface, expected_surface
+):
     value = organization_candidate(text, candidate_surface)
 
     result = EntityTypeResolver().expand_boundaries(text, [value])[0]
@@ -153,7 +160,11 @@ def test_pipeline_shrinks_clause_tail_already_swallowed_by_provider():
     ],
 )
 def test_structural_organization_is_not_resolved_as_person(text):
-    markers = ("Bộ Công an", "Ban Chấp hành Đảng bộ TPHCM", "Trường Đại học Khoa học Tự nhiên")
+    markers = (
+        "Bộ Công an",
+        "Ban Chấp hành Đảng bộ TPHCM",
+        "Trường Đại học Khoa học Tự nhiên",
+    )
     surface = next(marker for marker in markers if marker in text)
     value = organization_candidate(text, surface)
     value.source = "org_pattern"

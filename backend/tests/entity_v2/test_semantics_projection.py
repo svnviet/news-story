@@ -1,5 +1,4 @@
 import pytest
-
 from pipeline.entity import EntitySemanticResolver
 from pipeline.entity.pipeline import EntityPipeline
 
@@ -21,7 +20,9 @@ from .helpers import StaticProvider, evidence, organization_candidate
     ],
 )
 def test_subtype_requires_clear_structure(text, entity_type, expected_subtype):
-    assert EntitySemanticResolver().resolve_subtype(text, entity_type) == expected_subtype
+    assert (
+        EntitySemanticResolver().resolve_subtype(text, entity_type) == expected_subtype
+    )
 
 
 def test_pipeline_emits_subtype_without_changing_base_type():
@@ -29,7 +30,9 @@ def test_pipeline_emits_subtype_without_changing_base_type():
     value = organization_candidate(text, "Bộ Công an")
     value.source = "org_pattern"
 
-    [mention] = EntityPipeline(providers=[StaticProvider(value)]).extract(evidence(text))
+    [mention] = EntityPipeline(providers=[StaticProvider(value)]).extract(
+        evidence(text)
+    )
 
     assert mention.entity_type == "ORGANIZATION"
     assert mention.entity_subtype == "GOVERNMENT_BODY"
@@ -41,6 +44,8 @@ def test_location_embedded_in_organization_is_not_event_location_eligible():
     # Minh") must not become eligible as the event's location.
     unit = evidence("Ngân hàng Hà Nội thông báo tăng lãi suất huy động kỳ hạn dài")
     mentions = EntityPipeline().extract(unit)
-    location = next(mention for mention in mentions if mention.entity_type == "LOCATION")
+    location = next(
+        mention for mention in mentions if mention.entity_type == "LOCATION"
+    )
 
     assert location.eligible_for_event_location is False

@@ -55,7 +55,12 @@ class GoogleTrendMatcher:
         keywords = self.matches.keywords_for_cluster(cluster_id)
         traffic = max(
             [trend.get("approx_traffic_value", 0)]
-            + [item.get("traffic_value", 0) for item in self.matches.collection.find({"cluster_id": cluster_id, "active": True})]
+            + [
+                item.get("traffic_value", 0)
+                for item in self.matches.collection.find(
+                    {"cluster_id": cluster_id, "active": True}
+                )
+            ]
         )
         traffic_score = min(100.0, 20.0 * math.log10(max(1, traffic)))
         signal_score = round(0.7 * trend_match["score"] * 100 + 0.3 * traffic_score, 2)

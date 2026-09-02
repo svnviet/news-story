@@ -2,8 +2,8 @@
 
 import argparse
 
-from settings.db import get_db
 from repositories import ensure_indexes
+from settings.db import get_db
 
 from .worker import ClusterWorker
 

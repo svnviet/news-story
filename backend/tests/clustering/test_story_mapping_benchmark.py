@@ -31,8 +31,15 @@ NEGATIVE_PAIRS = [
 def test_observed_false_positive_pairs_are_not_auto_mergeable():
     calculator = SimilarityCalculator()
     for index, (left_title, right_title, category) in enumerate(NEGATIVE_PAIRS):
-        result = calculator.calculate(item(f"l{index}", left_title, category), item(f"r{index}", right_title, category))
-        assert not result.auto_merge_eligible, (left_title, right_title, result.model_dump())
+        result = calculator.calculate(
+            item(f"l{index}", left_title, category),
+            item(f"r{index}", right_title, category),
+        )
+        assert not result.auto_merge_eligible, (
+            left_title,
+            right_title,
+            result.model_dump(),
+        )
 
 
 def test_different_headline_angles_with_same_article_evidence_are_mergeable():

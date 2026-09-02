@@ -6,10 +6,14 @@ class ScriptPlanRepository:
         return self.collection.find_one({"script_plan_id": plan_id})
 
     def get_latest_for_cluster(self, cluster_id):
-        return self.collection.find_one({"cluster_id": cluster_id}, sort=[("created_at", -1)])
+        return self.collection.find_one(
+            {"cluster_id": cluster_id}, sort=[("created_at", -1)]
+        )
 
     def find_existing(self, fact_sheet_id, revision):
-        return self.collection.find_one({"fact_sheet_id": fact_sheet_id, "fact_sheet_revision": revision})
+        return self.collection.find_one(
+            {"fact_sheet_id": fact_sheet_id, "fact_sheet_revision": revision}
+        )
 
     def create(self, document):
         result = self.collection.insert_one(document)
@@ -22,5 +26,7 @@ class ScriptPlanRepository:
 
     def ensure_indexes(self):
         self.collection.create_index("script_plan_id", unique=True)
-        self.collection.create_index([("fact_sheet_id", 1), ("fact_sheet_revision", 1)], unique=True)
+        self.collection.create_index(
+            [("fact_sheet_id", 1), ("fact_sheet_revision", 1)], unique=True
+        )
         self.collection.create_index([("cluster_id", 1), ("created_at", -1)])

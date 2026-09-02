@@ -195,7 +195,8 @@ class VietnameseKeywordExtractor:
         text = unicodedata.normalize("NFC", text)
         text = re.sub(r"[\r\n]+", " ", text)
         text = re.sub(
-            r"[^\w\s.!?;:áàảãạăắằẳẵặâấầẩẫậéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợ" r"úùủũụưứừửữựýỳỷỹỵđĐ]",
+            r"[^\w\s.!?;:áàảãạăắằẳẵặâấầẩẫậéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợ"
+            r"úùủũụưứừửữựýỳỷỹỵđĐ]",
             " ",
             text,
         )
@@ -273,10 +274,14 @@ class VietnameseKeywordExtractor:
         first_seen = {}
         position = 0
         for sentence_index, sentence in enumerate(re.split(r"[.!?;:\n]+", text)):
-            tokens = [token.strip() for token in word_tokenize(sentence) if token.strip()]
+            tokens = [
+                token.strip() for token in word_tokenize(sentence) if token.strip()
+            ]
             for size in (1, 2, 3):
                 for index in range(len(tokens) - size + 1):
-                    phrase = " ".join(tokens[index : index + size]).replace("_", " ").strip()
+                    phrase = (
+                        " ".join(tokens[index : index + size]).replace("_", " ").strip()
+                    )
                     words = phrase.lower().split()
                     if (
                         not self.is_meaningful_phrase(phrase)
@@ -293,7 +298,9 @@ class VietnameseKeywordExtractor:
                     sentence_occurrences.setdefault(key, set()).add(sentence_index)
                     first_seen.setdefault(key, position)
                     position += 1
-        ordered = sorted(scores, key=lambda key: (-scores[key], first_seen[key], -len(key.split())))
+        ordered = sorted(
+            scores, key=lambda key: (-scores[key], first_seen[key], -len(key.split()))
+        )
         selected = []
         for key in ordered:
             words = key.split()
@@ -314,4 +321,11 @@ class VietnameseKeywordExtractor:
 
     @staticmethod
     def _display_phrase(phrase: str) -> str:
-        return " ".join(word.upper() if re.fullmatch(r"[ivxlcdm]+", word, re.I) else word.capitalize() for word in phrase.split())
+        return " ".join(
+            (
+                word.upper()
+                if re.fullmatch(r"[ivxlcdm]+", word, re.I)
+                else word.capitalize()
+            )
+            for word in phrase.split()
+        )

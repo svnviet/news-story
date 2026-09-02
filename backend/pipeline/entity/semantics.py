@@ -15,13 +15,16 @@ class EntitySemanticResolver:
         (
             EntitySubtype.GOVERNMENT_BODY,
             re.compile(
-                r"^(?:Bộ(?:\s+Tư lệnh)?|Cục|Tổng cục|Sở|UBND|HĐND|" r"Ủy ban nhân dân|Hội đồng nhân dân|Công an)(?:\s|$)",
+                r"^(?:Bộ(?:\s+Tư lệnh)?|Cục|Tổng cục|Sở|UBND|HĐND|"
+                r"Ủy ban nhân dân|Hội đồng nhân dân|Công an)(?:\s|$)",
                 re.IGNORECASE,
             ),
         ),
         (
             EntitySubtype.UNIVERSITY,
-            re.compile(r"^(?:Trường\s+Đại học|Đại học|Học viện)(?:\s|$)", re.IGNORECASE),
+            re.compile(
+                r"^(?:Trường\s+Đại học|Đại học|Học viện)(?:\s|$)", re.IGNORECASE
+            ),
         ),
         (
             EntitySubtype.COMPANY,

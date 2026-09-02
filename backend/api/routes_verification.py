@@ -27,13 +27,17 @@ def create_verification_router(pipeline) -> APIRouter:
 
     @router.get("/story-intelligence/source-items/search")
     def search_source_items(q: str = "", exclude_cluster_id: str | None = None):
-        results = pipeline.sources.search(pipeline.memberships, q, exclude_cluster_id=exclude_cluster_id)
+        results = pipeline.sources.search(
+            pipeline.memberships, q, exclude_cluster_id=exclude_cluster_id
+        )
         return MongoJSONResponse(results)
 
     @router.post("/story-intelligence/clusters/{cluster_id}/memberships")
     def add_membership(cluster_id: str, body: AddMembershipRequest):
         old = pipeline.memberships.get_active_for_item(body.source_item_id)
-        cluster = pipeline.cluster_service.move_item_between_clusters(body.source_item_id, cluster_id)
+        cluster = pipeline.cluster_service.move_item_between_clusters(
+            body.source_item_id, cluster_id
+        )
         old_cluster_id = old.get("cluster_id") if old else None
         if old_cluster_id != cluster_id:
             # A move changes two projections: the source cluster loses an
@@ -41,7 +45,9 @@ def create_verification_router(pipeline) -> APIRouter:
             refresh_changed_clusters(old_cluster_id, cluster_id)
         return MongoJSONResponse(cluster)
 
-    @router.delete("/story-intelligence/clusters/{cluster_id}/memberships/{source_item_id}")
+    @router.delete(
+        "/story-intelligence/clusters/{cluster_id}/memberships/{source_item_id}"
+    )
     def remove_membership(cluster_id: str, source_item_id: str):
         old = pipeline.memberships.get_active_for_item(source_item_id)
         cluster = pipeline.cluster_service.remove_item_from_cluster(source_item_id)

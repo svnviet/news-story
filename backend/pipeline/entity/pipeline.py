@@ -2,8 +2,8 @@ import hashlib
 import re
 from dataclasses import replace
 
-from settings.constants import PERSON_NER_BLOCKLIST, VN_STOPWORDS
 from domain.evidence import EntityMention, EvidenceUnit, RoleMention
+from settings.constants import PERSON_NER_BLOCKLIST, VN_STOPWORDS
 
 from .providers import DictionaryProvider, NerProvider, PatternProvider
 from .resolver import EntityTypeResolver
@@ -40,14 +40,26 @@ class EntityPipeline:
     callers import EntityPipeline or EntityService from pipeline.entity.
     """
 
-    def __init__(self, providers=None, resolver=None, semantic_resolver=None, linker=None):
-        self.providers = providers if providers is not None else [DictionaryProvider(), PatternProvider(), NerProvider()]
+    def __init__(
+        self, providers=None, resolver=None, semantic_resolver=None, linker=None
+    ):
+        self.providers = (
+            providers
+            if providers is not None
+            else [DictionaryProvider(), PatternProvider(), NerProvider()]
+        )
         self.resolver = resolver or EntityTypeResolver()
         self.semantic_resolver = semantic_resolver or EntitySemanticResolver()
         self.linker = linker
 
-    def extract(self, evidence: EvidenceUnit, diagnostics: list[dict] | None = None) -> list[EntityMention]:
-        raw = [candidate for provider in self.providers for candidate in provider.find(evidence)]
+    def extract(
+        self, evidence: EvidenceUnit, diagnostics: list[dict] | None = None
+    ) -> list[EntityMention]:
+        raw = [
+            candidate
+            for provider in self.providers
+            for candidate in provider.find(evidence)
+        ]
         raw = self._sanitize_candidates(evidence.text, raw, diagnostics)
         raw = self.resolver.expand_boundaries(evidence.text, raw)
         raw = self._sanitize_candidates(evidence.text, raw, diagnostics)
@@ -60,7 +72,11 @@ class EntityPipeline:
     def _sanitize_candidates(text, candidates, diagnostics=None):
         clean = []
         for candidate in candidates:
-            if candidate.start < 0 or candidate.end <= candidate.start or candidate.end > len(text):
+            if (
+                candidate.start < 0
+                or candidate.end <= candidate.start
+                or candidate.end > len(text)
+            ):
                 if diagnostics is not None:
                     diagnostics.append(
                         {
@@ -77,7 +93,9 @@ class EntityPipeline:
                 leading_connector = re.match(r"(?:và|của|về)\s+", text[start:end], re.I)
                 if leading_connector:
                     start += leading_connector.end()
-            while end > start and (text[end - 1].isspace() or re.match(r"[,.;:!?]", text[end - 1])):
+            while end > start and (
+                text[end - 1].isspace() or re.match(r"[,.;:!?]", text[end - 1])
+            ):
                 end -= 1
             if candidate.entity_type == "ORGANIZATION":
                 connector = re.search(r"\s+(?:và|của|về)$", text[start:end], re.I)
@@ -101,7 +119,9 @@ class EntityPipeline:
         grouped: dict[tuple[int, int], list] = {}
         for candidate in raw_candidates:
             grouped.setdefault((candidate.start, candidate.end), []).append(candidate)
-        units = [self.resolver.resolve(text, span, group) for span, group in grouped.items()]
+        units = [
+            self.resolver.resolve(text, span, group) for span, group in grouped.items()
+        ]
         units.sort(key=lambda unit: (unit["start"], -(unit["end"] - unit["start"])))
         return self._resolve_overlaps(units)
 
@@ -112,7 +132,11 @@ class EntityPipeline:
     @staticmethod
     def _contains(outer: dict, inner: dict) -> bool:
         same_span = (outer["start"], outer["end"]) == (inner["start"], inner["end"])
-        return outer["start"] <= inner["start"] and inner["end"] <= outer["end"] and not same_span
+        return (
+            outer["start"] <= inner["start"]
+            and inner["end"] <= outer["end"]
+            and not same_span
+        )
 
     @classmethod
     def _is_legitimate_nesting(cls, a: dict, b: dict) -> bool:
@@ -123,9 +147,17 @@ class EntityPipeline:
         # candidate over the same starting text) is a boundary disagreement
         # about the same entity, not two entities -- resolved by score/span
         # in the caller instead of being kept as nested.
-        if cls._contains(a, b) and a["entity_type"] == "ORGANIZATION" and b["entity_type"] == "LOCATION":
+        if (
+            cls._contains(a, b)
+            and a["entity_type"] == "ORGANIZATION"
+            and b["entity_type"] == "LOCATION"
+        ):
             return True
-        if cls._contains(b, a) and b["entity_type"] == "ORGANIZATION" and a["entity_type"] == "LOCATION":
+        if (
+            cls._contains(b, a)
+            and b["entity_type"] == "ORGANIZATION"
+            and a["entity_type"] == "LOCATION"
+        ):
             return True
         return False
 
@@ -134,17 +166,31 @@ class EntityPipeline:
         # strongest/longest spans first avoids iteration-order-dependent results;
         # legitimate nested locations remain eligible to coexist with containers.
         kept: list[dict] = []
-        ranked = sorted(units, key=lambda unit: (-unit["score"], -(unit["end"] - unit["start"]), unit["start"], unit["end"]))
+        ranked = sorted(
+            units,
+            key=lambda unit: (
+                -unit["score"],
+                -(unit["end"] - unit["start"]),
+                unit["start"],
+                unit["end"],
+            ),
+        )
         for unit in ranked:
             conflicts = [
                 existing
                 for existing in kept
                 if self._overlaps(unit, existing)
-                and not (unit["entity_type"] != existing["entity_type"] and self._is_legitimate_nesting(unit, existing))
+                and not (
+                    unit["entity_type"] != existing["entity_type"]
+                    and self._is_legitimate_nesting(unit, existing)
+                )
             ]
             if conflicts:
                 unit_key = (unit["score"], unit["end"] - unit["start"])
-                if any(unit_key == (other["score"], other["end"] - other["start"]) for other in conflicts):
+                if any(
+                    unit_key == (other["score"], other["end"] - other["start"])
+                    for other in conflicts
+                ):
                     for other in conflicts:
                         other["boundary_status"] = "ambiguous"
                 continue
@@ -196,9 +242,17 @@ class EntityPipeline:
             # NER-only mention beyond a plausible entity length is dropped.
             if unit["sources"] == ["ner"] and len(text.split()) > _NER_ONLY_MAX_WORDS:
                 continue
-            if unit["sources"] == ["ner"] and unit["entity_type"] == "LOCATION" and _NER_LOCATION_FALSE_POSITIVE.search(text):
+            if (
+                unit["sources"] == ["ner"]
+                and unit["entity_type"] == "LOCATION"
+                and _NER_LOCATION_FALSE_POSITIVE.search(text)
+            ):
                 continue
-            if unit["sources"] == ["ner"] and unit["entity_type"] == "PERSON" and text in PERSON_NER_BLOCKLIST:
+            if (
+                unit["sources"] == ["ner"]
+                and unit["entity_type"] == "PERSON"
+                and text in PERSON_NER_BLOCKLIST
+            ):
                 continue
             if unit["entity_type"] == "LOCATION" and text in {"pháp", "lao"}:
                 continue
@@ -206,7 +260,10 @@ class EntityPipeline:
         valid_spans = {(u["start"], u["end"]) for u in valid}
         for unit in valid:
             if unit["nested_within"] is not None:
-                container_span = (unit["nested_within"]["start"], unit["nested_within"]["end"])
+                container_span = (
+                    unit["nested_within"]["start"],
+                    unit["nested_within"]["end"],
+                )
                 if container_span not in valid_spans:
                     unit["nested_within"] = None
                     unit["semantic_scope"] = "standalone"
@@ -216,16 +273,27 @@ class EntityPipeline:
 
     # -- assembly -------------------------------------------------------
 
-    def _to_mentions(self, evidence: EvidenceUnit, units: list[dict]) -> list[EntityMention]:
-        mention_ids = {(u["start"], u["end"]): self._mention_id(evidence, u["start"], u["end"], u["entity_type"]) for u in units}
+    def _to_mentions(
+        self, evidence: EvidenceUnit, units: list[dict]
+    ) -> list[EntityMention]:
+        mention_ids = {
+            (u["start"], u["end"]): self._mention_id(
+                evidence, u["start"], u["end"], u["entity_type"]
+            )
+            for u in units
+        }
         mentions = []
         for unit in units:
             role_mentions = []
             if unit["role_span"]:
                 role_text, role_start, role_end = unit["role_span"]
-                role_mentions.append(RoleMention(text=role_text, start=role_start, end=role_end))
+                role_mentions.append(
+                    RoleMention(text=role_text, start=role_start, end=role_end)
+                )
             nested = unit["nested_within"]
-            nested_id = mention_ids[(nested["start"], nested["end"])] if nested else None
+            nested_id = (
+                mention_ids[(nested["start"], nested["end"])] if nested else None
+            )
             mentions.append(
                 EntityMention(
                     mention_id=mention_ids[(unit["start"], unit["end"])],
@@ -241,7 +309,11 @@ class EntityPipeline:
                         evidence.text[unit["start"] : unit["end"]], unit["entity_type"]
                     ),
                     role_mentions=role_mentions,
-                    candidate_sources=unit["sources"] + [f"context_rule:{rule_id}" for rule_id in unit["context_rule_ids"]],
+                    candidate_sources=unit["sources"]
+                    + [
+                        f"context_rule:{rule_id}"
+                        for rule_id in unit["context_rule_ids"]
+                    ],
                     boundary_status=unit["boundary_status"],
                     nested_within_mention_id=nested_id,
                     semantic_scope=unit["semantic_scope"],
@@ -257,6 +329,10 @@ class EntityPipeline:
         return mentions
 
     @staticmethod
-    def _mention_id(evidence: EvidenceUnit, start: int, end: int, entity_type: str | None) -> str:
-        digest = hashlib.sha256(f"{evidence.evidence_id}|{start}|{end}|{entity_type}|{PIPELINE_VERSION}".encode()).hexdigest()
+    def _mention_id(
+        evidence: EvidenceUnit, start: int, end: int, entity_type: str | None
+    ) -> str:
+        digest = hashlib.sha256(
+            f"{evidence.evidence_id}|{start}|{end}|{entity_type}|{PIPELINE_VERSION}".encode()
+        ).hexdigest()
         return f"em_{digest[:24]}"

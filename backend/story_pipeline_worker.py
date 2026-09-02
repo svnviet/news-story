@@ -20,7 +20,9 @@ def main():
     db = get_db("core")
     ensure_indexes(db)
     submitted = ScheduledJobSubmitter(db).submit_pending_items(args.limit)
-    processed = StoryPipelineWorker(db, max_attempts=args.max_attempts).process_queued_jobs(args.limit)
+    processed = StoryPipelineWorker(
+        db, max_attempts=args.max_attempts
+    ).process_queued_jobs(args.limit)
     print(f"Story pipeline worker done: submitted={submitted} processed={processed}")
 
 

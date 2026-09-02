@@ -1,5 +1,4 @@
 import pytest
-
 from pipeline.entity.pipeline import EntityPipeline
 from pipeline.entity.providers import RawCandidate
 from tests.fixtures.contracts import evidence_unit
@@ -15,7 +14,9 @@ class FixedProvider:
 
 @pytest.mark.test_id("CI-EE-001-A")
 def test_exact_evidence_span_becomes_provenance_preserving_mention():
-    unit = evidence_unit(fixture_id="ci_ee", text="Bộ Công an xác nhận kế hoạch.", start_offset=50)
+    unit = evidence_unit(
+        fixture_id="ci_ee", text="Bộ Công an xác nhận kế hoạch.", start_offset=50
+    )
     raw = RawCandidate("Bộ Công an", 0, 11, "ORGANIZATION", "org_pattern", 0.9)
     [mention] = EntityPipeline(providers=[FixedProvider([raw])]).extract(unit)
     assert mention.evidence_id == unit.evidence_id
@@ -25,7 +26,9 @@ def test_exact_evidence_span_becomes_provenance_preserving_mention():
 
 @pytest.mark.test_id("CI-EE-001-B")
 def test_empty_candidate_collection_is_valid_and_input_is_immutable():
-    unit = evidence_unit(fixture_id="ci_ee_empty", text="Không có tên riêng trong bằng chứng này.")
+    unit = evidence_unit(
+        fixture_id="ci_ee_empty", text="Không có tên riêng trong bằng chứng này."
+    )
     before = unit.model_copy(deep=True)
     assert EntityPipeline(providers=[FixedProvider([])]).extract(unit) == []
     assert unit == before
@@ -37,7 +40,10 @@ def test_malformed_producer_candidate_is_rejected_with_error_contract(start, end
     unit = evidence_unit(fixture_id="ci_ee_bad", text="Bộ Công an xác nhận kế hoạch.")
     raw = RawCandidate("bad", start, end, "ORGANIZATION", "org_pattern", 0.9)
     diagnostics = []
-    assert EntityPipeline(providers=[FixedProvider([raw])]).extract(unit, diagnostics) == []
+    assert (
+        EntityPipeline(providers=[FixedProvider([raw])]).extract(unit, diagnostics)
+        == []
+    )
     assert diagnostics[0]["code"] == "INVALID_ENTITY_SPAN"
 
 

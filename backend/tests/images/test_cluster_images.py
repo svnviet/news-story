@@ -1,11 +1,15 @@
 import mongomock
-
 from pipeline.images import ClusterImageCollector
 from repositories import ClusterImageRepository
 
 
 def _member(item_id, source_item_key, source_id, title_raw):
-    return {"_id": item_id, "source_item_key": source_item_key, "source_id": source_id, "title_raw": title_raw}
+    return {
+        "_id": item_id,
+        "source_item_key": source_item_key,
+        "source_id": source_id,
+        "title_raw": title_raw,
+    }
 
 
 def test_collect_for_cluster_extracts_images_and_dedupes_across_members():
@@ -16,14 +20,26 @@ def test_collect_for_cluster_extracts_images_and_dedupes_across_members():
                 "source_item_id": "key-1",
                 "extracted_blocks": [
                     {"type": "text", "content": "..."},
-                    {"type": "image", "src": "https://cdn.test/a.jpg", "caption": "Ảnh A"},
-                    {"type": "image", "src": "https://cdn.test/shared.jpg", "caption": "Ảnh chung"},
+                    {
+                        "type": "image",
+                        "src": "https://cdn.test/a.jpg",
+                        "caption": "Ảnh A",
+                    },
+                    {
+                        "type": "image",
+                        "src": "https://cdn.test/shared.jpg",
+                        "caption": "Ảnh chung",
+                    },
                 ],
             },
             {
                 "source_item_id": "key-2",
                 "extracted_blocks": [
-                    {"type": "image", "src": "https://cdn.test/shared.jpg", "caption": "Ảnh chung (nguồn khác)"},
+                    {
+                        "type": "image",
+                        "src": "https://cdn.test/shared.jpg",
+                        "caption": "Ảnh chung (nguồn khác)",
+                    },
                     {"type": "image", "src": None},  # malformed block, no src
                 ],
             },
@@ -68,7 +84,12 @@ def test_collect_for_cluster_skips_members_with_no_snapshot():
 def test_collect_for_cluster_is_idempotent_on_rerun():
     db = mongomock.MongoClient().db
     db.source_snapshots.insert_one(
-        {"source_item_id": "key-1", "extracted_blocks": [{"type": "image", "src": "https://cdn.test/a.jpg", "caption": "A"}]}
+        {
+            "source_item_id": "key-1",
+            "extracted_blocks": [
+                {"type": "image", "src": "https://cdn.test/a.jpg", "caption": "A"}
+            ],
+        }
     )
     repository = ClusterImageRepository(db)
     repository.ensure_indexes()

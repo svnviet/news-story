@@ -1,6 +1,10 @@
 import pytest
-
-from pipeline.entity import ContextMatcher, ContextRule, EntityTypeResolver, InMemoryRuleStore
+from pipeline.entity import (
+    ContextMatcher,
+    ContextRule,
+    EntityTypeResolver,
+    InMemoryRuleStore,
+)
 from pipeline.entity.providers import RawCandidate
 
 from .helpers import candidate
@@ -33,14 +37,23 @@ def test_ho_chi_minh_resolves_from_context(text, expected_type, expected_rule):
     start = text.index("Hồ")
     end = start + len("Hồ Chí Minh")
 
-    result = EntityTypeResolver().resolve(text, (start, end), _ambiguous_candidates(text, start, end))
+    result = EntityTypeResolver().resolve(
+        text, (start, end), _ambiguous_candidates(text, start, end)
+    )
 
     assert result["entity_type"] == expected_type
     assert expected_rule in result["context_rule_ids"]
 
 
 @pytest.mark.parametrize(
-    ("text", "constant_rule_id", "override_type", "override_pattern", "expected_type", "expected_rules"),
+    (
+        "text",
+        "constant_rule_id",
+        "override_type",
+        "override_pattern",
+        "expected_type",
+        "expected_rules",
+    ),
     [
         (
             "Chủ tịch Hồ Chí Minh đọc Tuyên ngôn Độc lập tại Hà Nội",
@@ -93,7 +106,12 @@ def test_ho_chi_minh_resolves_from_context(text, expected_type, expected_rule):
     ],
 )
 def test_constant_rule_wins_on_real_text_when_store_attempts_override(
-    text, constant_rule_id, override_type, override_pattern, expected_type, expected_rules
+    text,
+    constant_rule_id,
+    override_type,
+    override_pattern,
+    expected_type,
+    expected_rules,
 ):
     start = text.index("Hồ")
     end = start + len("Hồ Chí Minh")
@@ -110,7 +128,9 @@ def test_constant_rule_wins_on_real_text_when_store_attempts_override(
     )
     matcher = ContextMatcher(store=InMemoryRuleStore((attempted_override,)))
 
-    result = EntityTypeResolver(matcher).resolve(text, (start, end), _ambiguous_candidates(text, start, end))
+    result = EntityTypeResolver(matcher).resolve(
+        text, (start, end), _ambiguous_candidates(text, start, end)
+    )
 
     assert result["entity_type"] == expected_type
     assert result["type_status"] == "resolved"
@@ -120,12 +140,29 @@ def test_constant_rule_wins_on_real_text_when_store_attempts_override(
 @pytest.mark.parametrize(
     ("text", "surface", "expected_type", "expected_rule"),
     [
-        ("Ông Nguyễn Văn An phát biểu tại hội nghị sáng nay", "Nguyễn Văn An", "PERSON", "person.role-before-name"),
-        ("Hội thảo được tổ chức tại Đông Anh trong hai ngày", "Đông Anh", "LOCATION", "location.preposition-before-place"),
-        ("Công ty Sao Mai công bố kế hoạch đầu tư mới", "Công ty Sao Mai", "ORGANIZATION", "organization.structural-prefix"),
+        (
+            "Ông Nguyễn Văn An phát biểu tại hội nghị sáng nay",
+            "Nguyễn Văn An",
+            "PERSON",
+            "person.role-before-name",
+        ),
+        (
+            "Hội thảo được tổ chức tại Đông Anh trong hai ngày",
+            "Đông Anh",
+            "LOCATION",
+            "location.preposition-before-place",
+        ),
+        (
+            "Công ty Sao Mai công bố kế hoạch đầu tư mới",
+            "Công ty Sao Mai",
+            "ORGANIZATION",
+            "organization.structural-prefix",
+        ),
     ],
 )
-def test_generic_context_resolves_surfaces_not_listed_in_constants(text, surface, expected_type, expected_rule):
+def test_generic_context_resolves_surfaces_not_listed_in_constants(
+    text, surface, expected_type, expected_rule
+):
     start = text.index(surface)
     end = start + len(surface)
     candidates = [

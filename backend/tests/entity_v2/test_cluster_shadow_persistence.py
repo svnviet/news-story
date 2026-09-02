@@ -1,7 +1,6 @@
 from datetime import datetime, timezone
 
 import mongomock
-
 from pipeline.clustering.cluster_service import ClusterService
 from pipeline.entity.pipeline import EntityPipeline
 from repositories import ClusterRepository, MembershipRepository, SourceItemRepository
@@ -32,11 +31,21 @@ def test_cluster_recompute_does_not_persist_retired_entity_fields():
             "representative_item_id": "item-1",
             "first_published_at": now,
             "last_activity_at": now,
-            "entities": {"people": [], "organizations": ["legacy organization"], "locations": ["legacy location"]},
+            "entities": {
+                "people": [],
+                "organizations": ["legacy organization"],
+                "locations": ["legacy location"],
+            },
         }
     )
     db.cluster_memberships.insert_one(
-        {"cluster_id": "cluster-1", "source_item_id": "item-1", "source_id": "source-a", "active": True, "assigned_at": now}
+        {
+            "cluster_id": "cluster-1",
+            "source_item_id": "item-1",
+            "source_id": "source-a",
+            "active": True,
+            "assigned_at": now,
+        }
     )
     mentions = EntityPipeline().extract(evidence(title))
     db.article_extractions.insert_one(
@@ -44,10 +53,13 @@ def test_cluster_recompute_does_not_persist_retired_entity_fields():
             "source_item_id": "item-1",
             "processing": {"extractor_version": 8},
             "created_at": now,
-            "entity_mentions_v2": [mention.model_dump() for mention in mentions] + [{"invalid": True}],
+            "entity_mentions_v2": [mention.model_dump() for mention in mentions]
+            + [{"invalid": True}],
         }
     )
-    service = ClusterService(SourceItemRepository(db), ClusterRepository(db), MembershipRepository(db))
+    service = ClusterService(
+        SourceItemRepository(db), ClusterRepository(db), MembershipRepository(db)
+    )
 
     updated = service.recalculate_cluster_metadata("cluster-1")
 
@@ -81,9 +93,17 @@ def test_new_cluster_has_no_retired_entity_fields_without_projection():
         }
     )
     db.cluster_memberships.insert_one(
-        {"cluster_id": "cluster-1", "source_item_id": "item-1", "source_id": "source-a", "active": True, "assigned_at": now}
+        {
+            "cluster_id": "cluster-1",
+            "source_item_id": "item-1",
+            "source_id": "source-a",
+            "active": True,
+            "assigned_at": now,
+        }
     )
-    service = ClusterService(SourceItemRepository(db), ClusterRepository(db), MembershipRepository(db))
+    service = ClusterService(
+        SourceItemRepository(db), ClusterRepository(db), MembershipRepository(db)
+    )
 
     updated = service.recalculate_cluster_metadata("cluster-1")
 

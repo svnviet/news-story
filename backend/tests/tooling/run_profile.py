@@ -34,7 +34,10 @@ def marker_expression(profile: str, stage: str | None) -> str:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("profile", choices=("pr-fast", "stage-development", "stage-closure", "nightly", "release"))
+    parser.add_argument(
+        "profile",
+        choices=("pr-fast", "stage-development", "stage-closure", "nightly", "release"),
+    )
     parser.add_argument("--stage", choices=sorted(STAGES))
     parser.add_argument("--collect-only", action="store_true")
     args = parser.parse_args(argv)

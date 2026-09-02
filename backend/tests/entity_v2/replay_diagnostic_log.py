@@ -16,8 +16,14 @@ KNOWN_OVER_EXPANSION = re.compile(
     re.I,
 )
 KNOWN_CUT_SURFACES = {"Trường Đại học Phòng", "trường Đại học Phòng", "Viện Sở"}
-NER_LOCATION_TEMPORAL = re.compile(r"^\W*(?:sáng|chiều|tối|trưa|ngày|tháng|năm|tuổi|hiệp|cuối năm|đầu năm|h\s+ngày|H\d+$)", re.I)
-NER_LOCATION_NUMERIC_MEASURE = re.compile(r"^\W*\d[\d.,-]*\s*(?:%$|(?:tỷ|triệu|nghìn|USD|NDT|m3|độ C|CCN|đợt|MAX|ĐVHC)\b)", re.I)
+NER_LOCATION_TEMPORAL = re.compile(
+    r"^\W*(?:sáng|chiều|tối|trưa|ngày|tháng|năm|tuổi|hiệp|cuối năm|đầu năm|h\s+ngày|H\d+$)",
+    re.I,
+)
+NER_LOCATION_NUMERIC_MEASURE = re.compile(
+    r"^\W*\d[\d.,-]*\s*(?:%$|(?:tỷ|triệu|nghìn|USD|NDT|m3|độ C|CCN|đợt|MAX|ĐVHC)\b)",
+    re.I,
+)
 REPORT_METRICS = (
     "extraction_exceptions",
     "invalid_entity_spans",
@@ -38,9 +44,14 @@ def anomalies(evidence_text, mention):
         found.append("OFFSET_MISMATCH")
     if TRAILING_PUNCTUATION.search(mention.text):
         found.append("TRAILING_PUNCTUATION")
-    if mention.entity_type == "ORGANIZATION" and TRAILING_CONNECTOR.search(mention.text):
+    if mention.entity_type == "ORGANIZATION" and TRAILING_CONNECTOR.search(
+        mention.text
+    ):
         found.append("TRAILING_CONNECTOR")
-    if "boundary_expansion" in mention.candidate_sources and mention.entity_type != "ORGANIZATION":
+    if (
+        "boundary_expansion" in mention.candidate_sources
+        and mention.entity_type != "ORGANIZATION"
+    ):
         found.append("BOUNDARY_TYPE_CONFLICT")
     if KNOWN_OVER_EXPANSION.search(mention.text) or mention.text in KNOWN_CUT_SURFACES:
         found.append("KNOWN_BAD_EXPANSION")
@@ -64,9 +75,15 @@ def before_metrics(rows):
         for mention in row.get("mentions", []):
             for code in mention.get("anomalies", []):
                 totals[code] += 1
-            if KNOWN_OVER_EXPANSION.search(mention["text"]) or mention["text"] in KNOWN_CUT_SURFACES:
+            if (
+                KNOWN_OVER_EXPANSION.search(mention["text"])
+                or mention["text"] in KNOWN_CUT_SURFACES
+            ):
                 totals["KNOWN_BAD_EXPANSION"] += 1
-            if mention.get("candidate_sources") == ["ner"] and mention.get("entity_type") == "LOCATION":
+            if (
+                mention.get("candidate_sources") == ["ner"]
+                and mention.get("entity_type") == "LOCATION"
+            ):
                 if NER_LOCATION_TEMPORAL.search(mention["text"]):
                     totals["NER_LOCATION_TEMPORAL"] += 1
                 if NER_LOCATION_NUMERIC_MEASURE.search(mention["text"]):
@@ -83,7 +100,9 @@ def replay(rows):
         if row.get("kind") != "record":
             continue
         totals["records"] += 1
-        evidence = {unit["evidence_id"]: unit["text"] for unit in row.get("evidence_units", [])}
+        evidence = {
+            unit["evidence_id"]: unit["text"] for unit in row.get("evidence_units", [])
+        }
         if not evidence:
             for mention in row.get("mentions", []):
                 evidence[mention["evidence_id"]] = mention["evidence_text"]
@@ -111,9 +130,17 @@ def replay(rows):
             try:
                 mentions = pipeline.extract(unit, diagnostics=diagnostics)
             except Exception as exc:
-                errors.append({"evidence_id": evidence_id, "error_type": type(exc).__name__, "error": str(exc)})
+                errors.append(
+                    {
+                        "evidence_id": evidence_id,
+                        "error_type": type(exc).__name__,
+                        "error": str(exc),
+                    }
+                )
                 continue
-            candidate_diagnostics.extend({"evidence_id": evidence_id, **item} for item in diagnostics)
+            candidate_diagnostics.extend(
+                {"evidence_id": evidence_id, **item} for item in diagnostics
+            )
             for mention in mentions:
                 codes = anomalies(text, mention)
                 totals.update(codes)
@@ -131,7 +158,9 @@ def replay(rows):
         totals["replayed_evidence_units"] += len(evidence)
         totals["mentions"] += len(replayed_mentions)
         totals["extraction_exceptions"] += len(errors)
-        totals["invalid_entity_spans"] += sum(item.get("code") == "INVALID_ENTITY_SPAN" for item in candidate_diagnostics)
+        totals["invalid_entity_spans"] += sum(
+            item.get("code") == "INVALID_ENTITY_SPAN" for item in candidate_diagnostics
+        )
         output_rows.append(
             {
                 "kind": "record",
@@ -157,12 +186,19 @@ def main():
     for metric in REPORT_METRICS:
         before.setdefault(metric, 0)
         after.setdefault(metric, 0)
-    summary = {"kind": "summary", "before": dict(before), "after": dict(after), "database_queried": False}
+    summary = {
+        "kind": "summary",
+        "before": dict(before),
+        "after": dict(after),
+        "database_queried": False,
+    }
     with args.after.open("w", encoding="utf-8") as handle:
         for row in output_rows:
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
         handle.write(json.dumps(summary, ensure_ascii=False) + "\n")
-    args.report.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    args.report.write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     print(json.dumps(summary, ensure_ascii=False))
 
 

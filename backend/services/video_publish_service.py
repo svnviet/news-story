@@ -69,27 +69,47 @@ class VideoPublishService:
         # cluster -- a new Editorial Plan must not collide with a stale
         # cached response for the old one.
         plan_hash = hashlib.sha256(
-            json.dumps(plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            json.dumps(
+                plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+            ).encode("utf-8")
         ).hexdigest()[:16]
-        story_generation_id = (self.jobs.get(cluster_id) or {}).get("story_generation_id") or "legacy"
+        story_generation_id = (self.jobs.get(cluster_id) or {}).get(
+            "story_generation_id"
+        ) or "legacy"
         created = self.vimo_client.create_video_project(
-            plan, idempotency_key=f"story-intelligence:{cluster_id}:{story_generation_id}:{plan_hash}"
+            plan,
+            idempotency_key=f"story-intelligence:{cluster_id}:{story_generation_id}:{plan_hash}",
         )
         project_id = created["video_project_id"]
         job = self.jobs.set_generating(cluster_id, project_id, plan)
         threading.Thread(
-            target=self._run_poll, args=(cluster_id, project_id, job["video_generation_id"], auto_approve), daemon=True
+            target=self._run_poll,
+            args=(cluster_id, project_id, job["video_generation_id"], auto_approve),
+            daemon=True,
         ).start()
         return job
 
-    def _run_poll(self, cluster_id, project_id, video_generation_id, auto_approve=False):
+    def _run_poll(
+        self, cluster_id, project_id, video_generation_id, auto_approve=False
+    ):
         try:
             project = self.vimo_client.poll_video_project(
-                project_id, lambda p: self.jobs.record_poll_progress(cluster_id, p, video_generation_id)
+                project_id,
+                lambda p: self.jobs.record_poll_progress(
+                    cluster_id, p, video_generation_id
+                ),
             )
             if project["status"] == "COMPLETED":
-                self.jobs.mark_video_ready(cluster_id, self.vimo_client.get_video_project_output(project_id), video_generation_id)
-            elif project["status"] in self.vimo_client.AWAITING_APPROVAL_STATUSES and not project.get("script_approved"):
+                self.jobs.mark_video_ready(
+                    cluster_id,
+                    self.vimo_client.get_video_project_output(project_id),
+                    video_generation_id,
+                )
+            elif project[
+                "status"
+            ] in self.vimo_client.AWAITING_APPROVAL_STATUSES and not project.get(
+                "script_approved"
+            ):
                 script = self.vimo_client.get_script(project_id)
                 if script:
                     self.jobs.record_script(cluster_id, script, video_generation_id)
@@ -98,18 +118,24 @@ class VideoPublishService:
                     self._approve(cluster_id, continue_inline=True)
             else:
                 self.jobs.mark_video_failed(
-                    cluster_id, project.get("failure_message") or f"status={project['status']}", video_generation_id
+                    cluster_id,
+                    project.get("failure_message") or f"status={project['status']}",
+                    video_generation_id,
                 )
         except Exception as exc:
             self.jobs.mark_video_failed(cluster_id, str(exc), video_generation_id)
 
-    def continue_polling(self, cluster_id, project_id, video_generation_id, *, auto_approve=False):
+    def continue_polling(
+        self, cluster_id, project_id, video_generation_id, *, auto_approve=False
+    ):
         """Resumes background polling after an out-of-band state change on
         vimo-ai's side (e.g. routes_video.py::retry_video's
         retry_video_project call) that this service didn't itself trigger,
         so there's no existing poll thread already covering it."""
         threading.Thread(
-            target=self._run_poll, args=(cluster_id, project_id, video_generation_id, auto_approve), daemon=True
+            target=self._run_poll,
+            args=(cluster_id, project_id, video_generation_id, auto_approve),
+            daemon=True,
         ).start()
 
     def approve_script(self, cluster_id):
@@ -119,21 +145,30 @@ class VideoPublishService:
 
     def _approve(self, cluster_id, *, continue_inline):
         job = self.jobs.get(cluster_id)
-        if not job or job.get("status") != "SCRIPT_READY" or not job.get("vimo_project_id"):
+        if (
+            not job
+            or job.get("status") != "SCRIPT_READY"
+            or not job.get("vimo_project_id")
+        ):
             raise VideoNotReady("Script is not ready for approval")
         project_id = job["vimo_project_id"]
         self.vimo_client.approve_script(
-            project_id, idempotency_key=f"story-intelligence:approve-script:{project_id}:{uuid.uuid4()}"
+            project_id,
+            idempotency_key=f"story-intelligence:approve-script:{project_id}:{uuid.uuid4()}",
         )
         self.jobs.mark_retrying(cluster_id)
         video_generation_id = job.get("video_generation_id")
         if continue_inline:
             # Already running inside the poll thread's own call stack --
             # keep polling on this same thread instead of spawning another.
-            self._run_poll(cluster_id, project_id, video_generation_id, auto_approve=True)
+            self._run_poll(
+                cluster_id, project_id, video_generation_id, auto_approve=True
+            )
         else:
             threading.Thread(
-                target=self._run_poll, args=(cluster_id, project_id, video_generation_id, False), daemon=True
+                target=self._run_poll,
+                args=(cluster_id, project_id, video_generation_id, False),
+                daemon=True,
             ).start()
         return job
 
@@ -158,7 +193,9 @@ class VideoPublishService:
         try:
             output = self.vimo_client.get_video_project_output(job["vimo_project_id"])
             if output["contentHash"] != job.get("video_checksum"):
-                job = self.jobs.mark_video_ready(cluster_id, output, job.get("video_generation_id"))
+                job = self.jobs.mark_video_ready(
+                    cluster_id, output, job.get("video_generation_id")
+                )
         except Exception:
             pass
 
@@ -167,9 +204,13 @@ class VideoPublishService:
             job, cta_link=cta_link, trend_keywords=cluster.get("trend_keywords") or []
         )
 
-        publication = self.publications.reserve(cluster_id, "youtube", destination_id=channel_id)
+        publication = self.publications.reserve(
+            cluster_id, "youtube", destination_id=channel_id
+        )
         if not publication:
-            raise PublicationAlreadyExists(f"Cluster {cluster_id!r} already has a YouTube publication")
+            raise PublicationAlreadyExists(
+                f"Cluster {cluster_id!r} already has a YouTube publication"
+            )
 
         self.jobs.mark_uploading(cluster_id)
 
@@ -201,20 +242,29 @@ class VideoPublishService:
     def _poll_upload(self, cluster_id, yb_job_id, publication_id=None):
         try:
             result = self.youtube_client.poll_publication_job(
-                yb_job_id, lambda pub_job: self.jobs.record_upload_progress(cluster_id, pub_job["status"])
+                yb_job_id,
+                lambda pub_job: self.jobs.record_upload_progress(
+                    cluster_id, pub_job["status"]
+                ),
             )
             if result["status"] == "PUBLISHED":
                 youtube_url = (result.get("published_video") or {}).get("youtube_url")
                 self.jobs.mark_published(cluster_id, youtube_url)
                 if publication_id:
-                    external_post_id = (result.get("published_video") or {}).get("youtube_video_id")
+                    external_post_id = (result.get("published_video") or {}).get(
+                        "youtube_video_id"
+                    )
                     self.publications.mark_published(
-                        publication_id, external_post_id=external_post_id, public_url=youtube_url
+                        publication_id,
+                        external_post_id=external_post_id,
+                        public_url=youtube_url,
                     )
             else:
                 self.jobs.mark_upload_failed(cluster_id, f"status={result['status']}")
                 if publication_id:
-                    self.publications.mark_failed(publication_id, f"status={result['status']}")
+                    self.publications.mark_failed(
+                        publication_id, f"status={result['status']}"
+                    )
         except Exception as exc:
             self.jobs.mark_upload_failed(cluster_id, str(exc))
             if publication_id:
@@ -226,7 +276,11 @@ class VideoPublishService:
         generation. See resume_pending."""
         publication = self.publications.get(cluster_id, "youtube")
         publication_id = publication.get("publication_id") if publication else None
-        threading.Thread(target=self._poll_upload, args=(cluster_id, yb_job_id, publication_id), daemon=True).start()
+        threading.Thread(
+            target=self._poll_upload,
+            args=(cluster_id, yb_job_id, publication_id),
+            daemon=True,
+        ).start()
 
     def resume_pending(self):
         """Call once at startup (see api/app.py's lifespan). A job stuck in
@@ -240,7 +294,9 @@ class VideoPublishService:
         for job in self.jobs.collection.find({"status": "GENERATING"}):
             project_id = job.get("vimo_project_id")
             if project_id:
-                self.continue_polling(job["cluster_id"], project_id, job.get("video_generation_id"))
+                self.continue_polling(
+                    job["cluster_id"], project_id, job.get("video_generation_id")
+                )
         for job in self.jobs.collection.find({"status": "UPLOADING"}):
             yb_job_id = job.get("yb_job_id")
             if yb_job_id:

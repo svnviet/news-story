@@ -8,7 +8,9 @@ class GoogleTrendRepository:
 
     def ensure_indexes(self):
         self.collection.create_index([("geo", 1), ("keyword_key", 1)], unique=True)
-        self.collection.create_index([("geo", 1), ("active", 1), ("approx_traffic_value", -1)])
+        self.collection.create_index(
+            [("geo", 1), ("active", 1), ("approx_traffic_value", -1)]
+        )
         self.collection.create_index("last_seen_at")
 
     def sync(self, trends, *, geo, observed_at=None):

@@ -14,5 +14,7 @@ def build_fingerprint(item: SourceItem) -> str:
     if title:
         parts.extend(sorted(title.important_tokens))
     if entities:
-        parts.extend(sorted(entities.people + entities.organizations + entities.locations))
+        parts.extend(
+            sorted(entities.people + entities.organizations + entities.locations)
+        )
     return hashlib.sha256("|".join(parts).encode()).hexdigest()

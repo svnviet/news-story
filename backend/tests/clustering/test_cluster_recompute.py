@@ -1,7 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
 import mongomock
-
 from pipeline.clustering.recompute import ClusterRecomputeService
 from repositories import ensure_indexes
 
@@ -9,8 +8,18 @@ from repositories import ensure_indexes
 def seed(db):
     now = datetime.now(timezone.utc)
     articles = [
-        ("a", "vnexpress", "Thủ tướng Phạm Minh Chính chủ trì phiên họp Chính phủ", now - timedelta(minutes=50)),
-        ("b", "tuoitre", "Thủ tướng Phạm Minh Chính yêu cầu đẩy nhanh giải ngân", now - timedelta(minutes=10)),
+        (
+            "a",
+            "vnexpress",
+            "Thủ tướng Phạm Minh Chính chủ trì phiên họp Chính phủ",
+            now - timedelta(minutes=50),
+        ),
+        (
+            "b",
+            "tuoitre",
+            "Thủ tướng Phạm Minh Chính yêu cầu đẩy nhanh giải ngân",
+            now - timedelta(minutes=10),
+        ),
     ]
     for identifier, source, title, published_at in articles:
         db.source_items.insert_one(
@@ -38,7 +47,12 @@ def seed(db):
             }
         )
         db.cluster_memberships.insert_one(
-            {"cluster_id": cluster_id, "source_item_id": identifier, "source_id": source, "active": True}
+            {
+                "cluster_id": cluster_id,
+                "source_item_id": identifier,
+                "source_id": source,
+                "active": True,
+            }
         )
 
 
@@ -61,6 +75,11 @@ def test_recompute_archives_history_and_combines_matching_articles():
     assert result["status"] == "completed"
     assert len(active) == 2
     assert len({membership["cluster_id"] for membership in active}) == 1
-    assert db.cluster_memberships.count_documents({"active": False, "removal_reason": "cluster_recompute"}) == 2
+    assert (
+        db.cluster_memberships.count_documents(
+            {"active": False, "removal_reason": "cluster_recompute"}
+        )
+        == 2
+    )
     assert db.verification_jobs.count_documents({"status": "pending"}) == 1
     assert db.cluster_recompute_runs.count_documents({"run_id": result["run_id"]}) == 1

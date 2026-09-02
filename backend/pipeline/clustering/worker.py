@@ -9,7 +9,9 @@ from .cluster_service import ClusterService
 
 class ClusterWorker(MongoJobWorker):
     def __init__(self, db, max_attempts=3, lease_minutes=15):
-        super().__init__(db.cluster_jobs, max_attempts=max_attempts, lease_minutes=lease_minutes)
+        super().__init__(
+            db.cluster_jobs, max_attempts=max_attempts, lease_minutes=lease_minutes
+        )
         self.db = db
         self.items = SourceItemRepository(db)
         self.clusters = ClusterRepository(db)
@@ -30,7 +32,9 @@ class ClusterWorker(MongoJobWorker):
                     self.finish(job, "ineligible", error=reason)
                     counters["ineligible"] += 1
                     continue
-                snapshot = self.db.source_snapshots.find_one({"source_item_id": item.get("source_item_key")})
+                snapshot = self.db.source_snapshots.find_one(
+                    {"source_item_id": item.get("source_item_key")}
+                )
                 self.features.extract_item(item, snapshot)
                 result = self.service.process_source_item(item["_id"])
                 enqueue_latest(

@@ -2,8 +2,8 @@
 
 import argparse
 
-from settings.db import get_db
 from repositories import ensure_indexes
+from settings.db import get_db
 
 from .worker import ContextWorker
 
@@ -15,7 +15,9 @@ def main():
     args = parser.parse_args()
     db = get_db("core")
     ensure_indexes(db)
-    print(f"Context worker done: {ContextWorker(db, args.max_attempts).run(args.limit)}")
+    print(
+        f"Context worker done: {ContextWorker(db, args.max_attempts).run(args.limit)}"
+    )
 
 
 if __name__ == "__main__":

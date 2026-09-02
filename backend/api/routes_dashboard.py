@@ -14,13 +14,18 @@ from datetime import datetime, timezone
 from bson import ObjectId
 from bson.errors import InvalidId
 from fastapi import APIRouter, HTTPException
-
 from repositories import ensure_indexes
 from services.dashboard_service import DashboardService
 
 from .responses import MongoJSONResponse
 
-JOB_QUEUES = ("cluster_jobs", "context_jobs", "verification_jobs", "script_jobs", "media_jobs")
+JOB_QUEUES = (
+    "cluster_jobs",
+    "context_jobs",
+    "verification_jobs",
+    "script_jobs",
+    "media_jobs",
+)
 
 
 def create_dashboard_router(pipeline) -> APIRouter:
@@ -69,7 +74,13 @@ def create_dashboard_router(pipeline) -> APIRouter:
                 db[queue_name]
                 .find(
                     {"status": "failed"},
-                    {"cluster_id": 1, "source_item_id": 1, "last_error": 1, "attempts": 1, "finished_at": 1},
+                    {
+                        "cluster_id": 1,
+                        "source_item_id": 1,
+                        "last_error": 1,
+                        "attempts": 1,
+                        "finished_at": 1,
+                    },
                 )
                 .sort("finished_at", -1)
                 .limit(5)
@@ -77,14 +88,19 @@ def create_dashboard_router(pipeline) -> APIRouter:
                 recent_errors.append(
                     {
                         "queue": queue_name,
-                        "identity": job.get("cluster_id") or job.get("source_item_id") or str(job["_id"]),
+                        "identity": job.get("cluster_id")
+                        or job.get("source_item_id")
+                        or str(job["_id"]),
                         "at": job.get("finished_at"),
                         "error": job.get("last_error"),
                         "attempts": job.get("attempts", 0),
                         "job_id": str(job["_id"]),
                     }
                 )
-        recent_errors.sort(key=lambda row: row["at"] or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+        recent_errors.sort(
+            key=lambda row: row["at"] or datetime.min.replace(tzinfo=timezone.utc),
+            reverse=True,
+        )
         return MongoJSONResponse(recent_errors[:15])
 
     @router.get("/story-intelligence/jobs")
@@ -118,7 +134,9 @@ def create_dashboard_router(pipeline) -> APIRouter:
         )
         for job in jobs:
             job["queue"] = queue
-        return MongoJSONResponse({"jobs": jobs, "page": page, "total_pages": total_pages, "total": total})
+        return MongoJSONResponse(
+            {"jobs": jobs, "page": page, "total_pages": total_pages, "total": total}
+        )
 
     @router.get("/story-intelligence/jobs/{queue}/{job_id}")
     def get_job(queue: str, job_id: str):

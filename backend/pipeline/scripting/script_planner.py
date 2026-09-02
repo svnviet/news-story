@@ -9,9 +9,9 @@ LLM stage on the StoryPlan built from this plan (pipeline/video/story_plan.py).
 """
 
 import logging
-import uuid
 import re
 import unicodedata
+import uuid
 from datetime import datetime, timezone
 
 from .duration_validator import ScriptDurationValidator
@@ -53,7 +53,13 @@ DEFAULT_CONSTRAINTS = [
 # alone blow well past max_seconds untrimmed (e.g. 2 events = ~99 words =
 # ~45s on its own), same failure mode `closing` is deliberately exempt from
 # but timeline never was meant to be.
-REMOVABLE_SECTIONS = ["timeline", "unknown", "conflicting_information", "explanation", "key_details"]
+REMOVABLE_SECTIONS = [
+    "timeline",
+    "unknown",
+    "conflicting_information",
+    "explanation",
+    "key_details",
+]
 
 
 def _narration_word_count(sections):
@@ -85,7 +91,11 @@ def _explanation_certainty(fact):
 
 
 def _fact_certainty(fact):
-    return _explanation_certainty(fact) if fact.get("status") == "single_source" else "corroborated"
+    return (
+        _explanation_certainty(fact)
+        if fact.get("status") == "single_source"
+        else "corroborated"
+    )
 
 
 def _distinct_timeline(events):
@@ -93,11 +103,17 @@ def _distinct_timeline(events):
     kept, token_sets = [], []
     for event in events:
         normalized = "".join(
-            char for char in unicodedata.normalize("NFD", event.get("description", "").casefold())
+            char
+            for char in unicodedata.normalize(
+                "NFD", event.get("description", "").casefold()
+            )
             if unicodedata.category(char) != "Mn"
         ).replace("đ", "d")
         tokens = set(re.findall(r"[a-z0-9]+", normalized))
-        if any(len(tokens & previous) / max(1, len(tokens | previous)) >= 0.65 for previous in token_sets):
+        if any(
+            len(tokens & previous) / max(1, len(tokens | previous)) >= 0.65
+            for previous in token_sets
+        ):
             continue
         kept.append(event)
         token_sets.append(tokens)
@@ -124,7 +140,10 @@ class ScriptPlanner:
         try:
             speaking_rate = self.vimo_client.get_tts_settings().get("speaking_rate")
         except Exception:
-            log.warning("_effective_words_per_second: vimo-ai tts-settings fetch failed", exc_info=True)
+            log.warning(
+                "_effective_words_per_second: vimo-ai tts-settings fetch failed",
+                exc_info=True,
+            )
             return None
         if not speaking_rate:
             return None
@@ -148,15 +167,29 @@ class ScriptPlanner:
             max_items = sections_config.get(role, {}).get("max_items", 99)
             kept, overflow = facts[:max_items], facts[max_items:]
             for fact in overflow:
-                excluded.append({"fact_id": fact.get("fact_id"), "section": role, "reason": "max_items_exceeded"})
+                excluded.append(
+                    {
+                        "fact_id": fact.get("fact_id"),
+                        "section": role,
+                        "reason": "max_items_exceeded",
+                    }
+                )
             return [_item_from_fact(fact, certainty_fn(fact)) for fact in kept]
 
-        main_event_items = _capped("main_event", [ctx["main_event"]] if ctx["main_event"] else [], _fact_certainty)
-        key_details_items = _capped("key_details", ctx["key_details"], lambda f: "corroborated")
+        main_event_items = _capped(
+            "main_event",
+            [ctx["main_event"]] if ctx["main_event"] else [],
+            _fact_certainty,
+        )
+        key_details_items = _capped(
+            "key_details", ctx["key_details"], lambda f: "corroborated"
+        )
 
         explanation_max = sections_config.get("explanation", {}).get("max_items", 99)
         explanation_facts = ctx["explanation"][:explanation_max]
-        explanation_items = _capped("explanation", ctx["explanation"], _explanation_certainty)
+        explanation_items = _capped(
+            "explanation", ctx["explanation"], _explanation_certainty
+        )
         for item, fact in zip(explanation_items, explanation_facts):
             if item["certainty"] == "attributed":
                 item["attribution"] = {"speaker": fact.get("subject") or ""}
@@ -182,7 +215,11 @@ class ScriptPlanner:
                     {
                         "fact_id": None,
                         "sentence_raw": sentence_raw,
-                        "certainty": "corroborated" if event.get("independent_source_count", 0) >= 2 else "single_source",
+                        "certainty": (
+                            "corroborated"
+                            if event.get("independent_source_count", 0) >= 2
+                            else "single_source"
+                        ),
                         "source_ids": event.get("source_item_ids", []),
                         "citations": [],
                     }
@@ -192,17 +229,25 @@ class ScriptPlanner:
             {
                 "fact_id": f"conflict_{index}",
                 "sentence": f"Thông tin về {conflict['field']} hiện chưa thống nhất giữa các nguồn.",
-                "citation_source_item_ids": [sid for value in conflict.get("values", []) for sid in value.get("source_item_ids", [])],
+                "citation_source_item_ids": [
+                    sid
+                    for value in conflict.get("values", [])
+                    for sid in value.get("source_item_ids", [])
+                ],
             }
             for index, conflict in enumerate(ctx["conflicts"], 1)
         ]
-        conflict_items = _capped("conflicting_information", conflict_facts, lambda f: "disputed")
+        conflict_items = _capped(
+            "conflicting_information", conflict_facts, lambda f: "disputed"
+        )
 
         unknown_facts = [
             {
                 "fact_id": f"unknown_{index}",
                 "sentence": unknown.get("question", ""),
-                "citation_source_item_ids": [unknown["source_item_id"]] if unknown.get("source_item_id") else [],
+                "citation_source_item_ids": (
+                    [unknown["source_item_id"]] if unknown.get("source_item_id") else []
+                ),
             }
             for index, unknown in enumerate(ctx["unknowns"], 1)
         ]
@@ -225,11 +270,19 @@ class ScriptPlanner:
         # actually survived filtering, or it claims uncertainty a nonexistent
         # closing item can't back up.
         has_reviewable_uncertainty = bool(conflict_items or unknown_items)
-        closing_source = conflict_items[0] if conflict_items else (unknown_items[0] if unknown_items else None)
+        closing_source = (
+            conflict_items[0]
+            if conflict_items
+            else (unknown_items[0] if unknown_items else None)
+        )
         closing_items = [dict(closing_source)] if closing_source else []
 
         sections = [
-            {"section": role, "instruction": sections_config.get(role, {}).get("instruction", ""), "items": items}
+            {
+                "section": role,
+                "instruction": sections_config.get(role, {}).get("instruction", ""),
+                "items": items,
+            }
             for role, items in (
                 ("hook", hook_items),
                 ("main_event", main_event_items),
@@ -246,11 +299,19 @@ class ScriptPlanner:
 
         if closing_items:
             sections.append(
-                {"section": "closing", "instruction": sections_config.get("closing", {}).get("instruction", ""), "items": closing_items}
+                {
+                    "section": "closing",
+                    "instruction": sections_config.get("closing", {}).get(
+                        "instruction", ""
+                    ),
+                    "items": closing_items,
+                }
             )
 
         total_words = _narration_word_count(sections)
-        recommended_seconds = round(total_words / validator.WORDS_PER_SECOND) if total_words else 0
+        recommended_seconds = (
+            round(total_words / validator.WORDS_PER_SECOND) if total_words else 0
+        )
 
         if not main_event_items:
             status = "INSUFFICIENT"
@@ -298,16 +359,26 @@ class ScriptPlanner:
                 if not section or not section["items"]:
                     continue
                 dropped = section["items"].pop()
-                excluded.append({"fact_id": dropped.get("fact_id"), "section": role, "reason": "duration_budget_exceeded"})
+                excluded.append(
+                    {
+                        "fact_id": dropped.get("fact_id"),
+                        "section": role,
+                        "reason": "duration_budget_exceeded",
+                    }
+                )
                 removed = True
                 break
             if not removed:
                 break
         sections[:] = [section for section in sections if section["items"]]
 
-    def generate(self, fact_sheet: dict, template_id: str = "short-news", force: bool = False) -> dict:
+    def generate(
+        self, fact_sheet: dict, template_id: str = "short-news", force: bool = False
+    ) -> dict:
         if self.repository and not force:
-            existing = self.repository.find_existing(fact_sheet["_id"], fact_sheet["revision"])
+            existing = self.repository.find_existing(
+                fact_sheet["_id"], fact_sheet["revision"]
+            )
             if existing:
                 return existing
         plan = self.build(fact_sheet, template_id)
@@ -315,7 +386,9 @@ class ScriptPlanner:
             return plan
         now = datetime.now(timezone.utc)
         plan["created_at"], plan["updated_at"] = now, now
-        existing = self.repository.find_existing(fact_sheet["_id"], fact_sheet["revision"])
+        existing = self.repository.find_existing(
+            fact_sheet["_id"], fact_sheet["revision"]
+        )
         if existing:
             plan["script_plan_id"] = existing["script_plan_id"]
             return self.repository.update(existing["script_plan_id"], plan)

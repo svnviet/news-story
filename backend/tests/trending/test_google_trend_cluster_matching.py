@@ -1,9 +1,13 @@
 from datetime import datetime, timezone
 
 import mongomock
-
 from pipeline.clustering.cluster_service import ClusterService
-from repositories import ClusterRepository, MembershipRepository, SourceItemRepository, ensure_indexes
+from repositories import (
+    ClusterRepository,
+    MembershipRepository,
+    SourceItemRepository,
+    ensure_indexes,
+)
 
 
 def _source(identifier, source_id, title):
@@ -35,8 +39,16 @@ def test_matching_news_joins_the_cluster_already_bound_to_google_trend():
     )
     db.source_items.insert_many(
         [
-            _source("a", "vnexpress", "Cao tốc Long Thành - Dầu Giây điều tiết giao thông ngày 2/9"),
-            _source("b", "tuoitre", "Điều tiết xe trên cao tốc Long Thành - Dầu Giây sau lễ 2/9"),
+            _source(
+                "a",
+                "vnexpress",
+                "Cao tốc Long Thành - Dầu Giây điều tiết giao thông ngày 2/9",
+            ),
+            _source(
+                "b",
+                "tuoitre",
+                "Điều tiết xe trên cao tốc Long Thành - Dầu Giây sau lễ 2/9",
+            ),
         ]
     )
     service = ClusterService(
@@ -51,4 +63,7 @@ def test_matching_news_joins_the_cluster_already_bound_to_google_trend():
     cluster = db.story_clusters.find_one({"cluster_id": first["cluster_id"]})
     assert cluster["trend_keywords"] == ["cao tốc Long Thành"]
     assert cluster["google_trends"]["signal_score"] > 0
-    assert db.google_trend_matches.count_documents({"cluster_id": first["cluster_id"]}) == 1
+    assert (
+        db.google_trend_matches.count_documents({"cluster_id": first["cluster_id"]})
+        == 1
+    )

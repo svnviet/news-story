@@ -27,12 +27,20 @@ def test_evidence_offsets_reference_stable_unicode_article_text():
     )
 
     assert units
-    assert all(article_text[unit.start_offset : unit.end_offset] == unit.text for unit in units)
+    assert all(
+        article_text[unit.start_offset : unit.end_offset] == unit.text for unit in units
+    )
     assert all(unit.article_content_hash == _sha256(article_text) for unit in units)
     assert all(unit.content_hash == _sha256(unit.text) for unit in units)
     assert all(unit.cluster_id == "cluster-1" for unit in units)
-    assert [unit.previous_evidence_id for unit in units] == [None, *[unit.evidence_id for unit in units[:-1]]]
-    assert [unit.next_evidence_id for unit in units] == [*[unit.evidence_id for unit in units[1:]], None]
+    assert [unit.previous_evidence_id for unit in units] == [
+        None,
+        *[unit.evidence_id for unit in units[:-1]],
+    ]
+    assert [unit.next_evidence_id for unit in units] == [
+        *[unit.evidence_id for unit in units[1:]],
+        None,
+    ]
 
 
 def test_long_sentence_chunks_keep_sentence_identity_and_stable_ids():
@@ -45,7 +53,9 @@ def test_long_sentence_chunks_keep_sentence_identity_and_stable_ids():
     assert {unit.sentence_index for unit in first} == {0}
     assert [unit.chunk_index for unit in first] == [0, 1, 2]
     assert [unit.evidence_id for unit in first] == [unit.evidence_id for unit in second]
-    assert all(sentence[unit.start_offset : unit.end_offset] == unit.text for unit in first)
+    assert all(
+        sentence[unit.start_offset : unit.end_offset] == unit.text for unit in first
+    )
 
 
 def test_offsets_reconstruct_exact_text_across_sections():
@@ -94,7 +104,11 @@ def test_paragraph_and_sentence_indices_track_structure():
         ),
     ]
     units = EvidenceUnitBuilder().build(source_item_id="item-3", sections=sections)
-    assert [(unit.paragraph_index, unit.sentence_index) for unit in units] == [(0, 0), (0, 1), (1, 0)]
+    assert [(unit.paragraph_index, unit.sentence_index) for unit in units] == [
+        (0, 0),
+        (0, 1),
+        (1, 0),
+    ]
     assert all(unit.section == "body" for unit in units)
 
 
@@ -109,7 +123,11 @@ def test_long_sentence_is_chunked_with_valid_offsets():
 
 
 def test_evidence_id_is_stable_across_reruns_and_chained_in_order():
-    sections = [("title", "Bộ Tài chính công bố báo cáo ngân sách năm nay."), ("summary", ""), ("body", "")]
+    sections = [
+        ("title", "Bộ Tài chính công bố báo cáo ngân sách năm nay."),
+        ("summary", ""),
+        ("body", ""),
+    ]
     first = EvidenceUnitBuilder().build(source_item_id="item-5", sections=sections)
     second = EvidenceUnitBuilder().build(source_item_id="item-5", sections=sections)
     assert [unit.evidence_id for unit in first] == [unit.evidence_id for unit in second]

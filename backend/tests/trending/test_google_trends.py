@@ -1,13 +1,11 @@
 from datetime import datetime, timezone
 
 import mongomock
-
 from clients.dto.google_trends import GoogleTrendItem
 from clients.google_trends_client import GoogleTrendsClient
-from repositories.google_trend_repository import GoogleTrendRepository
 from repositories.google_trend_match_repository import GoogleTrendMatchRepository
+from repositories.google_trend_repository import GoogleTrendRepository
 from services.google_trends_service import GoogleTrendsService
-
 
 RSS = b"""<?xml version="1.0" encoding="UTF-8"?>
 <rss xmlns:ht="https://trends.google.com/trending/rss" version="2.0">
@@ -95,18 +93,32 @@ def test_google_trend_cluster_mapping_is_many_to_many():
     }
 
     repository.upsert(
-        trend=trend, cluster_id="cluster-a", source_item_id="news-a",
-        match_score=0.9, matched_terms=["giáo viên"],
+        trend=trend,
+        cluster_id="cluster-a",
+        source_item_id="news-a",
+        match_score=0.9,
+        matched_terms=["giáo viên"],
     )
     repository.upsert(
-        trend=trend, cluster_id="cluster-b", source_item_id="news-b",
-        match_score=0.8, matched_terms=["giáo viên"],
+        trend=trend,
+        cluster_id="cluster-b",
+        source_item_id="news-b",
+        match_score=0.8,
+        matched_terms=["giáo viên"],
     )
     repository.upsert(
         trend={**trend, "trend_id": "trend-2", "keyword": "lương giáo viên"},
-        cluster_id="cluster-a", source_item_id="news-c",
-        match_score=0.85, matched_terms=["lương", "giáo viên"],
+        cluster_id="cluster-a",
+        source_item_id="news-c",
+        match_score=0.85,
+        matched_terms=["lương", "giáo viên"],
     )
 
-    assert set(repository.cluster_ids_for_trend("trend-1")) == {"cluster-a", "cluster-b"}
-    assert set(repository.keywords_for_cluster("cluster-a")) == {"giáo viên", "lương giáo viên"}
+    assert set(repository.cluster_ids_for_trend("trend-1")) == {
+        "cluster-a",
+        "cluster-b",
+    }
+    assert set(repository.keywords_for_cluster("cluster-a")) == {
+        "giáo viên",
+        "lương giáo viên",
+    }

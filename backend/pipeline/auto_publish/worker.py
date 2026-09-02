@@ -38,7 +38,11 @@ from datetime import datetime, timedelta, timezone
 
 from pipeline.video import story_plan as story_plan_builder
 from pipeline.video.youtube_metadata import build_youtube_metadata
-from repositories import AutoPublishScheduleRepository, AutoPublishSlotRepository, ClusterPublicationRepository
+from repositories import (
+    AutoPublishScheduleRepository,
+    AutoPublishSlotRepository,
+    ClusterPublicationRepository,
+)
 from settings import Config
 
 from .selector import find_eligible_cluster
@@ -65,7 +69,13 @@ class AutoPublishWorker:
         self.max_concurrency = max_concurrency or Config.AUTO_PUBLISH_CONCURRENCY
 
     def run(self) -> dict:
-        counters = {"slots_ensured": 0, "generation_started": 0, "uploads_started": 0, "published": 0, "errors": 0}
+        counters = {
+            "slots_ensured": 0,
+            "generation_started": 0,
+            "uploads_started": 0,
+            "published": 0,
+            "errors": 0,
+        }
         counters_lock = threading.Lock()
         now_vn = datetime.now(VN_TZ)
         today = now_vn.strftime("%Y-%m-%d")
@@ -98,14 +108,18 @@ class AutoPublishWorker:
             except Exception as exc:
                 with counters_lock:
                     counters["errors"] += 1
-                self.slots.update(slot["_id"], {"last_error": f"{type(exc).__name__}: {exc}"})
+                self.slots.update(
+                    slot["_id"], {"last_error": f"{type(exc).__name__}: {exc}"}
+                )
 
         # A slow/stuck slot must not hold up another slot's own progress --
         # each work item is an independent slot, so they're safe to fan out
         # across threads (all Mongo/HTTP calls below are I/O-bound and
         # release the GIL while waiting).
         if slots:
-            with ThreadPoolExecutor(max_workers=min(self.max_concurrency, len(slots))) as pool:
+            with ThreadPoolExecutor(
+                max_workers=min(self.max_concurrency, len(slots))
+            ) as pool:
                 list(pool.map(process, slots))
         return counters
 
@@ -117,7 +131,9 @@ class AutoPublishWorker:
     @staticmethod
     def _slot_datetime(date_str, slot_time):
         hour, minute = (int(part) for part in slot_time.split(":"))
-        return datetime.strptime(date_str, "%Y-%m-%d").replace(hour=hour, minute=minute, tzinfo=VN_TZ)
+        return datetime.strptime(date_str, "%Y-%m-%d").replace(
+            hour=hour, minute=minute, tzinfo=VN_TZ
+        )
 
     def _advance_slot(self, slot, now_vn, counters, counters_lock):
         status = slot["status"]
@@ -137,16 +153,22 @@ class AutoPublishWorker:
     def _select_and_start(self, slot, now_vn, slot_at, counters, counters_lock):
         if now_vn < slot_at - LEAD_TIME:
             return  # too early to start generating for this slot yet
-        claimed = self.slots.claim(slot["_id"], from_status="pending_selection", to_status="selecting")
+        claimed = self.slots.claim(
+            slot["_id"], from_status="pending_selection", to_status="selecting"
+        )
         if not claimed:
             return  # another worker (concurrent tick, or same tick's pool) already has this slot
 
         def revert():
             # Only revert if still "selecting" -- a successful path below
             # already moved it on to "generating" and must not be undone.
-            self.slots.claim(slot["_id"], from_status="selecting", to_status="pending_selection")
+            self.slots.claim(
+                slot["_id"], from_status="selecting", to_status="pending_selection"
+            )
 
-        excluded = self.slots.active_cluster_ids(slot["platform"]) | set(claimed.get("tried_cluster_ids") or [])
+        excluded = self.slots.active_cluster_ids(slot["platform"]) | set(
+            claimed.get("tried_cluster_ids") or []
+        )
         cluster_id = find_eligible_cluster(
             self.db,
             min_articles=slot.get("min_articles", 4),
@@ -171,7 +193,9 @@ class AutoPublishWorker:
             self.slots.add_tried_cluster(slot["_id"], cluster_id)
             revert()
             return
-        script_plan = self.pipeline.script_planner.generate(fact_sheet, template_id=slot.get("template_id") or "short-news")
+        script_plan = self.pipeline.script_planner.generate(
+            fact_sheet, template_id=slot.get("template_id") or "short-news"
+        )
         try:
             plan = story_plan_builder.build_story_plan(self.db, cluster, script_plan)
         except ValueError:
@@ -181,7 +205,9 @@ class AutoPublishWorker:
 
         job = self.jobs.set_draft(cluster_id, plan, script_plan)
         plan_hash = hashlib.sha256(
-            json.dumps(plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            json.dumps(
+                plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+            ).encode("utf-8")
         ).hexdigest()[:16]
         try:
             created = self.vimo_client.create_video_project(
@@ -192,7 +218,9 @@ class AutoPublishWorker:
             revert()
             raise
         self.jobs.set_generating(cluster_id, created["video_project_id"], plan)
-        self.slots.update(slot["_id"], {"cluster_id": cluster_id, "status": "generating"})
+        self.slots.update(
+            slot["_id"], {"cluster_id": cluster_id, "status": "generating"}
+        )
         self._bump(counters, "generation_started", counters_lock)
 
     def _check_generation(self, slot):
@@ -206,9 +234,17 @@ class AutoPublishWorker:
         self.jobs.record_poll_progress(cluster_id, project, video_generation_id)
 
         if project["status"] == "COMPLETED":
-            self.jobs.mark_video_ready(cluster_id, self.vimo_client.get_video_project_output(project_id), video_generation_id)
+            self.jobs.mark_video_ready(
+                cluster_id,
+                self.vimo_client.get_video_project_output(project_id),
+                video_generation_id,
+            )
             self.slots.update(slot["_id"], {"status": "ready"})
-        elif project["status"] in self.vimo_client.AWAITING_APPROVAL_STATUSES and not project.get("script_approved"):
+        elif project[
+            "status"
+        ] in self.vimo_client.AWAITING_APPROVAL_STATUSES and not project.get(
+            "script_approved"
+        ):
             script = self.vimo_client.get_script(project_id)
             if script:
                 self.jobs.record_script(cluster_id, script, video_generation_id)
@@ -218,22 +254,30 @@ class AutoPublishWorker:
             # this may be called more than once for the same project across
             # overlapping ticks -- vimo-ai treats a repeat as a no-op.
             self.vimo_client.approve_script(
-                project_id, idempotency_key=f"story-intelligence:auto:approve:{project_id}"
+                project_id,
+                idempotency_key=f"story-intelligence:auto:approve:{project_id}",
             )
             self.jobs.mark_retrying(cluster_id)
         elif project["status"] in self.vimo_client.TERMINAL_STATUSES:
             # FAILED / CANCELLED / SCRIPT_REVIEW_REQUIRED -- none of these
             # can be driven further automatically.
             self.jobs.mark_video_failed(
-                cluster_id, project.get("failure_message") or f"status={project['status']}", video_generation_id
+                cluster_id,
+                project.get("failure_message") or f"status={project['status']}",
+                video_generation_id,
             )
-            self.slots.update(slot["_id"], {"status": "failed", "last_error": project.get("failure_message")})
+            self.slots.update(
+                slot["_id"],
+                {"status": "failed", "last_error": project.get("failure_message")},
+            )
         # else: still rendering -- checked again next tick.
 
     def _maybe_upload(self, slot, now_vn, slot_at, counters, counters_lock):
         if now_vn < slot_at:
             return  # video's ready early -- hold until the configured clock time
-        claimed = self.slots.claim(slot["_id"], from_status="ready", to_status="uploading")
+        claimed = self.slots.claim(
+            slot["_id"], from_status="ready", to_status="uploading"
+        )
         if not claimed:
             return  # another worker already started the upload for this slot
         cluster_id = claimed["cluster_id"]
@@ -283,7 +327,9 @@ class AutoPublishWorker:
                 tags=tags,
             )
         except Exception:
-            self.publications.mark_failed(publication["publication_id"], "YouTube publish request failed")
+            self.publications.mark_failed(
+                publication["publication_id"], "YouTube publish request failed"
+            )
             self.slots.claim(slot["_id"], from_status="uploading", to_status="ready")
             raise
         self.jobs.mark_uploading(cluster_id)
@@ -308,15 +354,24 @@ class AutoPublishWorker:
             if publication:
                 self.publications.mark_published(
                     publication["publication_id"],
-                    external_post_id=(pub_job.get("published_video") or {}).get("youtube_video_id"),
+                    external_post_id=(pub_job.get("published_video") or {}).get(
+                        "youtube_video_id"
+                    ),
                     public_url=youtube_url,
                 )
-            self.slots.update(slot["_id"], {"status": "published", "youtube_url": youtube_url})
+            self.slots.update(
+                slot["_id"], {"status": "published", "youtube_url": youtube_url}
+            )
             self._bump(counters, "published", counters_lock)
         elif pub_job["status"] in self.youtube_client.FAILED_STATUSES:
             self.jobs.mark_upload_failed(cluster_id, f"status={pub_job['status']}")
             publication = self.publications.get(cluster_id, "youtube")
             if publication:
-                self.publications.mark_failed(publication["publication_id"], f"status={pub_job['status']}")
-            self.slots.update(slot["_id"], {"status": "failed", "last_error": f"status={pub_job['status']}"})
+                self.publications.mark_failed(
+                    publication["publication_id"], f"status={pub_job['status']}"
+                )
+            self.slots.update(
+                slot["_id"],
+                {"status": "failed", "last_error": f"status={pub_job['status']}"},
+            )
         # else: still uploading/processing -- checked again next tick.

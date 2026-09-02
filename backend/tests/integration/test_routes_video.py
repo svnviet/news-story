@@ -6,11 +6,9 @@ assertions can run immediately after the request completes."""
 from datetime import datetime, timezone
 
 import mongomock
-
 from api import routes_video
-from services import video_publish_service
 from repositories import ensure_indexes
-
+from services import video_publish_service
 from tests.api_client import build_test_client
 
 
@@ -35,7 +33,13 @@ class _NoStartThread:
 
 def _seeded_cluster(db):
     now = datetime.now(timezone.utc)
-    db.source_items.insert_one({"_id": "a", "source_id": "vnexpress", "title_raw": "Hà Nội tạm đóng tuyến đường X"})
+    db.source_items.insert_one(
+        {
+            "_id": "a",
+            "source_id": "vnexpress",
+            "title_raw": "Hà Nội tạm đóng tuyến đường X",
+        }
+    )
     db.story_clusters.insert_one(
         {
             "cluster_id": "cluster-1",
@@ -95,7 +99,9 @@ def test_preview_story_plan_stores_draft(monkeypatch):
 
     assert response.status_code == 200
     assert response.json()["status"] == "DRAFT"
-    assert db.cluster_video_jobs.find_one({"cluster_id": "cluster-1"})["status"] == "DRAFT"
+    assert (
+        db.cluster_video_jobs.find_one({"cluster_id": "cluster-1"})["status"] == "DRAFT"
+    )
 
 
 def test_preview_story_plan_uses_the_script_plan_not_the_raw_fact_sheet():
@@ -112,7 +118,11 @@ def test_preview_story_plan_uses_the_script_plan_not_the_raw_fact_sheet():
             "cluster_id": "cluster-1",
             "revision": 1,
             "status": "draft",
-            "event": {"title": "Hà Nội tạm đóng tuyến đường X", "category_id": None, "started_at": "20/7"},
+            "event": {
+                "title": "Hà Nội tạm đóng tuyến đường X",
+                "category_id": None,
+                "started_at": "20/7",
+            },
             "confirmed_facts": [
                 {
                     "fact_id": "fact_001",
@@ -141,8 +151,14 @@ def test_preview_story_plan_uses_the_script_plan_not_the_raw_fact_sheet():
     assert response.status_code == 200
     facts = response.json()["story_plan_preview"]["story_plan"]["facts"]
     by_fact_id = {f["fact_id"]: f for f in facts}
-    assert by_fact_id["fact_001"]["statement"] == "Tuyến đường X sẽ tạm đóng trong ba ngày."
-    assert by_fact_id["fact_002"]["statement"] == "Cơ quan chức năng khuyến cáo người dân đi đường vòng."
+    assert (
+        by_fact_id["fact_001"]["statement"]
+        == "Tuyến đường X sẽ tạm đóng trong ba ngày."
+    )
+    assert (
+        by_fact_id["fact_002"]["statement"]
+        == "Cơ quan chức năng khuyến cáo người dân đi đường vòng."
+    )
     assert by_fact_id["fact_001"]["certainty"] == "confirmed"
     assert by_fact_id["fact_002"]["certainty"] == "confirmed"
     assert by_fact_id["fact_001"]["source_ids"] == ["a"]
@@ -170,7 +186,10 @@ def test_create_video_polls_to_ready(monkeypatch):
     monkeypatch.setattr(
         pipeline.vimo_client,
         "create_video_project",
-        lambda plan, *, idempotency_key: {"video_project_id": "vimo-project-1", "status": "RECEIVED"},
+        lambda plan, *, idempotency_key: {
+            "video_project_id": "vimo-project-1",
+            "status": "RECEIVED",
+        },
     )
 
     def fake_poll(project_id, on_update):
@@ -182,7 +201,12 @@ def test_create_video_polls_to_ready(monkeypatch):
     monkeypatch.setattr(
         pipeline.vimo_client,
         "get_video_project_output",
-        lambda project_id: {"videoUri": "/tmp/video.mp4", "contentHash": "abc123", "fileSize": 1024, "durationMs": 15000},
+        lambda project_id: {
+            "videoUri": "/tmp/video.mp4",
+            "contentHash": "abc123",
+            "fileSize": 1024,
+            "durationMs": 15000,
+        },
     )
 
     response = client.post("/story-intelligence/clusters/cluster-1/video/create")
@@ -210,7 +234,12 @@ def test_create_video_marks_failed_on_vimo_error(monkeypatch):
     response = client.post("/story-intelligence/clusters/cluster-1/video/create")
 
     assert response.status_code == 502
-    assert db.cluster_video_jobs.count_documents({"cluster_id": "cluster-1", "status": "GENERATING"}) == 0
+    assert (
+        db.cluster_video_jobs.count_documents(
+            {"cluster_id": "cluster-1", "status": "GENERATING"}
+        )
+        == 0
+    )
 
 
 def test_story_and_video_can_be_regenerated_without_overwriting_history(monkeypatch):
@@ -225,19 +254,34 @@ def test_story_and_video_can_be_regenerated_without_overwriting_history(monkeypa
     monkeypatch.setattr(
         pipeline.vimo_client,
         "create_video_project",
-        lambda plan, *, idempotency_key: {"video_project_id": next(project_ids), "status": "RECEIVED"},
+        lambda plan, *, idempotency_key: {
+            "video_project_id": next(project_ids),
+            "status": "RECEIVED",
+        },
     )
 
-    assert client.post("/story-intelligence/clusters/cluster-1/video/preview").status_code == 200
+    assert (
+        client.post("/story-intelligence/clusters/cluster-1/video/preview").status_code
+        == 200
+    )
     first = client.post("/story-intelligence/clusters/cluster-1/video/create").json()
-    assert client.post("/story-intelligence/clusters/cluster-1/video/preview").status_code == 200
+    assert (
+        client.post("/story-intelligence/clusters/cluster-1/video/preview").status_code
+        == 200
+    )
     second = client.post("/story-intelligence/clusters/cluster-1/video/create").json()
 
     assert first["story_generation_id"] != second["story_generation_id"]
     assert first["video_generation_id"] != second["video_generation_id"]
-    assert db.cluster_story_generations.count_documents({"cluster_id": "cluster-1"}) == 2
-    assert db.cluster_video_generations.count_documents({"cluster_id": "cluster-1"}) == 2
-    first_video = db.cluster_video_generations.find_one({"video_generation_id": first["video_generation_id"]})
+    assert (
+        db.cluster_story_generations.count_documents({"cluster_id": "cluster-1"}) == 2
+    )
+    assert (
+        db.cluster_video_generations.count_documents({"cluster_id": "cluster-1"}) == 2
+    )
+    first_video = db.cluster_video_generations.find_one(
+        {"video_generation_id": first["video_generation_id"]}
+    )
     assert first_video["story_generation_id"] == first["story_generation_id"]
 
     history = client.get("/story-intelligence/clusters/cluster-1/generations")
@@ -251,7 +295,11 @@ def test_script_can_be_reviewed_and_approved_before_rendering(monkeypatch):
     ensure_indexes(db)
     _seeded_cluster(db)
     db.cluster_video_jobs.insert_one(
-        {"cluster_id": "cluster-1", "status": "SCRIPT_READY", "vimo_project_id": "vimo-project-1"}
+        {
+            "cluster_id": "cluster-1",
+            "status": "SCRIPT_READY",
+            "vimo_project_id": "vimo-project-1",
+        }
     )
     client, pipeline = build_test_client(db)
     script = {
@@ -272,17 +320,26 @@ def test_script_can_be_reviewed_and_approved_before_rendering(monkeypatch):
     monkeypatch.setattr(
         pipeline.vimo_client,
         "approve_script",
-        lambda project_id, *, idempotency_key: approved_calls.append((project_id, idempotency_key)),
+        lambda project_id, *, idempotency_key: approved_calls.append(
+            (project_id, idempotency_key)
+        ),
     )
     monkeypatch.setattr(video_publish_service.threading, "Thread", _NoStartThread)
 
-    approved = client.post("/story-intelligence/clusters/cluster-1/video/approve-script")
+    approved = client.post(
+        "/story-intelligence/clusters/cluster-1/video/approve-script"
+    )
 
     assert approved.status_code == 200
     assert approved.json() == {"status": "GENERATING", "script_approved": True}
     assert approved_calls[0][0] == "vimo-project-1"
-    assert approved_calls[0][1].startswith("story-intelligence:approve-script:vimo-project-1:")
-    assert db.cluster_video_jobs.find_one({"cluster_id": "cluster-1"})["status"] == "GENERATING"
+    assert approved_calls[0][1].startswith(
+        "story-intelligence:approve-script:vimo-project-1:"
+    )
+    assert (
+        db.cluster_video_jobs.find_one({"cluster_id": "cluster-1"})["status"]
+        == "GENERATING"
+    )
 
 
 def test_list_channels_returns_yb_client_result(monkeypatch):
@@ -326,13 +383,18 @@ def test_upload_youtube_publishes_and_marks_published(monkeypatch):
     )
 
     def fake_poll(job_id, on_update):
-        result = {"status": "PUBLISHED", "published_video": {"youtube_url": "https://youtube.com/watch?v=abc"}}
+        result = {
+            "status": "PUBLISHED",
+            "published_video": {"youtube_url": "https://youtube.com/watch?v=abc"},
+        }
         on_update(result)
         return result
 
     monkeypatch.setattr(pipeline.youtube_client, "poll_publication_job", fake_poll)
 
-    response = client.post("/story-intelligence/clusters/cluster-1/video/upload-youtube")
+    response = client.post(
+        "/story-intelligence/clusters/cluster-1/video/upload-youtube"
+    )
 
     assert response.status_code == 200
     assert response.json()["status"] == "UPLOADING"
@@ -346,6 +408,8 @@ def test_upload_youtube_409_when_not_ready():
     ensure_indexes(db)
     client, _ = build_test_client(db)
 
-    response = client.post("/story-intelligence/clusters/cluster-1/video/upload-youtube")
+    response = client.post(
+        "/story-intelligence/clusters/cluster-1/video/upload-youtube"
+    )
 
     assert response.status_code == 409

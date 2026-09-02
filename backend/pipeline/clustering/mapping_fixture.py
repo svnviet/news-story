@@ -5,8 +5,8 @@ import hashlib
 import json
 from datetime import datetime, timedelta, timezone
 
-from settings.db import get_db
 from repositories import ensure_indexes
+from settings.db import get_db
 
 RESET_COLLECTIONS = (
     "source_items",
@@ -143,7 +143,9 @@ SOURCES = ("vnexpress", "tuoitre", "thanhnien", "nld", "dantri")
 
 
 def reset_and_seed(db) -> dict:
-    deleted = {name: db[name].delete_many({}).deleted_count for name in RESET_COLLECTIONS}
+    deleted = {
+        name: db[name].delete_many({}).deleted_count for name in RESET_COLLECTIONS
+    }
     ensure_indexes(db)
     # Keep every story inside the same compact news cycle while staggering
     # individual articles enough to exercise temporal ordering.
@@ -174,7 +176,11 @@ def reset_and_seed(db) -> dict:
             snapshots.append(
                 {
                     "source_item_id": source_key,
-                    "normalization": {"version": "extract-normalize-v1", "status": "valid", "content_hash": digest},
+                    "normalization": {
+                        "version": "extract-normalize-v1",
+                        "status": "valid",
+                        "content_hash": digest,
+                    },
                     "extracted_blocks": [],
                     "crawled_at": published_at,
                     "fixture": True,
@@ -197,7 +203,11 @@ def reset_and_seed(db) -> dict:
     db.source_items.insert_many(items)
     db.source_snapshots.insert_many(snapshots)
     db.cluster_jobs.insert_many(jobs)
-    return {"deleted": deleted, "seeded_articles": len(items), "expected_stories": len(STORIES)}
+    return {
+        "deleted": deleted,
+        "seeded_articles": len(items),
+        "expected_stories": len(STORIES),
+    }
 
 
 def evaluate(db) -> dict:
@@ -226,14 +236,26 @@ def evaluate(db) -> dict:
         "actual_cluster_count": len(set(predicted.values())),
         "pair_precision": round(precision, 4),
         "pair_recall": round(recall, 4),
-        "pair_f1": round(2 * precision * recall / (precision + recall), 4) if precision + recall else 0.0,
+        "pair_f1": (
+            round(2 * precision * recall / (precision + recall), 4)
+            if precision + recall
+            else 0.0
+        ),
     }
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--apply", action="store_true", help="Required because this deletes current Story Intelligence data")
-    parser.add_argument("--evaluate", action="store_true", help="Only evaluate the fixture currently in MongoDB")
+    parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="Required because this deletes current Story Intelligence data",
+    )
+    parser.add_argument(
+        "--evaluate",
+        action="store_true",
+        help="Only evaluate the fixture currently in MongoDB",
+    )
     args = parser.parse_args()
     db = get_db("core")
     if args.evaluate:

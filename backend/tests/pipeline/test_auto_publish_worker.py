@@ -9,15 +9,24 @@ topical consistency within itself."""
 from datetime import datetime, timezone
 
 import mongomock
-
 from pipeline.auto_publish.worker import AutoPublishWorker
-from repositories import AutoPublishScheduleRepository, AutoPublishSlotRepository, ensure_indexes
+from repositories import (
+    AutoPublishScheduleRepository,
+    AutoPublishSlotRepository,
+    ensure_indexes,
+)
 from services.story_api_services import StoryApiServices
 
 
 def _seed_eligible_cluster(db):
     now = datetime.now(timezone.utc)
-    db.source_items.insert_one({"_id": "a", "source_id": "vnexpress", "title_raw": "Hà Nội tạm đóng tuyến đường X"})
+    db.source_items.insert_one(
+        {
+            "_id": "a",
+            "source_id": "vnexpress",
+            "title_raw": "Hà Nội tạm đóng tuyến đường X",
+        }
+    )
     db.story_clusters.insert_one(
         {
             "cluster_id": "cluster-1",
@@ -32,13 +41,22 @@ def _seed_eligible_cluster(db):
         }
     )
     for i in range(4):
-        db.cluster_images.insert_one({"cluster_id": "cluster-1", "content_hash": f"h{i}", "usage_status": "candidate"})
+        db.cluster_images.insert_one(
+            {
+                "cluster_id": "cluster-1",
+                "content_hash": f"h{i}",
+                "usage_status": "candidate",
+            }
+        )
     db.fact_sheets.insert_one(
         {
             "cluster_id": "cluster-1",
             "revision": 1,
             "status": "draft",
-            "event": {"title": "Hà Nội tạm đóng tuyến đường X", "category_id": "thoi-su"},
+            "event": {
+                "title": "Hà Nội tạm đóng tuyến đường X",
+                "category_id": "thoi-su",
+            },
             "confirmed_facts": [
                 {
                     "fact_id": "fact_001",
@@ -56,7 +74,15 @@ def _seed_eligible_cluster(db):
     )
 
 
-def _enable_publisher(db, slot_time="00:00", *, channel_id="channel-1", platform="youtube", min_articles=4, min_images=4):
+def _enable_publisher(
+    db,
+    slot_time="00:00",
+    *,
+    channel_id="channel-1",
+    platform="youtube",
+    min_articles=4,
+    min_images=4,
+):
     return AutoPublishScheduleRepository(db).create(
         {
             "enabled": True,
@@ -83,21 +109,33 @@ def _build_worker(db, monkeypatch, *, video_status="COMPLETED", max_concurrency=
         lambda request, *, idempotency_key: {"video_project_id": "vimo-project-1"},
     )
     monkeypatch.setattr(
-        pipeline.vimo_client, "get_video_project", lambda project_id: {"status": video_status, "script_approved": True}
+        pipeline.vimo_client,
+        "get_video_project",
+        lambda project_id: {"status": video_status, "script_approved": True},
     )
     monkeypatch.setattr(
         pipeline.vimo_client,
         "get_video_project_output",
-        lambda project_id: {"videoUri": "/tmp/v.mp4", "contentHash": "abc", "fileSize": 10, "durationMs": 15000},
+        lambda project_id: {
+            "videoUri": "/tmp/v.mp4",
+            "contentHash": "abc",
+            "fileSize": 10,
+            "durationMs": 15000,
+        },
     )
     monkeypatch.setattr(
         pipeline.youtube_client, "publish", lambda *args, **kwargs: "yb-job-1"
     )
-    monkeypatch.setattr(pipeline.youtube_client, "nudge_status_check", lambda job_id: None)
+    monkeypatch.setattr(
+        pipeline.youtube_client, "nudge_status_check", lambda job_id: None
+    )
     monkeypatch.setattr(
         pipeline.youtube_client,
         "get_publication_job",
-        lambda job_id: {"status": "PUBLISHED", "published_video": {"youtube_url": "https://youtu.be/xyz"}},
+        lambda job_id: {
+            "status": "PUBLISHED",
+            "published_video": {"youtube_url": "https://youtu.be/xyz"},
+        },
     )
     return AutoPublishWorker(pipeline, db, max_concurrency=max_concurrency), pipeline
 
@@ -151,12 +189,14 @@ def test_check_generation_approves_from_media_ready_not_just_script_ready(monkey
     _enable_publisher(db)
     worker, pipeline = _build_worker(db, monkeypatch)
     monkeypatch.setattr(
-        pipeline.vimo_client, "get_video_project",
+        pipeline.vimo_client,
+        "get_video_project",
         lambda project_id: {"status": "MEDIA_READY", "script_approved": False},
     )
     approve_calls = []
     monkeypatch.setattr(
-        pipeline.vimo_client, "approve_script",
+        pipeline.vimo_client,
+        "approve_script",
         lambda project_id, *, idempotency_key: approve_calls.append(project_id),
     )
     monkeypatch.setattr(pipeline.vimo_client, "get_script", lambda project_id: None)
@@ -177,7 +217,13 @@ def test_disabled_publisher_does_nothing(monkeypatch):
 
     counters = worker.run()
 
-    assert counters == {"slots_ensured": 0, "generation_started": 0, "uploads_started": 0, "published": 0, "errors": 0}
+    assert counters == {
+        "slots_ensured": 0,
+        "generation_started": 0,
+        "uploads_started": 0,
+        "published": 0,
+        "errors": 0,
+    }
     assert db.auto_publish_slots.count_documents({}) == 0
 
 
@@ -195,7 +241,10 @@ def test_run_is_idempotent_when_ticked_twice_without_state_change(monkeypatch):
     monkeypatch.setattr(
         pipeline.vimo_client,
         "create_video_project",
-        lambda request, *, idempotency_key: (calls.append(idempotency_key), real_create(request, idempotency_key=idempotency_key))[1],
+        lambda request, *, idempotency_key: (
+            calls.append(idempotency_key),
+            real_create(request, idempotency_key=idempotency_key),
+        )[1],
     )
 
     worker.run()
@@ -210,13 +259,23 @@ def test_claim_only_lets_one_caller_transition_a_slot():
     ensure_indexes(db)
     slots = AutoPublishSlotRepository(db)
     slot = slots.ensure_slot(
-        "2026-01-01", "item-1", "08:00",
-        schedule_id="schedule-1", platform="youtube", channel_id="channel-1",
-        template_id="short-news", min_articles=4, min_images=4,
+        "2026-01-01",
+        "item-1",
+        "08:00",
+        schedule_id="schedule-1",
+        platform="youtube",
+        channel_id="channel-1",
+        template_id="short-news",
+        min_articles=4,
+        min_images=4,
     )
 
-    first = slots.claim(slot["_id"], from_status="pending_selection", to_status="selecting")
-    second = slots.claim(slot["_id"], from_status="pending_selection", to_status="selecting")
+    first = slots.claim(
+        slot["_id"], from_status="pending_selection", to_status="selecting"
+    )
+    second = slots.claim(
+        slot["_id"], from_status="pending_selection", to_status="selecting"
+    )
 
     assert first is not None
     assert first["status"] == "selecting"
@@ -247,9 +306,15 @@ def test_active_cluster_ids_is_scoped_per_platform():
     ensure_indexes(db)
     slots = AutoPublishSlotRepository(db)
     slot = slots.ensure_slot(
-        "2026-01-01", "item-1", "08:00",
-        schedule_id="schedule-1", platform="youtube", channel_id="channel-1",
-        template_id="short-news", min_articles=4, min_images=4,
+        "2026-01-01",
+        "item-1",
+        "08:00",
+        schedule_id="schedule-1",
+        platform="youtube",
+        channel_id="channel-1",
+        template_id="short-news",
+        min_articles=4,
+        min_images=4,
     )
     slots.claim(slot["_id"], from_status="pending_selection", to_status="selecting")
     slots.update(slot["_id"], {"cluster_id": "cluster-1", "status": "generating"})
@@ -258,7 +323,9 @@ def test_active_cluster_ids_is_scoped_per_platform():
     assert slots.active_cluster_ids("tiktok") == set()
 
 
-def test_cluster_with_an_existing_video_job_is_not_reselected_for_another_platform(monkeypatch):
+def test_cluster_with_an_existing_video_job_is_not_reselected_for_another_platform(
+    monkeypatch,
+):
     """Known current limitation, not a bug in this change: VideoJobRepository
     (pipeline.video_jobs / cluster_video_jobs) stores at most one video job
     per cluster_id, with no platform dimension -- so selector.py's

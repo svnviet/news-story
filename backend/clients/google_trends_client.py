@@ -4,7 +4,6 @@ from email.utils import parsedate_to_datetime
 from xml.etree import ElementTree
 
 import requests
-
 from clients.dto.google_trends import GoogleTrendItem, GoogleTrendNewsItem
 
 
@@ -21,7 +20,10 @@ class GoogleTrendsClient:
         response = self.session.get(
             self.FEED_URL,
             params={"geo": geo},
-            headers={"Accept": "application/rss+xml, application/xml", "User-Agent": "news-story/1.0"},
+            headers={
+                "Accept": "application/rss+xml, application/xml",
+                "User-Agent": "news-story/1.0",
+            },
             timeout=self.timeout_seconds,
         )
         response.raise_for_status()
@@ -74,11 +76,15 @@ class GoogleTrendsClient:
     def _traffic_value(value):
         normalized = (value or "").strip().upper().replace(",", "")
         digits = "".join(
-            character for character in normalized if character.isdigit() or character == "."
+            character
+            for character in normalized
+            if character.isdigit() or character == "."
         )
         if not digits:
             return 0
-        multiplier = 1_000_000 if "M" in normalized else 1_000 if "K" in normalized else 1
+        multiplier = (
+            1_000_000 if "M" in normalized else 1_000 if "K" in normalized else 1
+        )
         return int(float(digits) * multiplier)
 
     @staticmethod

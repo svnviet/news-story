@@ -19,7 +19,10 @@ def semantic_geo_rows(rows):
 def test_same_geo_alias_permutations_merge_without_last_write_wins():
     resolver = GeoResolver(db=None)
     aliases = ["Vietnam", "Việt Nam", "Vietnam"]
-    outputs = [semantic_geo_rows(resolver.find_mentions("", list(order))) for order in itertools.permutations(aliases)]
+    outputs = [
+        semantic_geo_rows(resolver.find_mentions("", list(order)))
+        for order in itertools.permutations(aliases)
+    ]
 
     assert all(output == outputs[0] for output in outputs)
     assert len(outputs[0]) == 1
@@ -29,7 +32,11 @@ def test_same_geo_alias_permutations_merge_without_last_write_wins():
     assert country["matched_aliases"] == ["Vietnam", "Việt Nam"]
     assert country["alias_provenance"] == [
         {"alias": "Vietnam", "normalized_alias": "vietnam", "source": "iso3166"},
-        {"alias": "Việt Nam", "normalized_alias": "việt nam", "source": "project_aliases"},
+        {
+            "alias": "Việt Nam",
+            "normalized_alias": "việt nam",
+            "source": "project_aliases",
+        },
     ]
 
 
@@ -55,23 +62,38 @@ def test_distinct_geo_ids_remain_separate_and_stably_ordered():
 
 def test_dictionary_provider_preserves_both_evidence_surfaces_without_duplicates():
     provider = DictionaryProvider()
-    unit = evidence("Vietnam hợp tác với Việt Nam trong chương trình thử nghiệm quốc tế")
+    unit = evidence(
+        "Vietnam hợp tác với Việt Nam trong chương trình thử nghiệm quốc tế"
+    )
 
     candidates = provider.find(unit)
-    locations = [(item.text, item.start, item.end, item.geo["geo_id"]) for item in candidates]
+    locations = [
+        (item.text, item.start, item.end, item.geo["geo_id"]) for item in candidates
+    ]
 
     assert locations.count(("Vietnam", 0, 7, "country:VN")) == 1
     vietnamese_start = unit.text.index("Việt Nam")
-    assert locations.count(("Việt Nam", vietnamese_start, vietnamese_start + 8, "country:VN")) == 1
+    assert (
+        locations.count(
+            ("Việt Nam", vietnamese_start, vietnamese_start + 8, "country:VN")
+        )
+        == 1
+    )
 
 
 def test_candidate_sources_are_stable_for_english_and_vietnamese_surfaces():
-    unit = evidence("Vietnam hợp tác tại Việt Nam trong chương trình thử nghiệm quốc tế")
+    unit = evidence(
+        "Vietnam hợp tác tại Việt Nam trong chương trình thử nghiệm quốc tế"
+    )
     first = EntityPipeline().extract(unit)
     second = EntityPipeline().extract(unit)
 
     def locations(mentions):
-        return [(item.text, item.start, item.end, item.candidate_sources) for item in mentions if item.entity_type == "LOCATION"]
+        return [
+            (item.text, item.start, item.end, item.candidate_sources)
+            for item in mentions
+            if item.entity_type == "LOCATION"
+        ]
 
     assert locations(first) == locations(second)
     assert {item[0] for item in locations(first)} >= {"Vietnam", "Việt Nam"}

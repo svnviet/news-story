@@ -1,9 +1,8 @@
 """Layer 4 worker: verify cluster composition and compute trend."""
 
 from job_worker import MongoJobWorker, enqueue_latest
-from repositories import ClusterRepository, MembershipRepository
-from repositories import SourceItemRepository
 from pipeline.clustering.cluster_service import ClusterService
+from repositories import ClusterRepository, MembershipRepository, SourceItemRepository
 
 VERIFICATION_VERSION = "verification-v1"
 
@@ -14,7 +13,9 @@ class VerificationWorker(MongoJobWorker):
         self.db = db
         self.clusters = ClusterRepository(db)
         self.memberships = MembershipRepository(db)
-        self.cluster_service = ClusterService(SourceItemRepository(db), self.clusters, self.memberships)
+        self.cluster_service = ClusterService(
+            SourceItemRepository(db), self.clusters, self.memberships
+        )
 
     def run(self, limit=100):
         counters = {"completed": 0, "failed": 0, "missing": 0, "review_required": 0}
@@ -28,12 +29,16 @@ class VerificationWorker(MongoJobWorker):
                     self.finish(job, "missing", error="cluster_missing")
                     counters["missing"] += 1
                     continue
-                cluster_quality = self.cluster_service.evaluate_cluster(job["cluster_id"])
+                cluster_quality = self.cluster_service.evaluate_cluster(
+                    job["cluster_id"]
+                )
                 self.clusters.update(
                     job["cluster_id"],
                     {
                         "clustering.verification": cluster_quality,
-                        "clustering.review_required": cluster_quality["review_required"],
+                        "clustering.review_required": cluster_quality[
+                            "review_required"
+                        ],
                         **(
                             {
                                 "trend_eligible": False,
@@ -47,11 +52,21 @@ class VerificationWorker(MongoJobWorker):
                     },
                 )
                 if cluster_quality["review_required"]:
-                    result = {"cluster_id": job["cluster_id"], "cluster_quality": cluster_quality}
-                    self.finish(job, "review_required", result=result, error="cluster_cohesion_review_required")
+                    result = {
+                        "cluster_id": job["cluster_id"],
+                        "cluster_quality": cluster_quality,
+                    }
+                    self.finish(
+                        job,
+                        "review_required",
+                        result=result,
+                        error="cluster_cohesion_review_required",
+                    )
                     counters["review_required"] += 1
                     continue
-                enrichment = self.cluster_service.verify_and_enrich(job["cluster_id"], version=VERIFICATION_VERSION)
+                enrichment = self.cluster_service.verify_and_enrich(
+                    job["cluster_id"], version=VERIFICATION_VERSION
+                )
                 enqueue_latest(
                     self.db.context_jobs,
                     {"cluster_id": job["cluster_id"]},

@@ -8,9 +8,8 @@ time, groups conservative cross-source matches, and ranks the surviving facts.
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
-
 from domain.evidence import EvidenceUnit
+from pydantic import BaseModel, Field
 
 
 class EvidenceCitation(BaseModel):

@@ -11,5 +11,9 @@ class VietnameseTimeFormatter:
             value = value.replace(tzinfo=timezone.utc)
         local = value.astimezone(VN_TIMEZONE)
         hour = local.hour
-        period = "rạng sáng" if hour < 5 else "sáng" if hour < 12 else "chiều" if hour < 18 else "tối"
+        period = (
+            "rạng sáng"
+            if hour < 5
+            else "sáng" if hour < 12 else "chiều" if hour < 18 else "tối"
+        )
         return f"{period} {local.day}/{local.month}"

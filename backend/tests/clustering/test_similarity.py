@@ -1,9 +1,8 @@
 from datetime import datetime, timezone
 
-from pipeline.clustering.similarity_calculator import SimilarityCalculator
 from domain.source_item import SourceItem
-from pipeline.preprocessing import VietnameseNormalizer
-from pipeline.preprocessing import normalize_title_for_match
+from pipeline.clustering.similarity_calculator import SimilarityCalculator
+from pipeline.preprocessing import VietnameseNormalizer, normalize_title_for_match
 
 
 def item(identifier, title, category="thoi-su"):
@@ -30,19 +29,29 @@ def test_same_event_scores_higher_than_same_category_only():
     anchor = item("1", "Hà Nội tạm đóng tuyến đường X từ ngày 20/7")
     same = item("2", "Tuyến đường X tại Hà Nội tạm đóng từ 20/7")
     other = item("3", "Bệnh viện mới bắt đầu hoạt động tại Đà Nẵng")
-    assert calculator.calculate(anchor, same).score > calculator.calculate(anchor, other).score
+    assert (
+        calculator.calculate(anchor, same).score
+        > calculator.calculate(anchor, other).score
+    )
     assert calculator.calculate(anchor, same).score >= 0.62
 
 
 def test_missing_entity_and_category_do_not_zero_out_similarity_evidence():
     calculator = SimilarityCalculator()
     left = item("1", "Tây Ban Nha vô địch World Cup 2026", category="the-thao")
-    right = item("2", "Tây Ban Nha vô địch World Cup 2026 với chiến thắng trước Argentina", category=None)
+    right = item(
+        "2",
+        "Tây Ban Nha vô địch World Cup 2026 với chiến thắng trước Argentina",
+        category=None,
+    )
     assert calculator.calculate(left, right).score >= 0.58
 
 
 def test_title_match_normalization_removes_editorial_labels_and_accents():
-    assert normalize_title_for_match("NÓNG - Cập nhật: Hà Nội đóng đường!") == "ha noi dong duong"
+    assert (
+        normalize_title_for_match("NÓNG - Cập nhật: Hà Nội đóng đường!")
+        == "ha noi dong duong"
+    )
 
 
 def test_character_vector_handles_cross_publisher_title_variants():
@@ -88,7 +97,11 @@ def test_shared_topic_phrase_is_supporting_evidence_not_an_auto_merge_floor():
 
 def test_accent_folding_does_not_merge_ban_ket_with_tay_ban_nha():
     calculator = SimilarityCalculator()
-    left = item("1", "Hà Nội, Thể Công Viettel vào bán kết U21 Quốc gia 2026", category="the-thao")
+    left = item(
+        "1",
+        "Hà Nội, Thể Công Viettel vào bán kết U21 Quốc gia 2026",
+        category="the-thao",
+    )
     right = item(
         "2",
         "Nhà vô địch Tây Ban Nha về nước như người hùng: Hoàng gia chiêu đãi, uống rượu vang đắt đỏ",
@@ -99,9 +112,14 @@ def test_accent_folding_does_not_merge_ban_ket_with_tay_ban_nha():
 
 def test_generic_people_words_do_not_create_chain_cluster():
     calculator = SimilarityCalculator()
-    health = item("1", "Phường Bình Tân treo thưởng 100 triệu cho khu phố mời người dân khám sức khỏe")
+    health = item(
+        "1",
+        "Phường Bình Tân treo thưởng 100 triệu cho khu phố mời người dân khám sức khỏe",
+    )
     flood = item("2", "Người dân vùng lũ quét Mường Than khóc nức nở khi về nhà")
-    discovery = item("3", "Người dân đào hố trồng cây phát hiện lò nung hàng nghìn năm tuổi")
+    discovery = item(
+        "3", "Người dân đào hố trồng cây phát hiện lò nung hàng nghìn năm tuổi"
+    )
     body = item("4", "Người đàn ông phát hiện thi thể trong đám lục bình")
     assert calculator.calculate(health, flood).score < 0.42
     assert calculator.calculate(flood, discovery).score < 0.42
@@ -111,7 +129,9 @@ def test_generic_people_words_do_not_create_chain_cluster():
 def test_generic_tieu_bieu_phrase_does_not_merge_different_city_events():
     calculator = SimilarityCalculator()
     hanoi = item("1", "Bí thư Hà Nội thăm, tặng quà thương binh tiêu biểu")
-    tphcm = item("2", "Lãnh đạo Thành ủy TP.HCM thăm, tri ân gia đình chính sách tiêu biểu")
+    tphcm = item(
+        "2", "Lãnh đạo Thành ủy TP.HCM thăm, tri ân gia đình chính sách tiêu biểu"
+    )
     assert calculator.calculate(hanoi, tphcm).score < 0.42
 
 
@@ -122,7 +142,9 @@ def test_full_content_vector_recovers_same_event_with_different_headline_angles(
         "và hỗ trợ các gia đình trở về khu vực bị thiệt hại."
     )
     left = content_item("1", "Đội cứu hộ tiếp cận bản bị cô lập", shared_event)
-    right = content_item("2", "Người dân Mường Than trở về nhà sau thiên tai", shared_event)
+    right = content_item(
+        "2", "Người dân Mường Than trở về nhà sau thiên tai", shared_event
+    )
     result = calculator.calculate(left, right)
     assert result.content_similarity > 0.9
     assert result.score >= 0.52

@@ -32,19 +32,29 @@ def classify(nodeid: str, explicit_id: str | None = None) -> dict[str, str]:
         stage, level = boundaries[Path(path).stem], "integration"
     elif "/pipeline/" in path:
         stage, level = "Typed Pipeline", "pipeline"
-    elif "/diagnostics/" in path or "diagnostic" in lowered or "publication" in lowered or "candidate_review" in lowered:
+    elif (
+        "/diagnostics/" in path
+        or "diagnostic" in lowered
+        or "publication" in lowered
+        or "candidate_review" in lowered
+    ):
         stage, level = "Diagnostics", "diagnostic"
     elif "/story_assembly/" in path:
         stage, level = "Story Assembly", "layer"
     elif "/fact_relationships/" in path:
         stage = "Fact Relationships"
-        level = "integration" if path.endswith("test_relationship_builder.py") else "layer"
+        level = (
+            "integration" if path.endswith("test_relationship_builder.py") else "layer"
+        )
     elif "/entity_linking/" in path:
         stage, level = "Entity Linking", "layer"
     elif "/entity_v2/" in path or path.endswith("test_entity_v2.py"):
         stage, level = "Entity Extraction", "layer"
     elif "/fact_grounding/" in path:
-        if any(term in lowered for term in ("action_extraction", "coordination", "batch_isolation")):
+        if any(
+            term in lowered
+            for term in ("action_extraction", "coordination", "batch_isolation")
+        ):
             stage = "Action Extraction"
         elif "classification" in lowered:
             stage = "Fact Grounding / Classification"
@@ -69,12 +79,22 @@ def classify(nodeid: str, explicit_id: str | None = None) -> dict[str, str]:
         stage, level = "Features", "layer"
     elif "/images/" in path:
         stage, level = "Images", "layer"
-    elif any(term in path for term in ("test_new_sources.py", "test_rss_timeout.py", "test_sync_crawler_init.py")):
+    elif any(
+        term in path
+        for term in (
+            "test_new_sources.py",
+            "test_rss_timeout.py",
+            "test_sync_crawler_init.py",
+        )
+    ):
         stage, level = "Source Snapshot / Ingestion", "integration"
     else:
         stage, level = "Legacy / Supporting Systems", "layer"
 
-    if any(term in lowered for term in ("determin", "hash_seed", "canonical_serialization", "stable_")):
+    if any(
+        term in lowered
+        for term in ("determin", "hash_seed", "canonical_serialization", "stable_")
+    ):
         level = "determinism"
     elif any(
         term in lowered
@@ -89,7 +109,9 @@ def classify(nodeid: str, explicit_id: str | None = None) -> dict[str, str]:
         )
     ):
         level = "regression"
-    elif any(term in lowered for term in ("responsibility_contract", "shadow_persistence")):
+    elif any(
+        term in lowered for term in ("responsibility_contract", "shadow_persistence")
+    ):
         level = "integration"
 
     prefix = {
@@ -105,9 +127,15 @@ def classify(nodeid: str, explicit_id: str | None = None) -> dict[str, str]:
         "Legacy Pipeline": "E2E",
         "Source Snapshot / Ingestion": "EV",
     }.get(stage, "LEGACY")
-    subgroup = "DET" if level == "determinism" else "REG" if level == "regression" else "CORE"
+    subgroup = (
+        "DET" if level == "determinism" else "REG" if level == "regression" else "CORE"
+    )
     digest = hashlib.sha256(nodeid.encode()).hexdigest()[:8].upper()
-    test_id = effective_test_id(nodeid, (explicit_id,) if explicit_id else ()) if explicit_id else f"{prefix}-{subgroup}-{digest}"
+    test_id = (
+        effective_test_id(nodeid, (explicit_id,) if explicit_id else ())
+        if explicit_id
+        else f"{prefix}-{subgroup}-{digest}"
+    )
 
     input_type = {
         "Evidence Construction": "SourceItem fields / section text",
@@ -120,7 +148,11 @@ def classify(nodeid: str, explicit_id: str | None = None) -> dict[str, str]:
         "Diagnostics": "Canonical payload or frozen diagnostic artifact",
         "Legacy Pipeline": "Legacy source/cluster/service fixtures",
     }.get(stage, "Module-specific synthetic or mocked input")
-    fixture_source = "parameterized inline synthetic" if "[" in case else "inline synthetic / local helper"
+    fixture_source = (
+        "parameterized inline synthetic"
+        if "[" in case
+        else "inline synthetic / local helper"
+    )
     if "artifact" in lowered:
         fixture_source = "versioned docs diagnostic artifact"
     elif "stage5_5" in lowered or "real_data" in lowered:
@@ -142,7 +174,9 @@ def classify(nodeid: str, explicit_id: str | None = None) -> dict[str, str]:
         "expected_output": expected,
         "fixture_source": fixture_source,
         "behavior_or_detail": "business/contract behavior",
-        "crosses_module_boundaries": "yes" if level in {"integration", "pipeline", "diagnostic"} else "no",
+        "crosses_module_boundaries": (
+            "yes" if level in {"integration", "pipeline", "diagnostic"} else "no"
+        ),
         "determinism": "explicit" if level == "determinism" else "required by suite",
         "current_status": "IMPLEMENTED_PASS",
         "overlap_or_duplication": overlap,
@@ -151,8 +185,12 @@ def classify(nodeid: str, explicit_id: str | None = None) -> dict[str, str]:
 
 def collect_nodeids() -> list[str]:
     command = [sys.executable, "-m", "pytest", "--collect-only", "-q"]
-    completed = subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True)
-    return sorted(line.strip() for line in completed.stdout.splitlines() if "::" in line)
+    completed = subprocess.run(
+        command, cwd=ROOT, check=True, capture_output=True, text=True
+    )
+    return sorted(
+        line.strip() for line in completed.stdout.splitlines() if "::" in line
+    )
 
 
 def embedded_ids(path: Path) -> dict[str, str]:
@@ -166,7 +204,9 @@ def embedded_ids(path: Path) -> dict[str, str]:
             if not isinstance(decorator, ast.Call) or not decorator.args:
                 continue
             expression = ast.unparse(decorator.func)
-            if expression.endswith(".mark.test_id") and isinstance(decorator.args[0], ast.Constant):
+            if expression.endswith(".mark.test_id") and isinstance(
+                decorator.args[0], ast.Constant
+            ):
                 output[node.name] = decorator.args[0].value
     return output
 

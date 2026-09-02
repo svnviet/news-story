@@ -34,8 +34,14 @@ def test_groups_weather_paraphrases_and_merges_source_evidence():
 
     resolved = FactResolutionService().resolve(
         facts,
-        items_by_id={"a": _item("a", "one", published), "b": _item("b", "two", published)},
-        cluster={"canonical_title": "Nắng nóng tiếp tục bao trùm miền Bắc", "first_published_at": published},
+        items_by_id={
+            "a": _item("a", "one", published),
+            "b": _item("b", "two", published),
+        },
+        cluster={
+            "canonical_title": "Nắng nóng tiếp tục bao trùm miền Bắc",
+            "first_published_at": published,
+        },
     )
 
     assert len(resolved) == 1
@@ -87,7 +93,9 @@ def test_crawled_weather_cluster_filters_question_resolves_time_and_ranks_change
 
     assert all(not fact["sentence"].endswith("?") for fact in facts)
     assert any(fact["event_time"] == "2026-08-15" for fact in facts)
-    assert any(fact["independent_source_count"] >= 2 for fact in sheet["confirmed_facts"])
+    assert any(
+        fact["independent_source_count"] >= 2 for fact in sheet["confirmed_facts"]
+    )
     assert facts[0]["priority"]["score"] >= facts[-1]["priority"]["score"]
     assert sheet["timeline"]
     assert sheet["resolution_version"] == "fact-resolution-v2"
@@ -109,7 +117,10 @@ def test_photo_caption_is_not_a_fact_or_timeline_milestone():
             )
         ],
         items_by_id={"a": _item("a", "tuoitre", published)},
-        cluster={"canonical_title": "Thủ tướng yêu cầu ứng phó lũ quét", "first_published_at": published},
+        cluster={
+            "canonical_title": "Thủ tướng yêu cầu ứng phó lũ quét",
+            "first_published_at": published,
+        },
     )
 
     assert resolved == []

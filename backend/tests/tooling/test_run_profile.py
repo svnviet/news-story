@@ -1,5 +1,4 @@
 import pytest
-
 from tests.tooling.run_profile import marker_expression
 
 
@@ -7,7 +6,9 @@ from tests.tooling.run_profile import marker_expression
 @pytest.mark.parametrize("profile", ["pr-fast", "stage-development", "stage-closure"])
 def test_stage_profiles_require_and_include_an_implemented_stage(profile):
     expression = marker_expression(profile, "fact_relationships")
-    assert "fact_relationships" in expression and "diagnostic" in marker_expression("nightly", None)
+    assert "fact_relationships" in expression and "diagnostic" in marker_expression(
+        "nightly", None
+    )
 
 
 @pytest.mark.test_id("DET-PROFILE-002")

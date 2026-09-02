@@ -5,9 +5,9 @@ from datetime import datetime, timezone
 
 from pipeline.preprocessing.evidence_builder import EvidenceUnitBuilder
 
+from .fact_resolution_service import FACT_RESOLUTION_VERSION, FactResolutionService
 from .llm_fact_grounder import ground_extraction
 from .local_fact_extractor import LocalFactExtractor
-from .fact_resolution_service import FACT_RESOLUTION_VERSION, FactResolutionService
 
 FACT_EXTRACTION_VERSION = "fact-extraction-v5-relevance-timeline"
 
@@ -32,14 +32,20 @@ class FactSheetService:
 
         evidence_units = self._build_evidence_units(items)
         extraction = self.extractor.extract(evidence_units)
-        grounded_facts, conflicts, grounded_unknowns, diagnostics = ground_extraction(extraction, evidence_units)
+        grounded_facts, conflicts, grounded_unknowns, diagnostics = ground_extraction(
+            extraction, evidence_units
+        )
         items_by_id = {str(item["_id"]): item for item in items}
 
         conflicting_facts, conflicted_local_ids = self._build_conflicting_facts(
             grounded_facts, conflicts, items_by_id
         )
         resolved_facts = self.resolver.resolve(
-            [fact for fact in grounded_facts if fact.local_id not in conflicted_local_ids],
+            [
+                fact
+                for fact in grounded_facts
+                if fact.local_id not in conflicted_local_ids
+            ],
             items_by_id=items_by_id,
             cluster=cluster,
         )
@@ -65,7 +71,9 @@ class FactSheetService:
                 "id": str(i["_id"]),
                 "title": i.get("title_raw"),
                 "summary": i.get("summary_raw"),
-                "snapshot_hash": hashlib.sha256(i.get("snapshot_text", "").encode()).hexdigest(),
+                "snapshot_hash": hashlib.sha256(
+                    i.get("snapshot_text", "").encode()
+                ).hexdigest(),
             }
             for i in items
         ]
@@ -88,7 +96,14 @@ class FactSheetService:
                 source_item_id=item["_id"],
                 sections=[
                     ("title", item.get("title_raw", "")),
-                    ("summary", "" if item.get("snapshot_text") else item.get("summary_raw", "")),
+                    (
+                        "summary",
+                        (
+                            ""
+                            if item.get("snapshot_text")
+                            else item.get("summary_raw", "")
+                        ),
+                    ),
                     ("body", item.get("snapshot_text", "")),
                 ],
             )
@@ -102,7 +117,11 @@ class FactSheetService:
         conflicting_facts = []
         conflicted_local_ids: set[str] = set()
         for conflict in conflicts:
-            referenced = [local_id_to_fact[fid] for fid in conflict.fact_local_ids if fid in local_id_to_fact]
+            referenced = [
+                local_id_to_fact[fid]
+                for fid in conflict.fact_local_ids
+                if fid in local_id_to_fact
+            ]
             if len(referenced) < 2:
                 continue
             conflicted_local_ids.update(gfact.local_id for gfact in referenced)
@@ -110,7 +129,10 @@ class FactSheetService:
             for gfact in referenced:
                 by_value.setdefault(gfact.value, []).append(gfact)
             all_source_ids = {
-                items_by_id[sid]["source_id"] for gfact in referenced for sid in gfact.source_item_ids if sid in items_by_id
+                items_by_id[sid]["source_id"]
+                for gfact in referenced
+                for sid in gfact.source_item_ids
+                if sid in items_by_id
             }
             conflicting_facts.append(
                 {
@@ -142,8 +164,16 @@ class FactSheetService:
         for gfact in grounded_facts:
             if gfact.local_id in conflicted_local_ids:
                 continue
-            source_ids = {items_by_id[sid]["source_id"] for sid in gfact.source_item_ids if sid in items_by_id}
-            citation_ids = [str(items_by_id[sid]["_id"]) for sid in gfact.source_item_ids if sid in items_by_id]
+            source_ids = {
+                items_by_id[sid]["source_id"]
+                for sid in gfact.source_item_ids
+                if sid in items_by_id
+            }
+            citation_ids = [
+                str(items_by_id[sid]["_id"])
+                for sid in gfact.source_item_ids
+                if sid in items_by_id
+            ]
             if not citation_ids:
                 continue
             status = "confirmed" if len(source_ids) >= 2 else "single_source"
@@ -170,7 +200,10 @@ class FactSheetService:
             )
         # Preserve the resolver's relevance ranking. Corroboration breaks
         # ties, but must not replace semantic/event priority entirely.
-        rank = lambda fact: (-fact["priority"]["score"], -fact["independent_source_count"])
+        rank = lambda fact: (
+            -fact["priority"]["score"],
+            -fact["independent_source_count"],
+        )
         confirmed.sort(key=rank)
         single.sort(key=rank)
         for index, fact in enumerate(confirmed + single, 1):
@@ -231,7 +264,11 @@ class FactSheetService:
                 {
                     "source_id": i["source_id"],
                     "source_item_id": i["_id"],
-                    "contribution": "Nội dung bài viết" if i.get("snapshot_text") else "Tiêu đề và mô tả RSS",
+                    "contribution": (
+                        "Nội dung bài viết"
+                        if i.get("snapshot_text")
+                        else "Tiêu đề và mô tả RSS"
+                    ),
                 }
                 for i in items
             ],
@@ -239,7 +276,12 @@ class FactSheetService:
             # from the grounding gate, for operator visibility. No existing
             # consumer reads or requires this key.
             "grounding_diagnostics": [
-                {"code": d.code, "message": d.message, "fact_local_id": d.fact_local_id, "evidence_id": d.evidence_id}
+                {
+                    "code": d.code,
+                    "message": d.message,
+                    "fact_local_id": d.fact_local_id,
+                    "evidence_id": d.evidence_id,
+                }
                 for d in diagnostics[:50]
             ],
             "content_hash": content_hash,
@@ -256,11 +298,18 @@ class FactSheetService:
             event_time = fact.get("event_time")
             if event_time:
                 current = by_date.get(event_time)
-                candidate_rank = (fact.get("independent_source_count", 0), (fact.get("priority") or {}).get("score", 0))
+                candidate_rank = (
+                    fact.get("independent_source_count", 0),
+                    (fact.get("priority") or {}).get("score", 0),
+                )
                 current_rank = (
-                    current.get("independent_source_count", 0),
-                    (current.get("priority") or {}).get("score", 0),
-                ) if current else (-1, -1)
+                    (
+                        current.get("independent_source_count", 0),
+                        (current.get("priority") or {}).get("score", 0),
+                    )
+                    if current
+                    else (-1, -1)
+                )
                 if candidate_rank > current_rank:
                     by_date[event_time] = fact
         timeline, seen, semantic_seen = [], set(), []
@@ -269,14 +318,21 @@ class FactSheetService:
             if (date, description) in seen:
                 continue
             tokens = set(FactResolutionService._normalize(description).split())
-            if any(len(tokens & previous) / max(1, len(tokens | previous)) >= 0.65 for previous in semantic_seen):
+            if any(
+                len(tokens & previous) / max(1, len(tokens | previous)) >= 0.65
+                for previous in semantic_seen
+            ):
                 continue
             seen.add((date, description))
             semantic_seen.append(tokens)
             timeline.append(
                 {
                     "date": next(
-                        (token for token in fact.get("normalized_value", "").split("|") if _DATE_TOKEN.match(token)),
+                        (
+                            token
+                            for token in fact.get("normalized_value", "").split("|")
+                            if _DATE_TOKEN.match(token)
+                        ),
                         date,
                     ),
                     "event_time": date,

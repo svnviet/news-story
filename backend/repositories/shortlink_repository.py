@@ -19,7 +19,9 @@ class ShortlinkRepository:
         self.collection.create_index([("cluster_id", 1), ("long_url", 1)], unique=True)
 
     def get(self, cluster_id, long_url):
-        return self.collection.find_one({"cluster_id": cluster_id, "long_url": long_url})
+        return self.collection.find_one(
+            {"cluster_id": cluster_id, "long_url": long_url}
+        )
 
     def create(self, cluster_id, long_url, short_url, service_endpoint, code=None):
         doc = {

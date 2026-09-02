@@ -35,9 +35,22 @@ def create_cluster_router(pipeline) -> APIRouter:
         return MongoJSONResponse(result)
 
     @router.get("/story-clusters")
-    def list_clusters(status: str | None = None, category: str | None = None, trend_level: str | None = None, limit: int = 100):
+    def list_clusters(
+        status: str | None = None,
+        category: str | None = None,
+        trend_level: str | None = None,
+        limit: int = 100,
+    ):
         limit = min(limit, 500)
-        query = {k: v for k, v in (("status", status), ("category_id", category), ("trend.level", trend_level)) if v}
+        query = {
+            k: v
+            for k, v in (
+                ("status", status),
+                ("category_id", category),
+                ("trend.level", trend_level),
+            )
+            if v
+        }
         return MongoJSONResponse(pipeline.clusters.list(query, limit))
 
     @router.get("/story-clusters/{cluster_id}")
@@ -45,7 +58,9 @@ def create_cluster_router(pipeline) -> APIRouter:
         cluster = pipeline.clusters.get(cluster_id)
         if not cluster:
             raise HTTPException(404, "Cluster not found")
-        cluster["memberships"] = pipeline.memberships.list_for_cluster(cluster_id, include_items=True)
+        cluster["memberships"] = pipeline.memberships.list_for_cluster(
+            cluster_id, include_items=True
+        )
         return MongoJSONResponse(cluster)
 
     @router.post("/story-clusters/{cluster_id}/recalculate", status_code=202)
@@ -58,7 +73,9 @@ def create_cluster_router(pipeline) -> APIRouter:
 
     @router.post("/story-clusters/{cluster_id}/merge")
     def merge(cluster_id: str, body: MergeRequest):
-        cluster = pipeline.cluster_service.merge_clusters(cluster_id, body.target_cluster_id)
+        cluster = pipeline.cluster_service.merge_clusters(
+            cluster_id, body.target_cluster_id
+        )
         # Memberships leave the source and enter the target, so both stored
         # projections must be invalidated and rebuilt.
         for affected_cluster_id in dict.fromkeys((cluster_id, body.target_cluster_id)):
@@ -70,7 +87,9 @@ def create_cluster_router(pipeline) -> APIRouter:
     async def fact_sheet(cluster_id: str):
         if not pipeline.clusters.get(cluster_id):
             raise HTTPException(404, "Cluster not found")
-        job = pipeline.jobs.submit_cluster_refresh(cluster_id, context_only=True, force=True)
+        job = pipeline.jobs.submit_cluster_refresh(
+            cluster_id, context_only=True, force=True
+        )
         pipeline.wake_pipeline_worker()
         return MongoJSONResponse(job, status_code=202)
 

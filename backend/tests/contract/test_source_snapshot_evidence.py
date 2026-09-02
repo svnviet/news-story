@@ -1,5 +1,4 @@
 import pytest
-
 from pipeline.preprocessing.evidence_builder import EvidenceUnitBuilder
 from tests.fixtures.contracts import source_snapshot
 
@@ -7,13 +6,19 @@ from tests.fixtures.contracts import source_snapshot
 def build(snapshot):
     return EvidenceUnitBuilder().build(
         source_item_id=snapshot.id,
-        sections=[("title", snapshot.title_raw), ("summary", snapshot.summary_raw), ("body", snapshot.content_text)],
+        sections=[
+            ("title", snapshot.title_raw),
+            ("summary", snapshot.summary_raw),
+            ("body", snapshot.content_text),
+        ],
     )
 
 
 @pytest.mark.test_id("CI-SE-001-A")
 def test_minimum_snapshot_preserves_identity_offsets_and_provenance():
-    snapshot = source_snapshot(fixture_id="ci_se_min", title="Bộ Công an xác nhận kế hoạch mới hôm nay.")
+    snapshot = source_snapshot(
+        fixture_id="ci_se_min", title="Bộ Công an xác nhận kế hoạch mới hôm nay."
+    )
     [unit] = build(snapshot)
     assert unit.source_item_id == snapshot.id
     assert snapshot.title_raw[unit.start_offset : unit.end_offset] == unit.text
@@ -41,7 +46,14 @@ def test_optional_and_empty_sections_fail_closed_to_empty_output():
 
 @pytest.mark.test_id("CI-SE-001-D")
 def test_evidence_serialization_round_trip_and_repeated_order_are_stable():
-    snapshot = source_snapshot(fixture_id="ci_se_roundtrip", title="Việt Nam công bố một kế hoạch quan trọng mới.")
+    snapshot = source_snapshot(
+        fixture_id="ci_se_roundtrip",
+        title="Việt Nam công bố một kế hoạch quan trọng mới.",
+    )
     first, second = build(snapshot), build(snapshot)
-    assert [item.model_dump_json() for item in first] == [item.model_dump_json() for item in second]
-    assert [type(item).model_validate_json(item.model_dump_json()) for item in first] == first
+    assert [item.model_dump_json() for item in first] == [
+        item.model_dump_json() for item in second
+    ]
+    assert [
+        type(item).model_validate_json(item.model_dump_json()) for item in first
+    ] == first
