@@ -7,6 +7,7 @@ Mongo."""
 from api import create_router
 from api.responses import MongoJSONResponse
 from api.routes_dashboard import create_dashboard_router
+from api.routes_google_trends import create_google_trends_router
 from api.routes_video import create_video_router
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
@@ -27,4 +28,5 @@ def build_test_client(db, pipeline=None):
     api.include_router(create_router(pipeline))
     api.include_router(create_dashboard_router(pipeline))
     api.include_router(create_video_router(pipeline, db))
+    api.include_router(create_google_trends_router(pipeline.google_trends))
     return TestClient(api), pipeline
