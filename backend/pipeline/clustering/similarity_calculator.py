@@ -1,3 +1,4 @@
+import re
 from dataclasses import asdict, dataclass
 from datetime import datetime
 
@@ -16,6 +17,13 @@ GENERIC_TOPIC_BIGRAMS = {
     "tiêu biểu",
     "thông tin",
 }
+
+SPORTS_MATCHUP_PREFIX = re.compile(
+    r"^(?:nhan dinh(?: bong da)?|soi keo|du doan|truc tiep|lich thi dau|ket qua)\s+"
+)
+SPORTS_MATCHUP_SUFFIX = re.compile(
+    r"\s+(?:tai|thuoc|o|luc|vao|ngay|vong|bang|giai|cup|mua giai)\b.*$"
+)
 
 
 @dataclass
@@ -185,6 +193,14 @@ class SimilarityCalculator:
             score = min(1.0, score + min(0.06, 0.02 * len(shared_topic_bigrams)))
 
         contradictions = self._contradictions(left_text, right_text, le, re)
+        if left.category_id == right.category_id == "the-thao":
+            left_matchup = self._sports_matchup(left_text)
+            right_matchup = self._sports_matchup(right_text)
+            # League/round/template wording is context, not event identity.
+            # Reversed home/away order is still the same match; another pair
+            # is a hard contradiction and must never auto-merge.
+            if left_matchup and right_matchup and left_matchup != right_matchup:
+                contradictions.append("SPORTS_MATCHUP_CONFLICT")
         reason_codes = []
         if title_score >= 0.55:
             reason_codes.append("HIGH_TITLE_SIMILARITY")
@@ -266,6 +282,18 @@ class SimilarityCalculator:
         return self._vector_similarity(
             left_summary, right_summary, analyzer="char_wb", ngram_range=(3, 5)
         )
+
+    @staticmethod
+    def _sports_matchup(title: str) -> frozenset[str] | None:
+        """Conservatively extract competitors from a normalized ``A vs B`` title."""
+        if title.count(" vs ") != 1:
+            return None
+        left, right = title.split(" vs ", 1)
+        left = SPORTS_MATCHUP_PREFIX.sub("", left).strip(" :-")
+        right = SPORTS_MATCHUP_SUFFIX.sub("", right).strip(" :-")
+        if not left or not right or len(left.split()) > 6 or len(right.split()) > 6:
+            return None
+        return frozenset((left, right))
 
     @staticmethod
     def _content_similarity(left: SourceItem, right: SourceItem) -> float:

@@ -148,3 +148,33 @@ def test_full_content_vector_recovers_same_event_with_different_headline_angles(
     result = calculator.calculate(left, right)
     assert result.content_similarity > 0.9
     assert result.score >= 0.52
+
+
+def test_different_matches_in_same_competition_never_auto_merge():
+    calculator = SimilarityCalculator()
+    titles = [
+        "Nhận định bóng đá Parma vs Cremonese tại Coppa Italy",
+        "Nhận định bóng đá Torino vs Monza tại Coppa Italy",
+        "Nhận định bóng đá Udinese vs Venezia tại Coppa Italy",
+    ]
+    items = [
+        item(str(index), title, category="the-thao")
+        for index, title in enumerate(titles)
+    ]
+    for left_index, left in enumerate(items):
+        for right in items[left_index + 1 :]:
+            result = calculator.calculate(left, right)
+            assert "SPORTS_MATCHUP_CONFLICT" in result.contradictions
+            assert not result.auto_merge_eligible
+
+
+def test_reversed_team_order_is_the_same_matchup():
+    calculator = SimilarityCalculator()
+    left = item(
+        "1",
+        "Nhận định bóng đá Torino vs Monza tại Coppa Italy",
+        category="the-thao",
+    )
+    right = item("2", "Soi kèo Monza vs Torino tại Coppa Italy", category="the-thao")
+    result = calculator.calculate(left, right)
+    assert "SPORTS_MATCHUP_CONFLICT" not in result.contradictions
