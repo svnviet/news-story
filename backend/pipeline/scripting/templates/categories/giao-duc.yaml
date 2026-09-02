@@ -1,0 +1,15 @@
+# Category style overlay -- instruction only, never structure. Sourcing
+# stays with the school/education authority making the decision; wording
+# avoids implying a policy is final before it's actually issued.
+category_id: giao-duc
+sections:
+  key_details:
+    instruction: >
+      Ưu tiên trường/cấp học, cơ quan quản lý giáo dục liên quan và quyết
+      định hoặc thay đổi cụ thể (lịch thi, tuyển sinh, học phí, chương
+      trình). Phân biệt đề xuất/dự thảo với quyết định đã ban hành.
+  explanation:
+    instruction: >
+      Nêu tác động thực tế tới học sinh, phụ huynh hoặc giáo viên; giữ
+      attribution cho phát biểu của nhà trường/sở, không suy diễn ngoài
+      những gì nguồn đã nêu.
