@@ -90,6 +90,39 @@ conservative cross-source matches, resolves explicit event dates, and assigns
 priority with auditable reason codes. Editorial review still matters for
 ambiguous language and nuanced contradictions.
 
+## Google Trends keywords
+
+The API crawls Google's official Trending Now RSS feed for Vietnam and
+upserts the current keywords into the `google_trends` MongoDB collection.
+Stored records include estimated search traffic, start time, image, related
+news articles, and first/last-seen timestamps. Missing keywords are retained
+as history with `active: false`.
+
+During clustering, a matching keyword binds to the selected story cluster.
+Later articles matching that trend prefer the bound cluster with a fixed
+Google signal weight of `0.30`, while still passing the existing similarity,
+cohesion, and contradiction gates. Matching keywords are stored in
+`cluster.trend_keywords` and appended to the metadata tags sent to the upload
+integration for every platform. Schedule documents and selection timing are
+unchanged.
+
+The in-process worker syncs immediately at startup and then at the configured
+interval. It can also be triggered and queried through the API:
+
+```text
+POST /trends/google/sync?geo=VN
+GET  /trends/google?geo=VN&active=true&limit=100
+```
+
+Configuration:
+
+```env
+GOOGLE_TRENDS_ENABLED=true
+GOOGLE_TRENDS_GEO=VN
+GOOGLE_TRENDS_INTERVAL_SECONDS=1800
+GOOGLE_TRENDS_TIMEOUT_SECONDS=20
+```
+
 ## Script Plan
 
 `pipeline/scripting/script_planner.py` (`ScriptPlanner`) turns a fact sheet

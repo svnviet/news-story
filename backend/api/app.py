@@ -22,6 +22,7 @@ from services.auto_publish_worker_loop import run_auto_publish_worker_forever
 from services.story_api_services import StoryApiServices
 from services.story_pipeline_worker_loop import run_story_pipeline_worker_forever
 from services.video_publish_service import VideoPublishService
+from services.google_trends_worker_loop import run_google_trends_worker_forever
 
 from . import create_router
 from .responses import MongoJSONResponse
@@ -29,6 +30,7 @@ from .routes_auto_publish import create_auto_publish_router
 from .routes_dashboard import create_dashboard_router
 from .routes_verification import create_verification_router
 from .routes_video import create_video_router
+from .routes_google_trends import create_google_trends_router
 
 config = Config()
 
@@ -74,9 +76,19 @@ async def lifespan(app: FastAPI):
     auto_publish_task = asyncio.create_task(
         run_auto_publish_worker_forever(story_services, db, config.AUTO_PUBLISH_INTERVAL_SECONDS)
     )
+    google_trends_task = None
+    if config.GOOGLE_TRENDS_ENABLED:
+        google_trends_task = asyncio.create_task(
+            run_google_trends_worker_forever(
+                story_services.google_trends,
+                config.GOOGLE_TRENDS_INTERVAL_SECONDS,
+            )
+        )
     yield
     task.cancel()
     auto_publish_task.cancel()
+    if google_trends_task:
+        google_trends_task.cancel()
 
 
 app = FastAPI(title="story_intelligence", default_response_class=MongoJSONResponse, lifespan=lifespan)
@@ -128,6 +140,7 @@ app.include_router(create_dashboard_router(story_services), dependencies=[Depend
 app.include_router(create_verification_router(story_services), dependencies=[Depends(verify_token)])
 app.include_router(create_video_router(story_services, db), dependencies=[Depends(verify_token)])
 app.include_router(create_auto_publish_router(db), dependencies=[Depends(verify_token)])
+app.include_router(create_google_trends_router(story_services.google_trends), dependencies=[Depends(verify_token)])
 
 
 @app.get("/healthz")

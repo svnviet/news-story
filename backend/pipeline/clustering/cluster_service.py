@@ -8,6 +8,7 @@ from settings.config import (
     CLUSTER_COHESION_THRESHOLD,
     CLUSTER_INACTIVITY_HOURS,
     REVIEW_THRESHOLD,
+    GOOGLE_TRENDS_WEIGHT,
 )
 from domain.source_item import SourceItem
 from settings.exceptions import ClusterNotFound, SourceItemNotFound
@@ -18,6 +19,7 @@ from services.content_intelligence import ContentTypeDetector, SyndicationDetect
 from services.snapshot_service import SnapshotService
 from pipeline.trending.trend_calculator import TrendCalculator
 from pipeline.trending.trend_service import TrendService
+from pipeline.trending.google_trend_matcher import GoogleTrendMatcher
 
 from .candidate_finder import CandidateFinder
 from .similarity_calculator import SimilarityCalculator
@@ -36,6 +38,7 @@ class ClusterService:
         self.content_types = content_types or ContentTypeDetector()
         self.syndication = syndication or SyndicationDetector()
         self.trend_service = trend_service or TrendService(clusters, memberships, TrendCalculator())
+        self.google_trends = GoogleTrendMatcher(db)
         self.images = images or ClusterImageCollector(db, ClusterImageRepository(db))
         # Optional: when set, manual add/remove membership actions log a
         # labeled pair per remaining cluster member to a separate ML-training
@@ -64,7 +67,36 @@ class ClusterService:
         if not raw:
             raise SourceItemNotFound(str(source_item_id))
         item = self.enrich(raw)
-        match = self.find_matching_cluster(item)
+        trend_match = self.google_trends.best_trend(item)
+        trend_cluster_matches = []
+        if trend_match:
+            for trend_cluster_id in self.google_trends.cluster_ids(
+                trend_match["trend"]["trend_id"]
+            ):
+                candidate = self.find_matching_cluster(item, cluster_id=trend_cluster_id)
+                if not candidate:
+                    continue
+                candidate["organic_score"] = candidate["score"]
+                candidate["google_trends_score"] = trend_match["score"]
+                candidate["score"] = round(
+                    (1 - GOOGLE_TRENDS_WEIGHT) * candidate["organic_score"]
+                    + GOOGLE_TRENDS_WEIGHT * trend_match["score"],
+                    4,
+                )
+                candidate["reason_codes"] = sorted(
+                    set(candidate["reason_codes"] + ["GOOGLE_TREND_MATCH"])
+                )
+                if (
+                    candidate["organic_score"] >= REVIEW_THRESHOLD
+                    and candidate["score"] >= AUTO_MERGE_THRESHOLD
+                    and candidate["auto_merge_eligible"]
+                ):
+                    trend_cluster_matches.append(candidate)
+        match = (
+            max(trend_cluster_matches, key=lambda candidate: candidate["score"])
+            if trend_cluster_matches
+            else self.find_matching_cluster(item)
+        )
         if match and match["score"] >= AUTO_MERGE_THRESHOLD and match["auto_merge_eligible"]:
             self.add_item_to_cluster(match["cluster_id"], item, match["score"], "automatic", match)
             action, cluster_id = "joined", match["cluster_id"]
@@ -82,6 +114,8 @@ class ClusterService:
             cluster = self.create_cluster(item)
             action, cluster_id = "created", cluster["cluster_id"]
         self.recalculate_cluster_metadata(cluster_id)
+        if trend_match:
+            self.google_trends.record(trend_match, cluster_id, item.id, self.clusters)
         return {
             "cluster_id": cluster_id,
             "cluster_action": action,
@@ -90,9 +124,10 @@ class ClusterService:
             "idempotent": False,
         }
 
-    def find_matching_cluster(self, item: SourceItem):
+    def find_matching_cluster(self, item: SourceItem, cluster_id=None):
         best = None
-        for cluster in self.candidates.find(item):
+        candidates = [self.clusters.get(cluster_id)] if cluster_id else self.candidates.find(item)
+        for cluster in (candidate for candidate in candidates if candidate):
             members = self.memberships.list_for_cluster(cluster["cluster_id"], include_items=True)
             comparison_members = self._comparison_members(cluster, members)
             results = []

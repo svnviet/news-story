@@ -66,6 +66,13 @@ class TrendWeights:
     CATEGORY_PRIORITY = _float_env("SI_TW_CATEGORY_PRIORITY", 0.05)
 
 
+# Google Trends is an external demand signal. Kept fixed for the first
+# rollout so schedules and editors cannot accidentally produce incomparable
+# ranking profiles before shadow data has been reviewed.
+GOOGLE_TRENDS_WEIGHT = 0.30
+GOOGLE_TRENDS_MATCH_THRESHOLD = 0.65
+
+
 # §9 trend level bands: (low, high inclusive, level)
 TREND_LEVEL_BANDS = [
     (0, 29, "normal"),

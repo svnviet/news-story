@@ -13,7 +13,9 @@ def _hashtag(text: str) -> str:
     return "#" + re.sub(r"[\s-]+", "", text.strip())
 
 
-def build_youtube_metadata(job: dict, cta_link: str | None = None) -> tuple[str, list[str]]:
+def build_youtube_metadata(
+    job: dict, cta_link: str | None = None, trend_keywords: list[str] | None = None
+) -> tuple[str, list[str]]:
     """Each scene's headline as a short bullet (not the full narration --
     that made descriptions very long), an optional CTA line back to
     Tin360's own funnel page (cta_link, built by
@@ -34,7 +36,9 @@ def build_youtube_metadata(job: dict, cta_link: str | None = None) -> tuple[str,
             if keyword not in keywords:
                 keywords.append(keyword)
     category = story_plan.get("category")
-    candidate_tags = ([category] if category else []) + keywords
+    # Trend keywords are appended after editorial/script keywords so they
+    # enrich every upload platform without displacing the reviewed metadata.
+    candidate_tags = ([category] if category else []) + keywords + list(trend_keywords or [])
 
     tags, seen, total_length = [], set(), 0
     for tag in candidate_tags:

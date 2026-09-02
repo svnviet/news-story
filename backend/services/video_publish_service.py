@@ -163,7 +163,9 @@ class VideoPublishService:
             pass
 
         cta_link = self.pipeline.build_youtube_cta_link(cluster_id)
-        description, tags = build_youtube_metadata(job, cta_link=cta_link)
+        description, tags = build_youtube_metadata(
+            job, cta_link=cta_link, trend_keywords=cluster.get("trend_keywords") or []
+        )
 
         publication = self.publications.reserve(cluster_id, "youtube", destination_id=channel_id)
         if not publication:

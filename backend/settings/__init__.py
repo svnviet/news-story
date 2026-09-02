@@ -90,6 +90,10 @@ class Config:
     # timer is required. 300s (5 min) matches the granularity slots are
     # advanced at (LEAD_TIME / upload-time precision in worker.py).
     AUTO_PUBLISH_INTERVAL_SECONDS = int(os.environ.get("AUTO_PUBLISH_INTERVAL_SECONDS", default="300"))
+    GOOGLE_TRENDS_ENABLED = os.environ.get("GOOGLE_TRENDS_ENABLED", "true").strip().lower() in {"1", "true", "yes"}
+    GOOGLE_TRENDS_GEO = os.environ.get("GOOGLE_TRENDS_GEO", "VN").strip().upper()
+    GOOGLE_TRENDS_INTERVAL_SECONDS = int(os.environ.get("GOOGLE_TRENDS_INTERVAL_SECONDS", "1800"))
+    GOOGLE_TRENDS_TIMEOUT_SECONDS = float(os.environ.get("GOOGLE_TRENDS_TIMEOUT_SECONDS", "20"))
     LOG_LEVEL = logging.DEBUG
     LOG_FORMAT = "('%(asctime)s - %(levelname)s - %(message)s')"
     logging.basicConfig(level=LOG_LEVEL, format=LOG_FORMAT, handlers=[logging.StreamHandler()])

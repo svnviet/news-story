@@ -4,7 +4,7 @@ import asyncio
 import logging
 from urllib.parse import urlencode
 
-from clients import NewsCollectionClient, VimoClient, YouTubeIntegrationClient
+from clients import GoogleTrendsClient, NewsCollectionClient, VimoClient, YouTubeIntegrationClient
 from pipeline.clustering.cluster_service import ClusterService
 from pipeline.facts.fact_sheet_service import FactSheetService
 from pipeline.scripting.script_planner import ScriptPlanner
@@ -12,6 +12,7 @@ from repositories import (
     ClusterRepository,
     ClusteringFeedbackRepository,
     FactSheetRepository,
+    GoogleTrendRepository,
     MembershipRepository,
     ScriptPlanRepository,
     SourceItemRepository,
@@ -19,6 +20,7 @@ from repositories import (
 )
 from services.pipeline_job_submitter import PipelineJobSubmitter
 from services.shortlink_service import ShortlinkService
+from services.google_trends_service import GoogleTrendsService
 from settings.db import get_db
 from settings import Config
 
@@ -57,6 +59,11 @@ class StoryApiServices:
         self.youtube_client = youtube_client or YouTubeIntegrationClient(config.YB_INTEGRATION_URL)
         self.news_collection_client = news_collection_client or NewsCollectionClient(config.NEWS_COLLECTION_URL)
         self.shortlink_service = shortlink_service or ShortlinkService(db)
+        self.google_trends = GoogleTrendsService(
+            GoogleTrendsClient(timeout_seconds=config.GOOGLE_TRENDS_TIMEOUT_SECONDS),
+            GoogleTrendRepository(db),
+            default_geo=config.GOOGLE_TRENDS_GEO,
+        )
 
     def wake_pipeline_worker(self):
         self.pipeline_worker_wakeup.set()

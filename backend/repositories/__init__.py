@@ -4,6 +4,8 @@ from .cluster_repository import ClusterRepository
 from .cluster_publication_repository import ClusterPublicationRepository
 from .clustering_feedback_repository import ClusteringFeedbackRepository
 from .fact_sheet_repository import FactSheetRepository
+from .google_trend_repository import GoogleTrendRepository
+from .google_trend_match_repository import GoogleTrendMatchRepository
 from .image_repository import ClusterImageRepository
 from .membership_repository import MembershipRepository
 from .script_plan_repository import ScriptPlanRepository
@@ -24,6 +26,8 @@ def ensure_indexes(db):
         AutoPublishScheduleRepository(db),
         AutoPublishSlotRepository(db),
         ShortlinkRepository(db),
+        GoogleTrendRepository(db),
+        GoogleTrendMatchRepository(db),
     ):
         repository.ensure_indexes()
     db.story_runs.create_index(
