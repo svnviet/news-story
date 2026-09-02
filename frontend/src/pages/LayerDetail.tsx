@@ -163,13 +163,19 @@ export default function LayerDetail() {
                         {unsupported && <span className="ml-2 text-red-600">· không được hỗ trợ bởi bài nào khác</span>}
                       </p>
                     </div>
-                    <ActionButton
-                      className="w-32 shrink-0"
-                      variant="secondary"
-                      label="Xoá khỏi cluster"
-                      pendingLabel="Đang xoá…"
-                      onRun={() => removeMembership(cluster.cluster_id, item.source_item_id ?? '').then(() => load(true))}
-                    />
+                    {item.source_item_id ? (
+                      <ActionButton
+                        className="w-32 shrink-0"
+                        variant="secondary"
+                        label="Xoá khỏi cluster"
+                        pendingLabel="Đang xoá…"
+                        onRun={() => removeMembership(cluster.cluster_id, item.source_item_id!).then(() => load(true))}
+                      />
+                    ) : (
+                      <span className="w-32 shrink-0 text-xs text-gray-400" title="Bài viết này thiếu source_item_id, không xoá được">
+                        (thiếu ID)
+                      </span>
+                    )}
                   </div>
                 )
               })}

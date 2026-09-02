@@ -96,6 +96,52 @@ def test_explanation_certainty_splits_attributed_vs_single_source():
     assert "attribution" not in by_id["f3"]
 
 
+def test_key_details_promotes_single_source_facts_when_nothing_is_confirmed():
+    """Regression for cluster 3707aa2f: 4 independent publishers paraphrased
+    the same government directive differently, so LocalFactExtractor's
+    verbatim-only citation merge produced zero confirmed_facts despite
+    genuine multi-source coverage -- key_details must not sit empty just
+    because nothing happened to match verbatim."""
+    data = sheet(
+        confirmed_facts=[],
+        single_source_facts=[
+            {"fact_id": "main", "status": "single_source", "sentence": "Chính phủ yêu cầu rà soát quy định khoảng cách an toàn.", "priority": {"score": 0.9}, "citation_source_item_ids": ["i1"]},
+            {"fact_id": "k1", "status": "single_source", "sentence": "Bộ Công an phối hợp rà soát mức phạt.", "priority": {"score": 0.7}, "citation_source_item_ids": ["i2"]},
+            {"fact_id": "k2", "status": "single_source", "sentence": "Cục CSGT ghi nhận tình hình vi phạm.", "priority": {"score": 0.6}, "citation_source_item_ids": ["i3"]},
+            {"fact_id": "k3", "status": "single_source", "sentence": "Sở Giao thông vận tải Hà Nội nêu ý kiến.", "priority": {"score": 0.5}, "citation_source_item_ids": ["i5"]},
+            {"fact_id": "k4", "status": "single_source", "sentence": "Đại diện doanh nghiệp vận tải phản hồi đề xuất.", "priority": {"score": 0.4}, "citation_source_item_ids": ["i6"]},
+            {"fact_id": "e1", "status": "single_source", "sentence": "Một cán bộ địa phương nêu thêm bối cảnh.", "priority": {"score": 0.1}, "citation_source_item_ids": ["i4"]},
+        ],
+    )
+    plan = ScriptPlanner().build(data)
+    sections_by_role = {s["section"]: s for s in plan["sections"]}
+
+    key_detail_ids = [item["fact_id"] for item in sections_by_role["key_details"]["items"]]
+    assert key_detail_ids == ["k1", "k2", "k3", "k4"]  # KEY_DETAILS_FALLBACK_COUNT == template's key_details.max_items == 4
+    assert all(item["certainty"] == "single_source" for item in sections_by_role["key_details"]["items"])
+    # e1 (lowest priority, beyond the promoted slice) is what's left for
+    # explanation -- it must not also appear in key_details.
+    explanation_ids = [item["fact_id"] for item in sections_by_role["explanation"]["items"]]
+    assert explanation_ids == ["e1"]
+    assert not set(key_detail_ids) & set(explanation_ids)
+
+
+def test_key_details_stays_empty_when_the_only_confirmed_fact_is_main_event():
+    """A cluster with exactly one confirmed fact (which becomes main_event)
+    must keep behaving as before this change -- its single-source facts stay
+    in the weaker explanation role, not promoted into key_details."""
+    data = sheet(
+        single_source_facts=[
+            {"fact_id": "f2", "sentence": "Chi tiết phụ.", "citation_source_item_ids": ["i2"]},
+        ]
+    )
+    plan = ScriptPlanner().build(data)
+    sections_by_role = {s["section"]: s for s in plan["sections"]}
+
+    assert "key_details" not in sections_by_role
+    assert [item["fact_id"] for item in sections_by_role["explanation"]["items"]] == ["f2"]
+
+
 def test_category_overlay_changes_instruction_not_wording():
     two_facts = {
         "confirmed_facts": [

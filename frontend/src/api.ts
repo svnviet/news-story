@@ -60,7 +60,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError(0, `Không kết nối được tới story_intelligence API tại ${BASE_URL}. Service có đang chạy không?`)
   }
   const text = await response.text()
-  const parsed = text ? unwrap(JSON.parse(text)) : null
+  let parsed: unknown = null
+  try {
+    parsed = text ? unwrap(JSON.parse(text)) : null
+  } catch {
+    // Non-JSON body -- e.g. an HTML error page from a proxy/redirect that
+    // never reached this API at all. Surface it as an ApiError instead of
+    // letting the raw SyntaxError escape unwrapped (ActionButton then shows
+    // a useless generic fallback message with no clue what happened).
+    throw new ApiError(response.status, `Phản hồi không hợp lệ từ server (không phải JSON, status ${response.status}).`)
+  }
   if (!response.ok) {
     const detail = parsed && typeof parsed === 'object' && 'detail' in (parsed as Record<string, unknown>)
       ? String((parsed as Record<string, unknown>).detail)

@@ -7,6 +7,10 @@ from settings.config import (
     AUTO_MERGE_THRESHOLD,
     CLUSTER_COHESION_THRESHOLD,
     CLUSTER_INACTIVITY_HOURS,
+    CLUSTER_SIZE_RAMP_INITIAL_STEP,
+    CLUSTER_SIZE_RAMP_MAX,
+    CLUSTER_SIZE_RAMP_START_COUNT,
+    CLUSTER_SIZE_RAMP_STEP,
     REVIEW_THRESHOLD,
 )
 from domain.source_item import SourceItem
@@ -65,7 +69,8 @@ class ClusterService:
             raise SourceItemNotFound(str(source_item_id))
         item = self.enrich(raw)
         match = self.find_matching_cluster(item)
-        if match and match["score"] >= AUTO_MERGE_THRESHOLD and match["auto_merge_eligible"]:
+        merge_threshold = self._size_scaled_merge_threshold(match["member_count"] + 1) if match else AUTO_MERGE_THRESHOLD
+        if match and match["score"] >= merge_threshold and match["auto_merge_eligible"]:
             self.add_item_to_cluster(match["cluster_id"], item, match["score"], "automatic", match)
             action, cluster_id = "joined", match["cluster_id"]
         elif match and match["score"] >= REVIEW_THRESHOLD:
@@ -121,6 +126,7 @@ class ClusterService:
             candidate = {
                 "cluster_id": cluster["cluster_id"],
                 "score": cluster_score,
+                "member_count": len(members),
                 "auto_merge_eligible": cohesion_passed,
                 "cohesion": {
                     "passed": cohesion_passed,
@@ -289,6 +295,18 @@ class ClusterService:
             "minimum_pair_similarity": round(min(all_scores), 4),
         }
 
+    @staticmethod
+    def _size_scaled_merge_threshold(member_count: int) -> float:
+        """AUTO_MERGE_THRESHOLD, raised for large clusters -- see the
+        CLUSTER_SIZE_RAMP_* comment in settings/config.py. member_count is
+        the size the cluster would have *after* adding the member under
+        consideration (or, in evaluate_cluster, its current final size)."""
+        if member_count < CLUSTER_SIZE_RAMP_START_COUNT:
+            return AUTO_MERGE_THRESHOLD
+        steps_beyond_start = member_count - CLUSTER_SIZE_RAMP_START_COUNT
+        bump = CLUSTER_SIZE_RAMP_INITIAL_STEP + CLUSTER_SIZE_RAMP_STEP * steps_beyond_start
+        return min(AUTO_MERGE_THRESHOLD + bump, CLUSTER_SIZE_RAMP_MAX)
+
     def evaluate_cluster(self, cluster_id: str) -> dict:
         members = self.memberships.list_for_cluster(cluster_id, include_items=True)
         if len(members) <= 1:
@@ -305,12 +323,13 @@ class ClusterService:
         enriched = {member["_id"]: self.enrich(member) for member in members}
         support = {member["_id"]: 0 for member in members}
         pair_scores, contradictions = [], set()
+        merge_threshold = self._size_scaled_merge_threshold(len(members))
         for index, left in enumerate(members):
             for right in members[index + 1 :]:
                 result = self.similarity.calculate(enriched[left["_id"]], enriched[right["_id"]])
                 pair_scores.append(result.score)
                 contradictions.update(result.contradictions)
-                if result.auto_merge_eligible and result.score >= AUTO_MERGE_THRESHOLD:
+                if result.auto_merge_eligible and result.score >= merge_threshold:
                     support[left["_id"]] += 1
                     support[right["_id"]] += 1
         average = sum(pair_scores) / len(pair_scores)

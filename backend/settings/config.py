@@ -36,6 +36,23 @@ AUTO_MERGE_THRESHOLD = _float_env("SI_AUTO_MERGE_THRESHOLD", 0.52)
 REVIEW_THRESHOLD = _float_env("SI_REVIEW_THRESHOLD", 0.42)
 CLUSTER_COHESION_THRESHOLD = _float_env("SI_CLUSTER_COHESION_THRESHOLD", 0.42)
 
+# A flat AUTO_MERGE_THRESHOLD lets a same-day "roundup" cluster (many
+# articles sharing generic occasion phrasing, e.g. every "dip le 2.9"
+# holiday piece from one publisher) rack up dozens of unrelated members --
+# each pair clears 0.52 on shared boilerplate alone long before any pair is
+# actually the same story (see cluster 05009bf1: 50 members, avg pairwise
+# 0.56, topics ranging from weather to football to a drug-counterfeiting
+# story). From CLUSTER_SIZE_RAMP_START_COUNT members onward, the effective
+# merge/support bar (see ClusterService._size_scaled_merge_threshold) rises
+# by RAMP_INITIAL_STEP plus RAMP_STEP per member beyond that, capped at
+# RAMP_MAX -- applies to both new-member merge decisions and the retroactive
+# per-pair "support" check in evaluate_cluster, so a cluster that already
+# over-grew gets flagged review_required on its next verification pass.
+CLUSTER_SIZE_RAMP_START_COUNT = _int_env("SI_CLUSTER_SIZE_RAMP_START_COUNT", 6)
+CLUSTER_SIZE_RAMP_INITIAL_STEP = _float_env("SI_CLUSTER_SIZE_RAMP_INITIAL_STEP", 0.03)
+CLUSTER_SIZE_RAMP_STEP = _float_env("SI_CLUSTER_SIZE_RAMP_STEP", 0.005)
+CLUSTER_SIZE_RAMP_MAX = _float_env("SI_CLUSTER_SIZE_RAMP_MAX", 0.70)
+
 # §6 candidate finding
 CANDIDATE_WINDOW_HOURS_DEFAULT = _int_env("SI_WINDOW_HOURS_DEFAULT", 48)
 CANDIDATE_WINDOW_HOURS_EXTENDED = _int_env("SI_WINDOW_HOURS_EXTENDED", 24 * 7)

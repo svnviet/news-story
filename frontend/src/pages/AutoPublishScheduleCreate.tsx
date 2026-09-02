@@ -60,17 +60,25 @@ export default function AutoPublishScheduleCreate() {
         </label>
 
         <label className="mt-3 block text-xs text-gray-500">
-          Kênh YouTube
-          <select
-            value={channelId}
-            onChange={(e) => setChannelId(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm text-gray-900"
-          >
-            <option value="">Mặc định (kênh active đầu tiên)</option>
-            {channels.map((channel) => (
-              <option key={channel.channel_id} value={channel.channel_id}>{channel.title}</option>
-            ))}
-          </select>
+          Kênh
+          {platform === 'youtube' ? (
+            <select
+              value={channelId}
+              onChange={(e) => setChannelId(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm text-gray-900"
+            >
+              <option value="">Mặc định (kênh active đầu tiên)</option>
+              {channels.map((channel) => (
+                <option key={channel.channel_id} value={channel.channel_id}>
+                  {channel.title} — youtube — {channel.channel_id}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <p className="mt-1 rounded-lg border border-dashed border-gray-300 px-2 py-1.5 text-xs text-gray-400">
+              Chưa có danh sách kênh cho nền tảng "{platform}" (hiện chỉ YouTube có tích hợp danh sách kênh).
+            </p>
+          )}
         </label>
 
         <div className="mt-4">

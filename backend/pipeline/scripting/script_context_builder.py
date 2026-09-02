@@ -3,6 +3,13 @@ from pipeline.facts.fact_quality_validator import FactQualityValidator
 from .vietnamese_time_formatter import VietnameseTimeFormatter
 
 
+# short-news.yaml's key_details.max_items -- how many single-source facts
+# to promote when confirmed_facts is empty (see build()). Capped here so a
+# cluster with dozens of single-source facts doesn't hand the duration-budget
+# trimmer a huge key_details list it then has to chew through one by one.
+KEY_DETAILS_FALLBACK_COUNT = 4
+
+
 class ScriptContextBuilder:
     def __init__(self):
         self.time_formatter = VietnameseTimeFormatter()
@@ -28,7 +35,26 @@ class ScriptContextBuilder:
                 key=lambda fact: self._main_event_score(fact, event.get("title", ""), fact in confirmed),
             )
             key_details = [fact for fact in confirmed if fact is not main_event]
-            explanation = [fact for fact in single if fact is not main_event]
+            remaining_single = [fact for fact in single if fact is not main_event]
+            if not confirmed:
+                # No corroborated facts at all -- e.g. an event independently
+                # reported by several publishers who each paraphrased it
+                # differently, so LocalFactExtractor's verbatim-only citation
+                # merge never produced a single confirmed_facts entry despite
+                # genuine multi-source coverage. Promote the highest-priority
+                # single-source facts (already sorted by priority in
+                # fact_sheet_service.py) into key_details instead of leaving
+                # it empty and starving the script down to just the hook and
+                # main_event. Gated on `confirmed` (not `key_details`) so a
+                # cluster with exactly one confirmed fact -- which becomes
+                # main_event, leaving key_details naturally empty -- still
+                # keeps its single-source facts in the weaker explanation
+                # role, unchanged from before.
+                key_details, remaining_single = (
+                    remaining_single[:KEY_DETAILS_FALLBACK_COUNT],
+                    remaining_single[KEY_DETAILS_FALLBACK_COUNT:],
+                )
+            explanation = remaining_single
         else:
             main_event, key_details, explanation = None, [], []
         return {

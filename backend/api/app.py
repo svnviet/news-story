@@ -79,7 +79,15 @@ async def lifespan(app: FastAPI):
     auto_publish_task.cancel()
 
 
-app = FastAPI(title="story_intelligence", default_response_class=MongoJSONResponse, lifespan=lifespan)
+# redirect_slashes=False: the default redirect replies with a Location
+# header built from request.url, which has no idea nginx strips a
+# /story-api/ prefix before proxying here -- a client that ends up with an
+# empty path param (e.g. removeMembership(id, '')) got redirected to a URL
+# missing that prefix, which nginx then routed to a completely different
+# service, returning an HTML error page the frontend couldn't parse as
+# JSON. Without the redirect, an unmatched path just 404s directly from
+# this app instead.
+app = FastAPI(title="story_intelligence", default_response_class=MongoJSONResponse, lifespan=lifespan, redirect_slashes=False)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"] if config.STORY_API_CORS_ORIGINS == "*" else config.STORY_API_CORS_ORIGINS.split(","),

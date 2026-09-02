@@ -152,7 +152,11 @@ class ScriptPlanner:
             return [_item_from_fact(fact, certainty_fn(fact)) for fact in kept]
 
         main_event_items = _capped("main_event", [ctx["main_event"]] if ctx["main_event"] else [], _fact_certainty)
-        key_details_items = _capped("key_details", ctx["key_details"], lambda f: "corroborated")
+        # _fact_certainty, not a hardcoded "corroborated" -- key_details can
+        # now hold promoted single-source facts too (see
+        # script_context_builder.py's fallback when confirmed_facts is
+        # empty), and those must not be mislabeled as corroborated.
+        key_details_items = _capped("key_details", ctx["key_details"], _fact_certainty)
 
         explanation_max = sections_config.get("explanation", {}).get("max_items", 99)
         explanation_facts = ctx["explanation"][:explanation_max]
