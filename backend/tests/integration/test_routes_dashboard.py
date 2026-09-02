@@ -116,6 +116,48 @@ def test_cluster_detail_404_for_missing_cluster():
     assert response.status_code == 404
 
 
+def test_google_trends_review_reports_ranking_impact_and_cluster_link():
+    db, pipeline, result = _seeded_pipeline()
+    client, _ = build_test_client(db, pipeline)
+    cluster_id = result["cluster_id"]
+    db.story_clusters.update_one(
+        {"cluster_id": cluster_id},
+        {"$set": {
+            "trend": {
+                "organic_score": 60,
+                "google_trends_score": 90,
+                "google_trends_weight": 0.3,
+                "score": 69,
+                "level": "trending",
+                "score_version": "trend-v2-google",
+            },
+            "google_trends": {"signal_score": 90},
+        }},
+    )
+    db.google_trend_matches.insert_one(
+        {
+            "trend_id": "trend-1",
+            "cluster_id": cluster_id,
+            "keyword": "đóng đường Hà Nội",
+            "geo": "VN",
+            "match_score": 0.9,
+            "matched_terms": ["hà nội", "đóng đường"],
+            "traffic_value": 10_000,
+            "active": True,
+            "matched_at": datetime.now(timezone.utc),
+        }
+    )
+
+    response = client.get("/story-intelligence/google-trends/review")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["summary"]["matches"] == 1
+    assert body["rows"][0]["ranking_impact"] == 9
+    assert body["rows"][0]["cluster_id"] == cluster_id
+    assert "trends.google.com" in body["rows"][0]["google_trends_url"]
+
+
 def test_jobs_errors_and_requeue_round_trip():
     db, pipeline, _ = _seeded_pipeline()
     client, _ = build_test_client(db, pipeline)

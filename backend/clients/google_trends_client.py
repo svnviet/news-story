@@ -2,6 +2,7 @@
 
 from email.utils import parsedate_to_datetime
 from xml.etree import ElementTree
+from urllib.parse import urlencode
 
 import requests
 from clients.dto.google_trends import GoogleTrendItem, GoogleTrendNewsItem
@@ -28,6 +29,10 @@ class GoogleTrendsClient:
         )
         response.raise_for_status()
         return self.parse_feed(response.content, geo=geo)
+
+    @staticmethod
+    def explore_url(keyword, geo="VN"):
+        return f"https://trends.google.com/trends/explore?{urlencode({'q': keyword, 'geo': geo})}"
 
     @classmethod
     def parse_feed(cls, content: bytes | str, *, geo="VN") -> list[GoogleTrendItem]:

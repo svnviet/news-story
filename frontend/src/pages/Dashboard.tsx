@@ -179,6 +179,7 @@ export default function Dashboard() {
           <p className="mt-1 text-sm text-gray-500">Theo dõi cluster, fact sheet, script và ảnh cho từng câu chuyện.</p>
         </div>
         <div className="flex items-center gap-4">
+          <Link to="/google-trends/review" className="text-sm text-blue-600 hover:underline">Google Trends review →</Link>
           <Link to="/jobs" className="text-sm text-blue-600 hover:underline">Hàng đợi xử lý →</Link>
           <Link to="/auto-publish" className="text-sm text-blue-600 hover:underline">Tự động đăng video →</Link>
         </div>
