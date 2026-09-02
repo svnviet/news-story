@@ -9,7 +9,9 @@ class StoryPipelineWorker:
     def __init__(self, db, *, facts_service=None, max_attempts=3):
         self.clustering = ClusterWorker(db, max_attempts=max_attempts)
         self.verification = VerificationWorker(db, max_attempts=max_attempts)
-        self.context = ContextWorker(db, max_attempts=max_attempts, facts_service=facts_service)
+        self.context = ContextWorker(
+            db, max_attempts=max_attempts, facts_service=facts_service
+        )
 
     def process_queued_jobs(self, limit=100) -> dict:
         return {

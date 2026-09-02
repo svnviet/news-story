@@ -7,7 +7,6 @@ It must never rewrite, truncate, re-rank, or invent editorial content.
 
 from repositories.source_item_repository import mongo_id
 
-
 TARGET_WPM = 140
 
 _CERTAINTY_TO_STORY_PLAN = {
@@ -39,7 +38,9 @@ def _selected_items(plan):
             fact_id = item.get("fact_id") or f"{section_name}_{index:02d}"
             if fact_id in seen:
                 if seen[fact_id] != statement:
-                    raise ValueError(f"Editorial Plan reuses fact_id {fact_id!r} with different text")
+                    raise ValueError(
+                        f"Editorial Plan reuses fact_id {fact_id!r} with different text"
+                    )
                 continue
             seen[fact_id] = statement
             yield fact_id, item
@@ -60,7 +61,9 @@ def _build_sources(db, source_ids, headline):
     }
     images_by_source = {source_id: [] for source_id in source_ids}
     if converted_ids:
-        images = db.cluster_images.find({"source_item_id": {"$in": converted_ids}}).sort("position", 1)
+        images = db.cluster_images.find(
+            {"source_item_id": {"$in": converted_ids}}
+        ).sort("position", 1)
         for image in images:
             source_id = str(image.get("source_item_id"))
             image_url = image.get("image_url")
@@ -73,8 +76,10 @@ def _build_sources(db, source_ids, headline):
     return [
         {
             "source_id": source_id,
-            "article_url": (source_documents.get(source_id) or {}).get("canonical_url") or "https://example.com",
-            "title": (source_documents.get(source_id) or {}).get("title_raw") or headline,
+            "article_url": (source_documents.get(source_id) or {}).get("canonical_url")
+            or "https://example.com",
+            "title": (source_documents.get(source_id) or {}).get("title_raw")
+            or headline,
             "image_urls": images_by_source[source_id],
         }
         for source_id in source_ids
@@ -95,14 +100,18 @@ def build_story_plan(db, cluster, plan):
     facts = []
     all_source_ids = []
     for fact_id, item in _selected_items(plan):
-        source_ids = list(dict.fromkeys(str(source_id) for source_id in item.get("source_ids") or []))
+        source_ids = list(
+            dict.fromkeys(str(source_id) for source_id in item.get("source_ids") or [])
+        )
         facts.append(
             {
                 "fact_id": str(fact_id),
                 # Deliberately verbatim: Step 6.1 is not another writer.
                 "statement": item["sentence_raw"],
                 "source_ids": source_ids,
-                "certainty": _CERTAINTY_TO_STORY_PLAN.get(item.get("certainty"), "uncertain"),
+                "certainty": _CERTAINTY_TO_STORY_PLAN.get(
+                    item.get("certainty"), "uncertain"
+                ),
             }
         )
         for source_id in source_ids:

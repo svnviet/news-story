@@ -9,7 +9,13 @@ what features/article_extraction.py still uses in production.
 """
 
 from .constants import Boundary, ContextRule, EntityType, Position
-from .context_matcher import ContextMatcher, ContextRuleManager, InMemoryRuleStore, RuleMatch, RuleStore
+from .context_matcher import (
+    ContextMatcher,
+    ContextRuleManager,
+    InMemoryRuleStore,
+    RuleMatch,
+    RuleStore,
+)
 from .pipeline import EntityPipeline
 from .providers import DictionaryProvider, NerProvider, PatternProvider, RawCandidate
 from .resolver import EntityTypeResolver

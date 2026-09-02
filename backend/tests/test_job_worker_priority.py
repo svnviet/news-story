@@ -1,8 +1,12 @@
 from datetime import datetime, timedelta, timezone
 
 import mongomock
-
-from job_worker import MANUAL_PRIORITY, MongoJobWorker, SCHEDULE_PRIORITY, enqueue_latest
+from job_worker import (
+    MANUAL_PRIORITY,
+    SCHEDULE_PRIORITY,
+    MongoJobWorker,
+    enqueue_latest,
+)
 
 
 def test_manual_job_is_claimed_before_older_scheduled_job():
@@ -17,7 +21,9 @@ def test_manual_job_is_claimed_before_older_scheduled_job():
             "queued_at": old,
         }
     )
-    enqueue_latest(jobs, {"name": "manual"}, {"priority": MANUAL_PRIORITY, "trigger": "manual"})
+    enqueue_latest(
+        jobs, {"name": "manual"}, {"priority": MANUAL_PRIORITY, "trigger": "manual"}
+    )
 
     claimed = MongoJobWorker(jobs).claim()
 

@@ -1,7 +1,7 @@
 """Layer 5 worker: cluster members → versioned fact sheet."""
 
-from pipeline.facts.fact_sheet_service import FactSheetService
 from job_worker import MongoJobWorker
+from pipeline.facts.fact_sheet_service import FactSheetService
 from repositories import ClusterRepository, FactSheetRepository, MembershipRepository
 from services.snapshot_service import SnapshotService
 
@@ -29,10 +29,16 @@ class ContextWorker(MongoJobWorker):
                     self.finish(job, "missing", error="cluster_missing")
                     counters["missing"] += 1
                     continue
-                items = self.memberships.list_for_cluster(job["cluster_id"], include_items=True)
+                items = self.memberships.list_for_cluster(
+                    job["cluster_id"], include_items=True
+                )
                 for item in items:
-                    item["snapshot_text"] = self.snapshots.clean_text(self.snapshots.get(item))
-                sheet = self.facts.generate(cluster, items, force=bool(job.get("force")))
+                    item["snapshot_text"] = self.snapshots.clean_text(
+                        self.snapshots.get(item)
+                    )
+                sheet = self.facts.generate(
+                    cluster, items, force=bool(job.get("force"))
+                )
                 result = {
                     "cluster_id": job["cluster_id"],
                     "fact_sheet_id": sheet["_id"],

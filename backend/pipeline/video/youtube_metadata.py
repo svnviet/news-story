@@ -13,7 +13,9 @@ def _hashtag(text: str) -> str:
     return "#" + re.sub(r"[\s-]+", "", text.strip())
 
 
-def build_youtube_metadata(job: dict, cta_link: str | None = None) -> tuple[str, list[str]]:
+def build_youtube_metadata(
+    job: dict, cta_link: str | None = None, trend_keywords: list[str] | None = None
+) -> tuple[str, list[str]]:
     """Each scene's headline as a short bullet (not the full narration --
     that made descriptions very long), an optional CTA line back to
     Tin360's own funnel page (cta_link, built by
@@ -34,7 +36,11 @@ def build_youtube_metadata(job: dict, cta_link: str | None = None) -> tuple[str,
             if keyword not in keywords:
                 keywords.append(keyword)
     category = story_plan.get("category")
-    candidate_tags = ([category] if category else []) + keywords
+    # Trend keywords are appended after editorial/script keywords so they
+    # enrich every upload platform without displacing the reviewed metadata.
+    candidate_tags = (
+        ([category] if category else []) + keywords + list(trend_keywords or [])
+    )
 
     tags, seen, total_length = [], set(), 0
     for tag in candidate_tags:
@@ -42,20 +48,41 @@ def build_youtube_metadata(job: dict, cta_link: str | None = None) -> tuple[str,
         key = tag.casefold()
         if not tag or key in seen:
             continue
-        total_length += len(tag) + 1  # YouTube caps combined tag length around 500 chars
+        total_length += (
+            len(tag) + 1
+        )  # YouTube caps combined tag length around 500 chars
         if total_length > 450:
             break
         seen.add(key)
         tags.append(tag)
 
-    headlines = [scene["headline"].strip() for scene in scenes if scene.get("headline", "").strip()]
+    headlines = [
+        scene["headline"].strip()
+        for scene in scenes
+        if scene.get("headline", "").strip()
+    ]
     bullets = "\n".join(f"• {headline}" for headline in headlines)
     topic_hashtags = [_hashtag(tag) for tag in tags if tag != category][:2]
-    hashtags = " ".join(part for part in ("#Shorts", "#tin360", *([_hashtag(category)] if category else []), *topic_hashtags) if part)
-    description_lines = [line for line in (
-        bullets,
-        f"Đọc chi tiết trên Tin360: {cta_link}" if cta_link else None,
-        hashtags,
-    ) if line]
-    description = "\n\n".join(description_lines)[:4900]  # YouTube's description cap is 5000 chars
+    hashtags = " ".join(
+        part
+        for part in (
+            "#Shorts",
+            "#tin360",
+            *([_hashtag(category)] if category else []),
+            *topic_hashtags,
+        )
+        if part
+    )
+    description_lines = [
+        line
+        for line in (
+            bullets,
+            f"Đọc chi tiết trên Tin360: {cta_link}" if cta_link else None,
+            hashtags,
+        )
+        if line
+    ]
+    description = "\n\n".join(description_lines)[
+        :4900
+    ]  # YouTube's description cap is 5000 chars
     return description, tags

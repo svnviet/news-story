@@ -15,7 +15,11 @@ EDITORIAL_PREFIX_RE = re.compile(
 
 
 def strip_accents(text: str) -> str:
-    value = "".join(char for char in unicodedata.normalize("NFD", text) if unicodedata.category(char) != "Mn")
+    value = "".join(
+        char
+        for char in unicodedata.normalize("NFD", text)
+        if unicodedata.category(char) != "Mn"
+    )
     return value.replace("đ", "d").replace("Đ", "D")
 
 

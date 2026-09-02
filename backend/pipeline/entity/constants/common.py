@@ -26,7 +26,15 @@ class Boundary:
     stop_at_punctuation: bool = True
 
     def __post_init__(self):
-        if min(self.max_chars, self.max_tokens, self.max_expansion_chars, self.max_expansion_tokens) < 0:
+        if (
+            min(
+                self.max_chars,
+                self.max_tokens,
+                self.max_expansion_chars,
+                self.max_expansion_tokens,
+            )
+            < 0
+        ):
             raise ValueError("boundary distances must be non-negative")
 
 
@@ -49,7 +57,10 @@ class ContextRule:
     def __post_init__(self):
         if not isinstance(self.rule_id, str) or not self.rule_id.strip():
             raise ValueError("rule_id is required")
-        if not self.patterns or any(not isinstance(pattern, str) or not pattern.strip() for pattern in self.patterns):
+        if not self.patterns or any(
+            not isinstance(pattern, str) or not pattern.strip()
+            for pattern in self.patterns
+        ):
             raise ValueError("at least one pattern is required")
         if not 0 <= self.priority <= 1000:
             raise ValueError("priority must be between 0 and 1000")
@@ -84,7 +95,9 @@ class ContextRule:
             position=Position(payload["position"]),
             priority=int(payload["priority"]),
             score=float(payload["score"]),
-            boundary=boundary if isinstance(boundary, Boundary) else Boundary(**boundary),
+            boundary=(
+                boundary if isinstance(boundary, Boundary) else Boundary(**boundary)
+            ),
             surface_forms=tuple(surface_forms),
             consume_marker=bool(payload.get("consume_marker", False)),
             expand_right=bool(payload.get("expand_right", False)),

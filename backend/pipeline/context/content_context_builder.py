@@ -17,8 +17,14 @@ class ContentContextBuilder:
         topic_tokens = set(normalize_title_for_match(event_title).split())
         passages = []
         for item in source_items:
-            candidates = [("title", item.get("title_raw", "")), ("summary", item.get("summary_raw", ""))]
-            candidates.extend(("detail", value) for value in self._sentences(item.get("snapshot_text", "")))
+            candidates = [
+                ("title", item.get("title_raw", "")),
+                ("summary", item.get("summary_raw", "")),
+            ]
+            candidates.extend(
+                ("detail", value)
+                for value in self._sentences(item.get("snapshot_text", ""))
+            )
             source_passages = []
             seen = set()
             for position, (field, text) in enumerate(candidates):
@@ -29,7 +35,11 @@ class ContentContextBuilder:
                 seen.add(normalized)
                 tokens = set(normalized.split())
                 overlap = len(topic_tokens & tokens)
-                if field != "title" and topic_tokens and overlap < min(2, len(topic_tokens)):
+                if (
+                    field != "title"
+                    and topic_tokens
+                    and overlap < min(2, len(topic_tokens))
+                ):
                     continue
                 score = overlap / max(1, len(topic_tokens))
                 score += {"title": 0.30, "summary": 0.15, "detail": 0.10}[field]
@@ -45,13 +55,16 @@ class ContentContextBuilder:
                     }
                 )
             passages.extend(
-                sorted(source_passages, key=lambda passage: (-passage["relevance_score"], passage["field"]))[
-                    : self.MAX_PASSAGES_PER_SOURCE
-                ]
+                sorted(
+                    source_passages,
+                    key=lambda passage: (-passage["relevance_score"], passage["field"]),
+                )[: self.MAX_PASSAGES_PER_SOURCE]
             )
 
         passages = self._deduplicate(passages)[: self.MAX_PASSAGES]
-        facts = fact_sheet.get("confirmed_facts", []) + fact_sheet.get("single_source_facts", [])
+        facts = fact_sheet.get("confirmed_facts", []) + fact_sheet.get(
+            "single_source_facts", []
+        )
         return {
             "version": CONTENT_CONTEXT_VERSION,
             "event_title": event_title,
@@ -66,11 +79,25 @@ class ContentContextBuilder:
                 if fact.get("sentence")
             ],
             "source_passages": passages,
-            "source_count": len({item.get("source_id") for item in source_items if item.get("source_id")}),
-            "detail_source_count": len(
-                {item.get("source_id") for item in source_items if (item.get("snapshot_text") or "").strip()}
+            "source_count": len(
+                {
+                    item.get("source_id")
+                    for item in source_items
+                    if item.get("source_id")
+                }
             ),
-            "warnings": [] if any(passage["field"] == "detail" for passage in passages) else ["NO_RELEVANT_DETAIL"],
+            "detail_source_count": len(
+                {
+                    item.get("source_id")
+                    for item in source_items
+                    if (item.get("snapshot_text") or "").strip()
+                }
+            ),
+            "warnings": (
+                []
+                if any(passage["field"] == "detail" for passage in passages)
+                else ["NO_RELEVANT_DETAIL"]
+            ),
         }
 
     @staticmethod
@@ -83,7 +110,11 @@ class ContentContextBuilder:
 
     def _truncate(self, text: str) -> str:
         words = text.split()
-        return text if len(words) <= self.MAX_PASSAGE_WORDS else " ".join(words[: self.MAX_PASSAGE_WORDS]).rstrip(" ,;:") + "…"
+        return (
+            text
+            if len(words) <= self.MAX_PASSAGE_WORDS
+            else " ".join(words[: self.MAX_PASSAGE_WORDS]).rstrip(" ,;:") + "…"
+        )
 
     @staticmethod
     def _deduplicate(passages: list[dict]) -> list[dict]:
@@ -92,7 +123,10 @@ class ContentContextBuilder:
         for passage in sorted(passages, key=lambda item: -item["relevance_score"]):
             normalized = normalize_title_for_match(passage["text"])
             tokens = set(normalized.split())
-            if any(len(tokens & prior) / max(1, len(tokens | prior)) >= 0.85 for prior in normalized_seen):
+            if any(
+                len(tokens & prior) / max(1, len(tokens | prior)) >= 0.85
+                for prior in normalized_seen
+            ):
                 continue
             normalized_seen.append(tokens)
             output.append(passage)

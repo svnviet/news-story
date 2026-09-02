@@ -2,8 +2,8 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-from underthesea import ner
-
+from domain.evidence import EvidenceUnit
+from pipeline.geocoding.geo_resolver import GeoResolver
 from settings.constants import (
     ORGANIZATION_CONNECTORS,
     ORGANIZATION_KEYWORDS,
@@ -14,8 +14,7 @@ from settings.constants import (
     PERSON_TITLE_PREFIXES,
     VN_PROVINCES,
 )
-from domain.evidence import EvidenceUnit
-from pipeline.geocoding.geo_resolver import GeoResolver
+from underthesea import ner
 
 # Candidate providers only ever *propose* spans -- they never decide the final
 # type or merge a role into a name. That decision is made later by boundary/
@@ -32,7 +31,9 @@ class RawCandidate:
     entity_type: str  # "PERSON" | "ORGANIZATION" | "LOCATION"
     source: str  # "dictionary" | "person_pattern" | "org_pattern" | "ner"
     score: float
-    role_span: tuple[str, int, int] | None = None  # (role_text, start, end), PERSON only
+    role_span: tuple[str, int, int] | None = (
+        None  # (role_text, start, end), PERSON only
+    )
     geo: dict | None = None
 
 
@@ -50,7 +51,9 @@ class DictionaryProvider:
         text = evidence.text
         candidates = []
         for province in VN_PROVINCES:
-            for match in re.finditer(rf"(?<!\w){re.escape(province)}(?!\w)", text, re.I):
+            for match in re.finditer(
+                rf"(?<!\w){re.escape(province)}(?!\w)", text, re.I
+            ):
                 candidates.append(
                     RawCandidate(
                         text=match.group(),
@@ -129,8 +132,14 @@ class PatternProvider:
 
     # Longest-first so a multi-word continuation ("Quốc hội") is preferred over any
     # single-word prefix of it before falling back to the empty (no continuation) case.
-    _role_continuation_alt = "|".join(re.escape(word) for word in sorted(PERSON_ROLE_CONTINUATIONS, key=len, reverse=True))
-    _role_prefix_modifier_alt = "|".join(re.escape(word) for word in sorted(PERSON_ROLE_PREFIX_MODIFIERS, key=len, reverse=True))
+    _role_continuation_alt = "|".join(
+        re.escape(word)
+        for word in sorted(PERSON_ROLE_CONTINUATIONS, key=len, reverse=True)
+    )
+    _role_prefix_modifier_alt = "|".join(
+        re.escape(word)
+        for word in sorted(PERSON_ROLE_PREFIX_MODIFIERS, key=len, reverse=True)
+    )
     # Longest (most words) first, so e.g. a 3-word trailing phrase is tried before any
     # 2-word phrase that happens to be its suffix.
     _trailing_phrases = sorted(
@@ -150,7 +159,11 @@ class PatternProvider:
         while words:
             tail = [word.group().casefold() for word in words]
             phrase_match = next(
-                (phrase for phrase in cls._trailing_phrases if len(phrase) <= len(tail) and tail[-len(phrase) :] == list(phrase)),
+                (
+                    phrase
+                    for phrase in cls._trailing_phrases
+                    if len(phrase) <= len(tail) and tail[-len(phrase) :] == list(phrase)
+                ),
                 None,
             )
             if phrase_match:
@@ -172,9 +185,17 @@ class PatternProvider:
         # match -- without this, backtracking would "succeed" by treating the continuation's
         # own capitalized head word ("Quốc") as the person's name, reproducing the original
         # truncation bug in a different sentence shape (verified: Python 3.11+ required).
-        continuation = rf"(?>(?:\s+(?:{self._role_continuation_alt}))*)" if PERSON_ROLE_CONTINUATIONS else ""
+        continuation = (
+            rf"(?>(?:\s+(?:{self._role_continuation_alt}))*)"
+            if PERSON_ROLE_CONTINUATIONS
+            else ""
+        )
         # Leading modifier ("cố ...") sits before the prefix and is still part of the role.
-        modifier = rf"(?:(?:{self._role_prefix_modifier_alt})\s+)?" if PERSON_ROLE_PREFIX_MODIFIERS else ""
+        modifier = (
+            rf"(?:(?:{self._role_prefix_modifier_alt})\s+)?"
+            if PERSON_ROLE_PREFIX_MODIFIERS
+            else ""
+        )
         for prefix in sorted(PERSON_TITLE_PREFIXES, key=len, reverse=True):
             # modifier/continuation let the ROLE span absorb a known leading modifier
             # ("cố") and/or compound-title tail (e.g. "Quốc hội" in "Chủ tịch Quốc hội
@@ -186,7 +207,9 @@ class PatternProvider:
             for match in re.finditer(pattern, text):
                 role_start, role_end = match.start(1), match.end(1)
                 name_start, name_end = match.start(2), match.end(2)
-                words = self._strip_trailing_noise(list(re.finditer(r"\S+", text[name_start:name_end])))
+                words = self._strip_trailing_noise(
+                    list(re.finditer(r"\S+", text[name_start:name_end]))
+                )
                 if not words:
                     continue
                 start, end = name_start + words[0].start(), name_start + words[-1].end()
@@ -215,7 +238,12 @@ class PatternProvider:
                 end = start + len(stripped)
                 candidates.append(
                     RawCandidate(
-                        text=text[start:end], start=start, end=end, entity_type="ORGANIZATION", source="org_pattern", score=0.70
+                        text=text[start:end],
+                        start=start,
+                        end=end,
+                        entity_type="ORGANIZATION",
+                        source="org_pattern",
+                        score=0.70,
                     )
                 )
         return candidates

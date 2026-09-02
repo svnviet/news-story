@@ -1,5 +1,4 @@
 import mongomock
-
 from pipeline.video.story_plan import build_story_plan
 
 
@@ -7,12 +6,25 @@ def test_story_plan_is_a_lossless_editorial_plan_projection():
     db = mongomock.MongoClient().db
     db.source_items.insert_many(
         [
-            {"_id": "source-a", "canonical_url": "https://example.com/a", "title_raw": "Nguồn A"},
-            {"_id": "source-b", "canonical_url": "https://example.com/b", "title_raw": "Nguồn B"},
+            {
+                "_id": "source-a",
+                "canonical_url": "https://example.com/a",
+                "title_raw": "Nguồn A",
+            },
+            {
+                "_id": "source-b",
+                "canonical_url": "https://example.com/b",
+                "title_raw": "Nguồn B",
+            },
         ]
     )
     db.cluster_images.insert_one(
-        {"cluster_id": "cluster-1", "source_item_id": "source-b", "position": 1, "image_url": "https://example.com/b.jpg"}
+        {
+            "cluster_id": "cluster-1",
+            "source_item_id": "source-b",
+            "position": 1,
+            "image_url": "https://example.com/b.jpg",
+        }
     )
     long_statement = "  " + "Nội dung nguyên bản " * 20 + "  "
     main_item = {
@@ -26,34 +38,67 @@ def test_story_plan_is_a_lossless_editorial_plan_projection():
         "category_id": "phap-luat",
         "duration": {"preferred_seconds": 60, "recommended_seconds": 73},
         "sections": [
-            {"section": "hook", "instruction": "Nêu ngay diễn biến chính", "items": [dict(main_item)]},
+            {
+                "section": "hook",
+                "instruction": "Nêu ngay diễn biến chính",
+                "items": [dict(main_item)],
+            },
             {"section": "main_event", "items": [main_item]},
             {
                 "section": "timeline",
-                "items": [{"fact_id": None, "sentence_raw": "17-8: Sự kiện diễn ra", "certainty": "single_source", "source_ids": ["source-b"]}],
+                "items": [
+                    {
+                        "fact_id": None,
+                        "sentence_raw": "17-8: Sự kiện diễn ra",
+                        "certainty": "single_source",
+                        "source_ids": ["source-b"],
+                    }
+                ],
             },
             {
                 "section": "unknown",
-                "items": [{"fact_id": "unknown-1", "sentence_raw": "Chi tiết nào chưa rõ?", "certainty": "uncertain", "source_ids": ["source-a"]}],
+                "items": [
+                    {
+                        "fact_id": "unknown-1",
+                        "sentence_raw": "Chi tiết nào chưa rõ?",
+                        "certainty": "uncertain",
+                        "source_ids": ["source-a"],
+                    }
+                ],
             },
             # Closing references the same selected uncertainty, so it is not
             # duplicated in the transport contract.
             {
                 "section": "closing",
-                "items": [{"fact_id": "unknown-1", "sentence_raw": "Chi tiết nào chưa rõ?", "certainty": "uncertain", "source_ids": ["source-a"]}],
+                "items": [
+                    {
+                        "fact_id": "unknown-1",
+                        "sentence_raw": "Chi tiết nào chưa rõ?",
+                        "certainty": "uncertain",
+                        "source_ids": ["source-a"],
+                    }
+                ],
             },
         ],
     }
 
     result = build_story_plan(
         db,
-        {"cluster_id": "cluster-1", "canonical_title": "Tiêu đề", "category_id": "phap-luat"},
+        {
+            "cluster_id": "cluster-1",
+            "canonical_title": "Tiêu đề",
+            "category_id": "phap-luat",
+        },
         plan,
     )["story_plan"]
 
     assert result["story_plan_version"] == 7
     assert result["target_duration_seconds"] == 73
-    assert [fact["fact_id"] for fact in result["facts"]] == ["fact-1", "timeline_01", "unknown-1"]
+    assert [fact["fact_id"] for fact in result["facts"]] == [
+        "fact-1",
+        "timeline_01",
+        "unknown-1",
+    ]
     assert result["facts"][0] == {
         "fact_id": "fact-1",
         "statement": long_statement,
@@ -61,15 +106,29 @@ def test_story_plan_is_a_lossless_editorial_plan_projection():
         "certainty": "confirmed",
     }
     assert result["facts"][1]["certainty"] == "probable"
-    assert [source["source_id"] for source in result["sources"]] == ["source-a", "source-b"]
+    assert [source["source_id"] for source in result["sources"]] == [
+        "source-a",
+        "source-b",
+    ]
     assert result["sources"][1]["image_urls"] == ["https://example.com/b.jpg"]
     assert result["hook"] == {"instruction": "Nêu ngay diễn biến chính"}
 
 
 def test_story_plan_omits_hook_when_no_instruction_is_configured():
     db = mongomock.MongoClient().db
-    db.source_items.insert_one({"_id": "source-a", "canonical_url": "https://example.com/a", "title_raw": "Nguồn A"})
-    main_item = {"fact_id": "fact-1", "sentence_raw": "Nội dung", "certainty": "corroborated", "source_ids": ["source-a"]}
+    db.source_items.insert_one(
+        {
+            "_id": "source-a",
+            "canonical_url": "https://example.com/a",
+            "title_raw": "Nguồn A",
+        }
+    )
+    main_item = {
+        "fact_id": "fact-1",
+        "sentence_raw": "Nội dung",
+        "certainty": "corroborated",
+        "source_ids": ["source-a"],
+    }
     plan = {
         "fact_sheet_revision": 1,
         "duration": {"preferred_seconds": 30},
@@ -81,7 +140,11 @@ def test_story_plan_omits_hook_when_no_instruction_is_configured():
 
     result = build_story_plan(
         db,
-        {"cluster_id": "cluster-1", "canonical_title": "Tiêu đề", "category_id": "phap-luat"},
+        {
+            "cluster_id": "cluster-1",
+            "canonical_title": "Tiêu đề",
+            "category_id": "phap-luat",
+        },
         plan,
     )["story_plan"]
 
@@ -92,7 +155,9 @@ def test_story_plan_rejects_missing_editorial_plan_instead_of_inventing_a_fact()
     db = mongomock.MongoClient().db
 
     try:
-        build_story_plan(db, {"cluster_id": "cluster-1", "canonical_title": "Tiêu đề"}, None)
+        build_story_plan(
+            db, {"cluster_id": "cluster-1", "canonical_title": "Tiêu đề"}, None
+        )
     except ValueError as exc:
         assert "Editorial Plan is required" in str(exc)
     else:

@@ -4,14 +4,13 @@ that). Mounts story_intelligence's own routers directly against a
 mongomock database so route handlers can be exercised without a live
 Mongo."""
 
-from fastapi import FastAPI, Request
-from fastapi.testclient import TestClient
-
-from services.story_api_services import StoryApiServices
 from api import create_router
 from api.responses import MongoJSONResponse
 from api.routes_dashboard import create_dashboard_router
 from api.routes_video import create_video_router
+from fastapi import FastAPI, Request
+from fastapi.testclient import TestClient
+from services.story_api_services import StoryApiServices
 from settings.exceptions import StoryIntelligenceError
 
 
@@ -21,7 +20,9 @@ def build_test_client(db, pipeline=None):
 
     @api.exception_handler(StoryIntelligenceError)
     def handle_not_found(request: Request, exc: StoryIntelligenceError):
-        return MongoJSONResponse({"detail": str(exc) or type(exc).__name__}, status_code=404)
+        return MongoJSONResponse(
+            {"detail": str(exc) or type(exc).__name__}, status_code=404
+        )
 
     api.include_router(create_router(pipeline))
     api.include_router(create_dashboard_router(pipeline))

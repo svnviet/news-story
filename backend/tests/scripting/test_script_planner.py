@@ -1,7 +1,6 @@
 from unittest.mock import Mock
 
 import mongomock
-
 from pipeline.scripting.script_planner import ScriptPlanner
 from repositories.script_plan_repository import ScriptPlanRepository
 
@@ -13,7 +12,13 @@ def sheet(**overrides):
         "revision": 1,
         "event": {"title": "Sự kiện X", "started_at": "20/7", "category_id": None},
         "confirmed_facts": [
-            {"fact_id": "f1", "subject": "Cơ quan A", "predicate": "ghi nhận", "sentence": "Tuyến X hạn chế phương tiện.", "citation_source_item_ids": ["i1"]},
+            {
+                "fact_id": "f1",
+                "subject": "Cơ quan A",
+                "predicate": "ghi nhận",
+                "sentence": "Tuyến X hạn chế phương tiện.",
+                "citation_source_item_ids": ["i1"],
+            },
         ],
         "single_source_facts": [],
         "conflicting_facts": [],
@@ -29,29 +34,56 @@ def test_hook_mirrors_main_event_top_fact():
     plan = ScriptPlanner().build(sheet())
     sections_by_role = {s["section"]: s for s in plan["sections"]}
 
-    assert sections_by_role["hook"]["items"][0]["sentence_raw"] == sections_by_role["main_event"]["items"][0]["sentence_raw"]
-    assert sections_by_role["hook"]["items"][0]["fact_id"] == sections_by_role["main_event"]["items"][0]["fact_id"]
+    assert (
+        sections_by_role["hook"]["items"][0]["sentence_raw"]
+        == sections_by_role["main_event"]["items"][0]["sentence_raw"]
+    )
+    assert (
+        sections_by_role["hook"]["items"][0]["fact_id"]
+        == sections_by_role["main_event"]["items"][0]["fact_id"]
+    )
     assert sections_by_role["hook"]["items"][0]["certainty"] == "corroborated"
 
 
 def test_main_event_and_key_details_split_from_confirmed_facts():
     data = sheet(
         confirmed_facts=[
-            {"fact_id": "f1", "sentence": "Fact một.", "citation_source_item_ids": ["i1"], "independent_source_count": 3},
-            {"fact_id": "f2", "sentence": "Fact hai.", "citation_source_item_ids": ["i2"], "independent_source_count": 2},
+            {
+                "fact_id": "f1",
+                "sentence": "Fact một.",
+                "citation_source_item_ids": ["i1"],
+                "independent_source_count": 3,
+            },
+            {
+                "fact_id": "f2",
+                "sentence": "Fact hai.",
+                "citation_source_item_ids": ["i2"],
+                "independent_source_count": 2,
+            },
         ]
     )
     plan = ScriptPlanner().build(data)
     sections_by_role = {s["section"]: s for s in plan["sections"]}
 
-    assert [item["fact_id"] for item in sections_by_role["main_event"]["items"]] == ["f1"]
-    assert [item["fact_id"] for item in sections_by_role["key_details"]["items"]] == ["f2"]
-    assert all(item["certainty"] == "corroborated" for item in sections_by_role["key_details"]["items"])
+    assert [item["fact_id"] for item in sections_by_role["main_event"]["items"]] == [
+        "f1"
+    ]
+    assert [item["fact_id"] for item in sections_by_role["key_details"]["items"]] == [
+        "f2"
+    ]
+    assert all(
+        item["certainty"] == "corroborated"
+        for item in sections_by_role["key_details"]["items"]
+    )
 
 
 def test_current_directive_beats_generic_corroborated_supporting_detail_as_main_event():
     data = sheet(
-        event={"title": "Thủ tướng yêu cầu chủ động ứng phó mưa lớn, lũ quét", "started_at": "17/8", "category_id": None},
+        event={
+            "title": "Thủ tướng yêu cầu chủ động ứng phó mưa lớn, lũ quét",
+            "started_at": "17/8",
+            "category_id": None,
+        },
         confirmed_facts=[
             {
                 "fact_id": "supporting",
@@ -74,7 +106,9 @@ def test_current_directive_beats_generic_corroborated_supporting_detail_as_main_
     )
 
     plan = ScriptPlanner().build(data)
-    main = next(section for section in plan["sections"] if section["section"] == "main_event")["items"][0]
+    main = next(
+        section for section in plan["sections"] if section["section"] == "main_event"
+    )["items"][0]
     assert main["fact_id"] == "directive"
     assert main["certainty"] == "single_source"
 
@@ -82,8 +116,20 @@ def test_current_directive_beats_generic_corroborated_supporting_detail_as_main_
 def test_explanation_certainty_splits_attributed_vs_single_source():
     data = sheet(
         single_source_facts=[
-            {"fact_id": "f2", "subject": "một quan chức Mỹ", "predicate": "cho biết", "sentence": "Quan chức cho biết thông tin X.", "citation_source_item_ids": ["i2"]},
-            {"fact_id": "f3", "subject": "Báo Y", "predicate": "đưa tin", "sentence": "Báo Y đưa tin về sự việc.", "citation_source_item_ids": ["i3"]},
+            {
+                "fact_id": "f2",
+                "subject": "một quan chức Mỹ",
+                "predicate": "cho biết",
+                "sentence": "Quan chức cho biết thông tin X.",
+                "citation_source_item_ids": ["i2"],
+            },
+            {
+                "fact_id": "f3",
+                "subject": "Báo Y",
+                "predicate": "đưa tin",
+                "sentence": "Báo Y đưa tin về sự việc.",
+                "citation_source_item_ids": ["i3"],
+            },
         ]
     )
     plan = ScriptPlanner().build(data)
@@ -145,27 +191,58 @@ def test_key_details_stays_empty_when_the_only_confirmed_fact_is_main_event():
 def test_category_overlay_changes_instruction_not_wording():
     two_facts = {
         "confirmed_facts": [
-            {"fact_id": "f1", "sentence": "Fact một.", "citation_source_item_ids": ["i1"]},
-            {"fact_id": "f2", "sentence": "Fact hai.", "citation_source_item_ids": ["i2"]},
+            {
+                "fact_id": "f1",
+                "sentence": "Fact một.",
+                "citation_source_item_ids": ["i1"],
+            },
+            {
+                "fact_id": "f2",
+                "sentence": "Fact hai.",
+                "citation_source_item_ids": ["i2"],
+            },
         ]
     }
     base_plan = ScriptPlanner().build(sheet(**two_facts))
     the_thao_plan = ScriptPlanner().build(
-        sheet(event={"title": "Sự kiện X", "started_at": "20/7", "category_id": "the-thao"}, **two_facts)
+        sheet(
+            event={
+                "title": "Sự kiện X",
+                "started_at": "20/7",
+                "category_id": "the-thao",
+            },
+            **two_facts,
+        )
     )
 
-    base_instruction = next(s for s in base_plan["sections"] if s["section"] == "key_details")["instruction"]
-    the_thao_instruction = next(s for s in the_thao_plan["sections"] if s["section"] == "key_details")["instruction"]
+    base_instruction = next(
+        s for s in base_plan["sections"] if s["section"] == "key_details"
+    )["instruction"]
+    the_thao_instruction = next(
+        s for s in the_thao_plan["sections"] if s["section"] == "key_details"
+    )["instruction"]
     assert base_instruction != the_thao_instruction
 
     # Wording (sentence_raw) is untouched -- only instruction text differs.
-    base_sentence = next(s for s in base_plan["sections"] if s["section"] == "main_event")["items"][0]["sentence_raw"]
-    the_thao_sentence = next(s for s in the_thao_plan["sections"] if s["section"] == "main_event")["items"][0]["sentence_raw"]
+    base_sentence = next(
+        s for s in base_plan["sections"] if s["section"] == "main_event"
+    )["items"][0]["sentence_raw"]
+    the_thao_sentence = next(
+        s for s in the_thao_plan["sections"] if s["section"] == "main_event"
+    )["items"][0]["sentence_raw"]
     assert base_sentence == the_thao_sentence
 
 
 def test_unknown_category_falls_back_to_base_silently():
-    plan = ScriptPlanner().build(sheet(event={"title": "Sự kiện X", "started_at": "20/7", "category_id": "khong-ton-tai"}))
+    plan = ScriptPlanner().build(
+        sheet(
+            event={
+                "title": "Sự kiện X",
+                "started_at": "20/7",
+                "category_id": "khong-ton-tai",
+            }
+        )
+    )
     assert plan["status"] in ("READY_FOR_WRITER", "NEEDS_REVIEW", "INSUFFICIENT")
 
 
@@ -181,14 +258,19 @@ def test_status_needs_review_when_uncertainty_present():
         conflicting_facts=[
             {
                 "field": "victim_count",
-                "values": [{"value": "2", "source_item_ids": ["i1"]}, {"value": "3", "source_item_ids": ["i2"]}],
+                "values": [
+                    {"value": "2", "source_item_ids": ["i1"]},
+                    {"value": "3", "source_item_ids": ["i2"]},
+                ],
                 "independent_source_count": 2,
             }
         ]
     )
     plan = ScriptPlanner().build(data)
     assert plan["status"] == "NEEDS_REVIEW"
-    conflicting = next(s for s in plan["sections"] if s["section"] == "conflicting_information")
+    conflicting = next(
+        s for s in plan["sections"] if s["section"] == "conflicting_information"
+    )
     assert conflicting["items"][0]["certainty"] == "disputed"
     # closing is mandatory when there's real uncertainty -- never left empty --
     # and mirrors the highest-priority unresolved item (conflict over unknown).
@@ -208,7 +290,10 @@ def test_status_is_not_needs_review_when_raw_uncertainty_gets_filtered_to_nothin
         conflicting_facts=[
             {
                 "field": "not_a_recognized_field",
-                "values": [{"value": "a", "source_item_ids": ["i1"]}, {"value": "b", "source_item_ids": ["i2"]}],
+                "values": [
+                    {"value": "a", "source_item_ids": ["i1"]},
+                    {"value": "b", "source_item_ids": ["i2"]},
+                ],
                 "independent_source_count": 2,
             }
         ]
@@ -220,7 +305,11 @@ def test_status_is_not_needs_review_when_raw_uncertainty_gets_filtered_to_nothin
 
 
 def test_closing_falls_back_to_unknown_when_no_conflict():
-    data = sheet(unknowns=[{"question": "liệu con số cuối cùng là bao nhiêu?", "source_item_id": "i1"}])
+    data = sheet(
+        unknowns=[
+            {"question": "liệu con số cuối cùng là bao nhiêu?", "source_item_id": "i1"}
+        ]
+    )
     plan = ScriptPlanner().build(data)
     closing = next(s for s in plan["sections"] if s["section"] == "closing")
     assert closing["items"][0]["certainty"] == "uncertain"
@@ -232,13 +321,37 @@ def test_closing_survives_duration_trimming_and_can_exceed_max_seconds():
     past max_seconds ("cho phép kéo dài thời gian")."""
     long_sentence = " ".join(["tin"] * 60) + "."
     data = sheet(
-        confirmed_facts=[{"fact_id": "f1", "sentence": long_sentence, "citation_source_item_ids": ["i1"]}]
-        + [{"fact_id": f"k{i}", "sentence": long_sentence, "citation_source_item_ids": ["i1"]} for i in range(1, 4)],
-        single_source_facts=[{"fact_id": "e1", "subject": "Báo Z", "predicate": "đưa tin", "sentence": long_sentence, "citation_source_item_ids": ["i2"]}],
+        confirmed_facts=[
+            {
+                "fact_id": "f1",
+                "sentence": long_sentence,
+                "citation_source_item_ids": ["i1"],
+            }
+        ]
+        + [
+            {
+                "fact_id": f"k{i}",
+                "sentence": long_sentence,
+                "citation_source_item_ids": ["i1"],
+            }
+            for i in range(1, 4)
+        ],
+        single_source_facts=[
+            {
+                "fact_id": "e1",
+                "subject": "Báo Z",
+                "predicate": "đưa tin",
+                "sentence": long_sentence,
+                "citation_source_item_ids": ["i2"],
+            }
+        ],
         conflicting_facts=[
             {
                 "field": "victim_count",
-                "values": [{"value": "2", "source_item_ids": ["i1"]}, {"value": "3", "source_item_ids": ["i2"]}],
+                "values": [
+                    {"value": "2", "source_item_ids": ["i1"]},
+                    {"value": "3", "source_item_ids": ["i2"]},
+                ],
                 "independent_source_count": 2,
             }
         ],
@@ -260,7 +373,9 @@ def test_timeline_needs_at_least_two_milestones():
     plan = ScriptPlanner().build(data)
     assert not any(s["section"] == "timeline" for s in plan["sections"])
 
-    data["timeline"].append({"date": "21/7", "description": "Cơ quan chức năng vào cuộc."})
+    data["timeline"].append(
+        {"date": "21/7", "description": "Cơ quan chức năng vào cuộc."}
+    )
     plan = ScriptPlanner().build(data)
     timeline = next(s for s in plan["sections"] if s["section"] == "timeline")
     assert len(timeline["items"]) == 2
@@ -288,13 +403,24 @@ def test_timeline_omits_duplicate_date_variants_of_the_same_forecast():
 
 def test_max_items_truncation_records_excluded_reason():
     data = sheet(
-        confirmed_facts=[{"fact_id": "f1", "sentence": "Main.", "citation_source_item_ids": ["i1"]}]
-        + [{"fact_id": f"k{i}", "sentence": f"Chi tiết {i} với đủ từ để không bị rỗng.", "citation_source_item_ids": ["i1"]} for i in range(1, 6)]
+        confirmed_facts=[
+            {"fact_id": "f1", "sentence": "Main.", "citation_source_item_ids": ["i1"]}
+        ]
+        + [
+            {
+                "fact_id": f"k{i}",
+                "sentence": f"Chi tiết {i} với đủ từ để không bị rỗng.",
+                "citation_source_item_ids": ["i1"],
+            }
+            for i in range(1, 6)
+        ]
     )
     plan = ScriptPlanner().build(data)
     key_details = next(s for s in plan["sections"] if s["section"] == "key_details")
     assert len(key_details["items"]) == 4  # short-news.yaml key_details.max_items
-    max_items_excluded = [e for e in plan["excluded"] if e["reason"] == "max_items_exceeded"]
+    max_items_excluded = [
+        e for e in plan["excluded"] if e["reason"] == "max_items_exceeded"
+    ]
     assert len(max_items_excluded) == 1
     assert max_items_excluded[0]["fact_id"] == "k5"
 
@@ -302,9 +428,30 @@ def test_max_items_truncation_records_excluded_reason():
 def test_duration_budget_trims_lowest_priority_first_and_never_drops_main_event():
     long_sentence = " ".join(["tin"] * 30) + "."
     data = sheet(
-        confirmed_facts=[{"fact_id": "f1", "sentence": long_sentence, "citation_source_item_ids": ["i1"]}]
-        + [{"fact_id": f"k{i}", "sentence": long_sentence, "citation_source_item_ids": ["i1"]} for i in range(1, 4)],
-        single_source_facts=[{"fact_id": "e1", "subject": "Báo Z", "predicate": "đưa tin", "sentence": long_sentence, "citation_source_item_ids": ["i2"]}],
+        confirmed_facts=[
+            {
+                "fact_id": "f1",
+                "sentence": long_sentence,
+                "citation_source_item_ids": ["i1"],
+            }
+        ]
+        + [
+            {
+                "fact_id": f"k{i}",
+                "sentence": long_sentence,
+                "citation_source_item_ids": ["i1"],
+            }
+            for i in range(1, 4)
+        ],
+        single_source_facts=[
+            {
+                "fact_id": "e1",
+                "subject": "Báo Z",
+                "predicate": "đưa tin",
+                "sentence": long_sentence,
+                "citation_source_item_ids": ["i2"],
+            }
+        ],
     )
     plan = ScriptPlanner().build(data)
     sections_by_role = {s["section"]: s for s in plan["sections"]}
@@ -319,7 +466,9 @@ def test_duration_budget_trims_lowest_priority_first_and_never_drops_main_event(
     )
     assert total_words <= int(plan["duration"]["max_seconds"] * 2.2)
     assert len(sections_by_role["main_event"]["items"]) == 1
-    budget_excluded = [e for e in plan["excluded"] if e["reason"] == "duration_budget_exceeded"]
+    budget_excluded = [
+        e for e in plan["excluded"] if e["reason"] == "duration_budget_exceeded"
+    ]
     assert budget_excluded
     # explanation (lower priority than key_details) trimmed before key_details.
     assert budget_excluded[0]["section"] == "explanation"

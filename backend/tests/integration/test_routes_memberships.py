@@ -1,11 +1,10 @@
 from datetime import datetime, timedelta, timezone
 
 import mongomock
+from api.routes_clusters import create_cluster_router
+from api.routes_verification import create_verification_router
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-
-from api.routes_verification import create_verification_router
-from api.routes_clusters import create_cluster_router
 from job_worker import MANUAL_PRIORITY
 from repositories import ensure_indexes
 from services.story_api_services import StoryApiServices
@@ -55,7 +54,9 @@ def test_move_membership_restarts_source_and_target_clusters():
     jobs = list(db.verification_jobs.find({}))
     assert {job["cluster_id"] for job in jobs} == {source_cluster_id, target_cluster_id}
     assert all(
-        job["force"] is True and job["status"] == "pending" and job["priority"] == MANUAL_PRIORITY
+        job["force"] is True
+        and job["status"] == "pending"
+        and job["priority"] == MANUAL_PRIORITY
         for job in jobs
     )
     assert services.pipeline_worker_wakeup.is_set()
@@ -64,7 +65,9 @@ def test_move_membership_restarts_source_and_target_clusters():
 def test_remove_membership_restarts_its_actual_cluster():
     db, services, client, source_cluster_id, _ = _setup()
 
-    response = client.delete(f"/story-intelligence/clusters/{source_cluster_id}/memberships/a")
+    response = client.delete(
+        f"/story-intelligence/clusters/{source_cluster_id}/memberships/a"
+    )
 
     assert response.status_code == 200
     jobs = list(db.verification_jobs.find({}))

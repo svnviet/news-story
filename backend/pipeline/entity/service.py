@@ -19,14 +19,20 @@ class EntityService:
     def __init__(self, pipeline=None):
         self.pipeline = pipeline or EntityPipeline()
 
-    def process(self, evidence_units: list[EvidenceUnit] | tuple[EvidenceUnit, ...]) -> EntityResult:
+    def process(
+        self, evidence_units: list[EvidenceUnit] | tuple[EvidenceUnit, ...]
+    ) -> EntityResult:
         diagnostics = []
         mentions = tuple(
-            mention for evidence in evidence_units for mention in self.pipeline.extract(evidence, diagnostics=diagnostics)
+            mention
+            for evidence in evidence_units
+            for mention in self.pipeline.extract(evidence, diagnostics=diagnostics)
         )
         return EntityResult(
             mentions=mentions,
             links=mentions,
-            canonical_entities=tuple(sorted({item.entity_id for item in mentions if item.entity_id})),
+            canonical_entities=tuple(
+                sorted({item.entity_id for item in mentions if item.entity_id})
+            ),
             diagnostics=tuple(diagnostics),
         )

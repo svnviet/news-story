@@ -2,11 +2,10 @@ from unittest.mock import Mock
 
 import pytest
 import requests
-
 from clients import HttpServiceClient
 
 
-def _response(*, content=b'{}', content_type="application/json", payload=None):
+def _response(*, content=b"{}", content_type="application/json", payload=None):
     response = Mock(spec=requests.Response)
     response.content = content
     response.headers = {"Content-Type": content_type}
@@ -25,7 +24,9 @@ def test_request_builds_url_merges_headers_and_applies_default_timeout():
         session=session,
     )
 
-    result = client.request_json("POST", "/v1/jobs", json={"name": "job"}, headers={"X-Shared": "request"})
+    result = client.request_json(
+        "POST", "/v1/jobs", json={"name": "job"}, headers={"X-Shared": "request"}
+    )
 
     assert result == {"ok": True}
     session.request.assert_called_once_with(
@@ -41,7 +42,9 @@ def test_request_builds_url_merges_headers_and_applies_default_timeout():
 def test_request_allows_per_call_timeout_override():
     session = Mock(spec=requests.Session)
     session.request.return_value = _response()
-    client = HttpServiceClient("https://service.test", timeout_seconds=30, session=session)
+    client = HttpServiceClient(
+        "https://service.test", timeout_seconds=30, session=session
+    )
 
     client.request("GET", "/health", timeout=2)
 
@@ -52,7 +55,9 @@ def test_request_allows_per_call_timeout_override():
     ("content", "content_type"),
     [(b"", "application/json"), (b"accepted", "text/html; charset=utf-8")],
 )
-def test_optional_json_returns_none_for_empty_or_non_json_response(content, content_type):
+def test_optional_json_returns_none_for_empty_or_non_json_response(
+    content, content_type
+):
     session = Mock(spec=requests.Session)
     session.request.return_value = _response(content=content, content_type=content_type)
     client = HttpServiceClient("https://service.test", session=session)

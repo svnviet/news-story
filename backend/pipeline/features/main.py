@@ -18,8 +18,12 @@ def main():
         query["source_id"] = args.source
     service = ArticleExtractionService(db)
     counters = {"completed": 0, "failed": 0}
-    for item in db.source_items.find(query).sort("published_at", -1).limit(max(1, args.limit)):
-        snapshot = db.source_snapshots.find_one({"source_item_id": item.get("source_item_key")})
+    for item in (
+        db.source_items.find(query).sort("published_at", -1).limit(max(1, args.limit))
+    ):
+        snapshot = db.source_snapshots.find_one(
+            {"source_item_id": item.get("source_item_key")}
+        )
         try:
             result = service.extract_item(item, snapshot)
             counters["completed"] += 1

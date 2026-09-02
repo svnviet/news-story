@@ -4,23 +4,30 @@ import asyncio
 import logging
 from urllib.parse import urlencode
 
-from clients import NewsCollectionClient, VimoClient, YouTubeIntegrationClient
+from clients import (
+    GoogleTrendsClient,
+    NewsCollectionClient,
+    VimoClient,
+    YouTubeIntegrationClient,
+)
 from pipeline.clustering.cluster_service import ClusterService
 from pipeline.facts.fact_sheet_service import FactSheetService
 from pipeline.scripting.script_planner import ScriptPlanner
 from repositories import (
-    ClusterRepository,
     ClusteringFeedbackRepository,
+    ClusterRepository,
     FactSheetRepository,
+    GoogleTrendRepository,
     MembershipRepository,
     ScriptPlanRepository,
     SourceItemRepository,
     VideoJobRepository,
 )
+from services.google_trends_service import GoogleTrendsService
 from services.pipeline_job_submitter import PipelineJobSubmitter
 from services.shortlink_service import ShortlinkService
-from settings.db import get_db
 from settings import Config
+from settings.db import get_db
 
 log = logging.getLogger("story_api.services")
 
@@ -53,10 +60,21 @@ class StoryApiServices:
         self.video_jobs = VideoJobRepository(db)
         config = Config()
         self.vimo_client = vimo_client or VimoClient(config.VIMO_AI_URL)
-        self.script_planner = ScriptPlanner(repository=self.script_plans, vimo_client=self.vimo_client)
-        self.youtube_client = youtube_client or YouTubeIntegrationClient(config.YB_INTEGRATION_URL)
-        self.news_collection_client = news_collection_client or NewsCollectionClient(config.NEWS_COLLECTION_URL)
+        self.script_planner = ScriptPlanner(
+            repository=self.script_plans, vimo_client=self.vimo_client
+        )
+        self.youtube_client = youtube_client or YouTubeIntegrationClient(
+            config.YB_INTEGRATION_URL
+        )
+        self.news_collection_client = news_collection_client or NewsCollectionClient(
+            config.NEWS_COLLECTION_URL
+        )
         self.shortlink_service = shortlink_service or ShortlinkService(db)
+        self.google_trends = GoogleTrendsService(
+            GoogleTrendsClient(timeout_seconds=config.GOOGLE_TRENDS_TIMEOUT_SECONDS),
+            GoogleTrendRepository(db),
+            default_geo=config.GOOGLE_TRENDS_GEO,
+        )
 
     def wake_pipeline_worker(self):
         self.pipeline_worker_wakeup.set()
@@ -70,7 +88,8 @@ class StoryApiServices:
         would produce the same rendered page -- picking the newest one just
         keeps the source_item_key (used for utm_content) meaningful."""
         dated_members = [
-            m for m in self.memberships.list_for_cluster(cluster_id, include_items=True)
+            m
+            for m in self.memberships.list_for_cluster(cluster_id, include_items=True)
             if m.get("source_item_key") and m.get("published_at")
         ]
         if not dated_members:
@@ -90,10 +109,19 @@ class StoryApiServices:
         if not landing:
             return None
         landing_url, source_item_key = landing
-        query = urlencode({"utm_source": "youtube", "utm_medium": "shorts", "utm_content": source_item_key})
+        query = urlencode(
+            {
+                "utm_source": "youtube",
+                "utm_medium": "shorts",
+                "utm_content": source_item_key,
+            }
+        )
         long_url = f"{landing_url}?{query}"
         try:
             return self.shortlink_service.get_or_create(cluster_id, long_url)
         except Exception:
-            log.warning("build_youtube_cta_link: shortlink service failed, falling back to long URL", exc_info=True)
+            log.warning(
+                "build_youtube_cta_link: shortlink service failed, falling back to long URL",
+                exc_info=True,
+            )
             return long_url

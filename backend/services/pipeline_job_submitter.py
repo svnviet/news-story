@@ -32,12 +32,19 @@ class PipelineJobSubmitter:
                 "priority": MANUAL_PRIORITY,
             },
         )
-        return self._item_job_view(self.db.cluster_jobs.find_one({"source_item_id": item["_id"]}))
+        return self._item_job_view(
+            self.db.cluster_jobs.find_one({"source_item_id": item["_id"]})
+        )
 
     def submit_batch(self, limit=100) -> list[dict]:
-        return [self.submit_item(item["_id"]) for item in self.items.list_unclustered(self.memberships, limit)]
+        return [
+            self.submit_item(item["_id"])
+            for item in self.items.list_unclustered(self.memberships, limit)
+        ]
 
-    def submit_cluster_refresh(self, cluster_id: str, *, context_only=False, force=False) -> dict:
+    def submit_cluster_refresh(
+        self, cluster_id: str, *, context_only=False, force=False
+    ) -> dict:
         collection = self.db.context_jobs if context_only else self.db.verification_jobs
         enqueue_latest(
             collection,
@@ -63,22 +70,40 @@ class PipelineJobSubmitter:
         if not job:
             return None
 
-        cluster_id = (cluster_job.get("result") or {}).get("cluster_id") if cluster_job else job.get("cluster_id")
-        view = self._item_job_view(cluster_job) if cluster_job else {
-            "job_id": str(job["_id"]),
-            "cluster_id": cluster_id,
-            "status": job.get("status", "pending"),
-            "priority": job.get("priority", 0),
-            "queued_at": job.get("queued_at"),
-            "stages": {"clustering": "completed", "verification": "not_queued", "context": "not_queued"},
-        }
+        cluster_id = (
+            (cluster_job.get("result") or {}).get("cluster_id")
+            if cluster_job
+            else job.get("cluster_id")
+        )
+        view = (
+            self._item_job_view(cluster_job)
+            if cluster_job
+            else {
+                "job_id": str(job["_id"]),
+                "cluster_id": cluster_id,
+                "status": job.get("status", "pending"),
+                "priority": job.get("priority", 0),
+                "queued_at": job.get("queued_at"),
+                "stages": {
+                    "clustering": "completed",
+                    "verification": "not_queued",
+                    "context": "not_queued",
+                },
+            }
+        )
         if cluster_id:
-            verification_job = self.db.verification_jobs.find_one({"cluster_id": cluster_id})
+            verification_job = self.db.verification_jobs.find_one(
+                {"cluster_id": cluster_id}
+            )
             context_job = self.db.context_jobs.find_one({"cluster_id": cluster_id})
             view["cluster_id"] = cluster_id
-            view["stages"]["verification"] = (verification_job or {}).get("status", "not_queued")
+            view["stages"]["verification"] = (verification_job or {}).get(
+                "status", "not_queued"
+            )
             view["stages"]["context"] = (context_job or {}).get("status", "not_queued")
-            sheet = self.db.fact_sheets.find_one({"cluster_id": cluster_id}, sort=[("revision", -1)])
+            sheet = self.db.fact_sheets.find_one(
+                {"cluster_id": cluster_id}, sort=[("revision", -1)]
+            )
             if sheet:
                 view["fact_sheet_id"] = sheet["_id"]
                 view["fact_sheet_revision"] = sheet["revision"]

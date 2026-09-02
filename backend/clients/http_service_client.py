@@ -46,7 +46,11 @@ class HttpServiceClient:
 
     def request_optional_json(self, method: str, path: str, **kwargs) -> Any | None:
         response = self.request(method, path, **kwargs)
-        if not response.content or "application/json" not in response.headers.get("Content-Type", "").casefold():
+        if (
+            not response.content
+            or "application/json"
+            not in response.headers.get("Content-Type", "").casefold()
+        ):
             return None
         return response.json()
 

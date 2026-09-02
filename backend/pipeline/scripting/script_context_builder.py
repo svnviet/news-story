@@ -16,9 +16,14 @@ class ScriptContextBuilder:
         self.quality = FactQualityValidator()
 
     def build(self, fact_sheet: dict, content_context: dict | None = None) -> dict:
-        source_names = {str(s["source_item_id"]): s["source_id"] for s in fact_sheet.get("source_summary", [])}
+        source_names = {
+            str(s["source_item_id"]): s["source_id"]
+            for s in fact_sheet.get("source_summary", [])
+        }
         event = fact_sheet["event"]
-        source_ids = list(dict.fromkeys(s["source_id"] for s in fact_sheet.get("source_summary", [])))
+        source_ids = list(
+            dict.fromkeys(s["source_id"] for s in fact_sheet.get("source_summary", []))
+        )
         confirmed = fact_sheet.get("confirmed_facts", [])
         single = fact_sheet.get("single_source_facts", [])
         # short-news-v2 only: main_event/key_details/explanation, derived
@@ -32,7 +37,9 @@ class ScriptContextBuilder:
         if candidates:
             main_event = max(
                 candidates,
-                key=lambda fact: self._main_event_score(fact, event.get("title", ""), fact in confirmed),
+                key=lambda fact: self._main_event_score(
+                    fact, event.get("title", ""), fact in confirmed
+                ),
             )
             key_details = [fact for fact in confirmed if fact is not main_event]
             remaining_single = [fact for fact in single if fact is not main_event]
@@ -67,28 +74,58 @@ class ScriptContextBuilder:
             "main_event": main_event,
             "key_details": key_details,
             "explanation": explanation,
-            "conflicts": [c for c in fact_sheet.get("conflicting_facts", []) if self._valid_conflict(c)],
-            "unknowns": [u for u in fact_sheet.get("unknowns", []) if self.quality.is_meaningful_unknown(u.get("question", ""))],
+            "conflicts": [
+                c
+                for c in fact_sheet.get("conflicting_facts", [])
+                if self._valid_conflict(c)
+            ],
+            "unknowns": [
+                u
+                for u in fact_sheet.get("unknowns", [])
+                if self.quality.is_meaningful_unknown(u.get("question", ""))
+            ],
             "timeline": fact_sheet.get("timeline", []),
-            "has_uncertainty": bool(fact_sheet.get("conflicting_facts") or fact_sheet.get("unknowns")),
+            "has_uncertainty": bool(
+                fact_sheet.get("conflicting_facts") or fact_sheet.get("unknowns")
+            ),
             "source_names": source_names,
             "content_context": content_context or {},
         }
 
     @classmethod
-    def _main_event_score(cls, fact: dict, event_title: str, confirmed: bool) -> tuple[float, float, int]:
+    def _main_event_score(
+        cls, fact: dict, event_title: str, confirmed: bool
+    ) -> tuple[float, float, int]:
         sentence = str(fact.get("sentence") or "")
         normalized_sentence = cls._normalize(sentence)
-        title_tokens = set(cls._normalize(event_title).split()) - {"va", "tai", "o", "cua", "cho"}
-        overlap = len(title_tokens & set(normalized_sentence.split())) / max(1, len(title_tokens))
+        title_tokens = set(cls._normalize(event_title).split()) - {
+            "va",
+            "tai",
+            "o",
+            "cua",
+            "cho",
+        }
+        overlap = len(title_tokens & set(normalized_sentence.split())) / max(
+            1, len(title_tokens)
+        )
         score = float((fact.get("priority") or {}).get("score", 0.0)) + overlap
         if confirmed:
             score += 0.20
         if fact.get("temporal_status") == "CURRENT":
             score += 0.25
-        if any(marker in normalized_sentence for marker in ("ban hanh cong dien", "ky cong dien", "yeu cau")):
+        if any(
+            marker in normalized_sentence
+            for marker in ("ban hanh cong dien", "ky cong dien", "yeu cau")
+        ):
             score += 0.35
-        if any(marker in normalized_sentence for marker in ("dai truyen hinh", "dai tieng noi", "van phong chinh phu theo doi")):
+        if any(
+            marker in normalized_sentence
+            for marker in (
+                "dai truyen hinh",
+                "dai tieng noi",
+                "van phong chinh phu theo doi",
+            )
+        ):
             score -= 0.35
         return (score, overlap, -len(sentence))
 
@@ -97,15 +134,23 @@ class ScriptContextBuilder:
         import re
         import unicodedata
 
-        value = "".join(char for char in unicodedata.normalize("NFD", text.casefold()) if unicodedata.category(char) != "Mn")
+        value = "".join(
+            char
+            for char in unicodedata.normalize("NFD", text.casefold())
+            if unicodedata.category(char) != "Mn"
+        )
         value = value.replace("đ", "d")
         return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", value)).strip()
 
     @staticmethod
     def _valid_conflict(conflict: dict) -> bool:
-        values = {str(value.get("value", "")).strip().lower() for value in conflict.get("values", [])}
+        values = {
+            str(value.get("value", "")).strip().lower()
+            for value in conflict.get("values", [])
+        }
         return (
-            conflict.get("field") in {"victim_count", "amount", "percentage", "event_time", "location"}
+            conflict.get("field")
+            in {"victim_count", "amount", "percentage", "event_time", "location"}
             and len(values) >= 2
             and conflict.get("independent_source_count", 0) >= 2
         )

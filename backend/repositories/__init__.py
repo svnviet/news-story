@@ -1,9 +1,11 @@
 from .auto_publish_schedule_repository import AutoPublishScheduleRepository
 from .auto_publish_slot_repository import AutoPublishSlotRepository
-from .cluster_repository import ClusterRepository
 from .cluster_publication_repository import ClusterPublicationRepository
+from .cluster_repository import ClusterRepository
 from .clustering_feedback_repository import ClusteringFeedbackRepository
 from .fact_sheet_repository import FactSheetRepository
+from .google_trend_match_repository import GoogleTrendMatchRepository
+from .google_trend_repository import GoogleTrendRepository
 from .image_repository import ClusterImageRepository
 from .membership_repository import MembershipRepository
 from .script_plan_repository import ScriptPlanRepository
@@ -24,18 +26,27 @@ def ensure_indexes(db):
         AutoPublishScheduleRepository(db),
         AutoPublishSlotRepository(db),
         ShortlinkRepository(db),
+        GoogleTrendRepository(db),
+        GoogleTrendMatchRepository(db),
     ):
         repository.ensure_indexes()
     db.story_runs.create_index(
         [("source_item_id", 1), ("input_hash", 1)],
         unique=True,
-        partialFilterExpression={"source_item_id": {"$exists": True}, "input_hash": {"$exists": True}},
+        partialFilterExpression={
+            "source_item_id": {"$exists": True},
+            "input_hash": {"$exists": True},
+        },
     )
     db.cluster_jobs.create_index("source_item_id", unique=True)
     db.cluster_jobs.create_index([("status", 1), ("priority", -1), ("queued_at", 1)])
     db.verification_jobs.create_index("cluster_id", unique=True)
-    db.verification_jobs.create_index([("status", 1), ("priority", -1), ("queued_at", 1)])
+    db.verification_jobs.create_index(
+        [("status", 1), ("priority", -1), ("queued_at", 1)]
+    )
     db.context_jobs.create_index("cluster_id", unique=True)
     db.context_jobs.create_index([("status", 1), ("priority", -1), ("queued_at", 1)])
-    db.script_jobs.create_index([("fact_sheet_id", 1), ("fact_sheet_revision", 1)], unique=True)
+    db.script_jobs.create_index(
+        [("fact_sheet_id", 1), ("fact_sheet_revision", 1)], unique=True
+    )
     db.script_jobs.create_index([("status", 1), ("priority", -1), ("queued_at", 1)])

@@ -11,7 +11,11 @@ from dataclasses import dataclass, field
 
 from domain.evidence import EvidenceUnit
 
-from .local_fact_extractor import ClusterFactExtraction, ConflictCandidate, UnknownCandidate
+from .local_fact_extractor import (
+    ClusterFactExtraction,
+    ConflictCandidate,
+    UnknownCandidate,
+)
 
 
 @dataclass(frozen=True)
@@ -39,7 +43,9 @@ def _index_evidence(evidence_units: list[EvidenceUnit]) -> dict[str, EvidenceUni
     return {unit.evidence_id: unit for unit in evidence_units}
 
 
-def _ground_citations(local_id, citations, evidence_by_id, diagnostics: list[GroundingDiagnostic]) -> list:
+def _ground_citations(
+    local_id, citations, evidence_by_id, diagnostics: list[GroundingDiagnostic]
+) -> list:
     surviving = []
     for citation in citations:
         unit = evidence_by_id.get(citation.evidence_id)
@@ -87,7 +93,9 @@ def ground_facts(
     diagnostics: list[GroundingDiagnostic] = []
     grounded: list[GroundedFact] = []
     for candidate in extraction.facts:
-        surviving = _ground_citations(candidate.local_id, candidate.citations, evidence_by_id, diagnostics)
+        surviving = _ground_citations(
+            candidate.local_id, candidate.citations, evidence_by_id, diagnostics
+        )
         if not surviving:
             diagnostics.append(
                 GroundingDiagnostic(
@@ -105,18 +113,24 @@ def ground_facts(
                 value=candidate.value,
                 normalized_value=candidate.normalized_value,
                 sentence=candidate.sentence,
-                source_item_ids=list(dict.fromkeys(str(c.source_item_id) for c in surviving)),
+                source_item_ids=list(
+                    dict.fromkeys(str(c.source_item_id) for c in surviving)
+                ),
             )
         )
     return grounded, diagnostics
 
 
 def ground_conflicts(
-    extraction: ClusterFactExtraction, surviving_local_ids: set[str], diagnostics: list[GroundingDiagnostic]
+    extraction: ClusterFactExtraction,
+    surviving_local_ids: set[str],
+    diagnostics: list[GroundingDiagnostic],
 ) -> list[ConflictCandidate]:
     kept = []
     for conflict in extraction.conflicts:
-        unknown_ids = [fid for fid in conflict.fact_local_ids if fid not in surviving_local_ids]
+        unknown_ids = [
+            fid for fid in conflict.fact_local_ids if fid not in surviving_local_ids
+        ]
         if unknown_ids or len(conflict.fact_local_ids) < 2:
             diagnostics.append(
                 GroundingDiagnostic(
@@ -133,13 +147,19 @@ def ground_conflicts(
 
 
 def ground_unknowns(
-    extraction: ClusterFactExtraction, evidence_units: list[EvidenceUnit], diagnostics: list[GroundingDiagnostic]
+    extraction: ClusterFactExtraction,
+    evidence_units: list[EvidenceUnit],
+    diagnostics: list[GroundingDiagnostic],
 ) -> list[UnknownCandidate]:
     evidence_by_id = _index_evidence(evidence_units)
     kept = []
     for unknown in extraction.unknowns:
         unit = evidence_by_id.get(unknown.evidence_id)
-        if unit is None or str(unit.source_item_id) != str(unknown.source_item_id) or unknown.quote not in unit.text:
+        if (
+            unit is None
+            or str(unit.source_item_id) != str(unknown.source_item_id)
+            or unknown.quote not in unit.text
+        ):
             diagnostics.append(
                 GroundingDiagnostic(
                     code="UNKNOWN_NOT_GROUNDED",
@@ -154,7 +174,12 @@ def ground_unknowns(
 
 def ground_extraction(
     extraction: ClusterFactExtraction, evidence_units: list[EvidenceUnit]
-) -> tuple[list[GroundedFact], list[ConflictCandidate], list[UnknownCandidate], list[GroundingDiagnostic]]:
+) -> tuple[
+    list[GroundedFact],
+    list[ConflictCandidate],
+    list[UnknownCandidate],
+    list[GroundingDiagnostic],
+]:
     facts, diagnostics = ground_facts(extraction, evidence_units)
     surviving_ids = {fact.local_id for fact in facts}
     conflicts = ground_conflicts(extraction, surviving_ids, diagnostics)

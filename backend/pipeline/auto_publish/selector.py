@@ -1,7 +1,15 @@
 """Finds the best eligible cluster for the next auto-publish slot."""
 
 
-def find_eligible_cluster(db, *, min_articles, min_images, excluded_cluster_ids, since=None, platform="youtube"):
+def find_eligible_cluster(
+    db,
+    *,
+    min_articles,
+    min_images,
+    excluded_cluster_ids,
+    since=None,
+    platform="youtube"
+):
     """A cluster is eligible when it: is still an open story (not
     closed/merged), passed clustering review, clears the article/image bar
     from the publisher's config, has no video already in flight or
@@ -33,21 +41,29 @@ def find_eligible_cluster(db, *, min_articles, min_images, excluded_cluster_ids,
         return None
 
     candidate_ids = [c["cluster_id"] for c in candidates]
-    has_video_job = set(db.cluster_video_jobs.distinct("cluster_id", {"cluster_id": {"$in": candidate_ids}}))
-    already_publishing = set(db.cluster_publications.distinct(
-        "cluster_id",
-        {
-            "cluster_id": {"$in": candidate_ids},
-            "platform": str(platform).strip().lower(),
-            "status": {"$in": ["reserved", "uploading", "published"]},
-        },
-    ))
+    has_video_job = set(
+        db.cluster_video_jobs.distinct(
+            "cluster_id", {"cluster_id": {"$in": candidate_ids}}
+        )
+    )
+    already_publishing = set(
+        db.cluster_publications.distinct(
+            "cluster_id",
+            {
+                "cluster_id": {"$in": candidate_ids},
+                "platform": str(platform).strip().lower(),
+                "status": {"$in": ["reserved", "uploading", "published"]},
+            },
+        )
+    )
 
     for candidate in candidates:
         cluster_id = candidate["cluster_id"]
         if cluster_id in has_video_job or cluster_id in already_publishing:
             continue
-        image_count = db.cluster_images.count_documents({"cluster_id": cluster_id, "usage_status": {"$ne": "rejected"}})
+        image_count = db.cluster_images.count_documents(
+            {"cluster_id": cluster_id, "usage_status": {"$ne": "rejected"}}
+        )
         if image_count < min_images:
             continue
         return cluster_id

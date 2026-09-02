@@ -26,7 +26,10 @@ class MongoJobWorker:
                     {"status": "processing", "started_at": {"$lt": stale}},
                 ],
             },
-            {"$set": {"status": "processing", "started_at": now, "updated_at": now}, "$inc": {"attempts": 1}},
+            {
+                "$set": {"status": "processing", "started_at": now, "updated_at": now},
+                "$inc": {"attempts": 1},
+            },
             sort=[("priority", -1), ("queued_at", 1)],
             return_document=ReturnDocument.AFTER,
         )

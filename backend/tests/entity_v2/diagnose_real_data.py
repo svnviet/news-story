@@ -13,11 +13,10 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from pymongo import MongoClient
-
-from settings import Config
 from pipeline.entity.pipeline import EntityPipeline
 from pipeline.preprocessing.evidence_builder import EvidenceUnitBuilder
+from pymongo import MongoClient
+from settings import Config
 
 DEFAULT_LIMIT = 1_000
 DEFAULT_BATCH_SIZE = 250
@@ -39,14 +38,20 @@ def _normalized(value):
 
 
 def _legacy_key(entity):
-    return entity.get("type"), _normalized(entity.get("canonical") or entity.get("text"))
+    return entity.get("type"), _normalized(
+        entity.get("canonical") or entity.get("text")
+    )
 
 
 def _mention_anomalies(unit, mention):
     anomalies = []
     if unit.text[mention.start : mention.end] != mention.text:
         anomalies.append("OFFSET_MISMATCH")
-    if mention.start < 0 or mention.end > len(unit.text) or mention.end <= mention.start:
+    if (
+        mention.start < 0
+        or mention.end > len(unit.text)
+        or mention.end <= mention.start
+    ):
         anomalies.append("INVALID_SPAN")
     if TRAILING_PUNCTUATION.search(mention.text):
         anomalies.append("TRAILING_PUNCTUATION")
@@ -64,7 +69,9 @@ def _mention_anomalies(unit, mention):
 
 def _record_payload(document, source_item, snapshot, builder, pipeline):
     article_id = str(document["_id"])
-    title = (source_item.get("title_raw") or (document.get("input") or {}).get("title") or "").strip()
+    title = (
+        source_item.get("title_raw") or (document.get("input") or {}).get("title") or ""
+    ).strip()
     summary = (source_item.get("summary_raw") or "").strip()[:500]
     body = (snapshot.get("text_content") or "").strip()[:1500]
     text = "\n".join(value for value in (title, summary, body) if value)
@@ -81,7 +88,9 @@ def _record_payload(document, source_item, snapshot, builder, pipeline):
         diagnostics = []
         try:
             extracted = pipeline.extract(unit, diagnostics=diagnostics)
-        except Exception as exc:  # preserve the rest of an article when one span is malformed
+        except (
+            Exception
+        ) as exc:  # preserve the rest of an article when one span is malformed
             extraction_errors.append(
                 {
                     "evidence_id": unit.evidence_id,
@@ -91,7 +100,9 @@ def _record_payload(document, source_item, snapshot, builder, pipeline):
                 }
             )
             continue
-        candidate_diagnostics.extend({"evidence_id": unit.evidence_id, **item} for item in diagnostics)
+        candidate_diagnostics.extend(
+            {"evidence_id": unit.evidence_id, **item} for item in diagnostics
+        )
         for mention in extracted:
             anomalies = _mention_anomalies(unit, mention)
             anomaly_counts.update(anomalies)
@@ -109,9 +120,14 @@ def _record_payload(document, source_item, snapshot, builder, pipeline):
             )
 
     legacy = [entity for entity in document.get("entities", []) if entity.get("type")]
-    v2_keys = {(mention["entity_type"], _normalized(mention["text"])) for mention in mentions}
+    v2_keys = {
+        (mention["entity_type"], _normalized(mention["text"])) for mention in mentions
+    }
     missed_legacy = [
-        {"text": entity.get("canonical") or entity.get("text"), "entity_type": entity.get("type")}
+        {
+            "text": entity.get("canonical") or entity.get("text"),
+            "entity_type": entity.get("type"),
+        }
         for entity in legacy
         if _legacy_key(entity) not in v2_keys
     ]
@@ -161,7 +177,11 @@ def run(limit, output, batch_size):
     totals = Counter()
     client = MongoClient(Config.MONGO_URI, serverSelectionTimeoutMS=10_000)
     database = client[Config.DB_NAME]
-    cursor = database.article_extractions.find({}, PROJECTION).sort("_id", -1).batch_size(batch_size)
+    cursor = (
+        database.article_extractions.find({}, PROJECTION)
+        .sort("_id", -1)
+        .batch_size(batch_size)
+    )
     if limit is not None:
         cursor = cursor.limit(limit)
     expected = limit or database.article_extractions.count_documents({})
@@ -169,8 +189,16 @@ def run(limit, output, batch_size):
     with output.open("w", encoding="utf-8") as handle:
         index = 0
         for documents in _batches(cursor, batch_size):
-            source_ids = [document.get("source_item_id") for document in documents if document.get("source_item_id")]
-            snapshot_ids = [document.get("snapshot_id") for document in documents if document.get("snapshot_id")]
+            source_ids = [
+                document.get("source_item_id")
+                for document in documents
+                if document.get("source_item_id")
+            ]
+            snapshot_ids = [
+                document.get("snapshot_id")
+                for document in documents
+                if document.get("snapshot_id")
+            ]
             source_items = {
                 str(item["_id"]): item
                 for item in database.source_items.find(
@@ -188,10 +216,16 @@ def run(limit, output, batch_size):
             for document in documents:
                 index += 1
                 try:
-                    source_item = source_items.get(str(document.get("source_item_id")), {})
+                    source_item = source_items.get(
+                        str(document.get("source_item_id")), {}
+                    )
                     snapshot = snapshots.get(str(document.get("snapshot_id")), {})
-                    payload = _record_payload(document, source_item, snapshot, builder, pipeline)
-                except Exception as exc:  # diagnostic must continue across bad production records
+                    payload = _record_payload(
+                        document, source_item, snapshot, builder, pipeline
+                    )
+                except (
+                    Exception
+                ) as exc:  # diagnostic must continue across bad production records
                     payload = {
                         "kind": "record_error",
                         "article_extraction_id": str(document.get("_id")),
@@ -206,14 +240,22 @@ def run(limit, output, batch_size):
                     totals["missed_legacy"] += len(payload["missed_legacy"])
                     totals["extraction_errors"] += len(payload["extraction_errors"])
                     totals["invalid_candidate_spans"] += sum(
-                        item.get("code") == "INVALID_ENTITY_SPAN" for item in payload["candidate_diagnostics"]
+                        item.get("code") == "INVALID_ENTITY_SPAN"
+                        for item in payload["candidate_diagnostics"]
                     )
                     totals.update(payload["anomaly_counts"])
-                handle.write(json.dumps(payload, ensure_ascii=False, default=str) + "\n")
+                handle.write(
+                    json.dumps(payload, ensure_ascii=False, default=str) + "\n"
+                )
                 if index % 50 == 0:
                     print(f"processed={index}/{expected}", flush=True)
 
-        summary = {"kind": "summary", "requested_limit": limit, "batch_size": batch_size, **dict(totals)}
+        summary = {
+            "kind": "summary",
+            "requested_limit": limit,
+            "batch_size": batch_size,
+            **dict(totals),
+        }
         handle.write(json.dumps(summary, ensure_ascii=False) + "\n")
     client.close()
     print(json.dumps({"output": str(output), **summary}, ensure_ascii=False))
@@ -228,7 +270,9 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if os.environ.get(ENABLE_ENV) != "1":
-        parser.error(f"real database diagnostic is disabled; set {ENABLE_ENV}=1 to enable it explicitly")
+        parser.error(
+            f"real database diagnostic is disabled; set {ENABLE_ENV}=1 to enable it explicitly"
+        )
     if args.limit is not None and args.limit < 1:
         parser.error("--limit must be positive")
     if not 1 <= args.batch_size <= 1_000:

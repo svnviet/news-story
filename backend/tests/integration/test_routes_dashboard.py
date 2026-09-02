@@ -5,13 +5,15 @@ app's dashboard template test)."""
 from datetime import datetime, timezone
 
 import mongomock
-
 from pipeline.facts.fact_sheet_service import FactSheetService
-from pipeline.facts.local_fact_extractor import ClusterFactExtraction, EvidenceCitation, FactCandidate
+from pipeline.facts.local_fact_extractor import (
+    ClusterFactExtraction,
+    EvidenceCitation,
+    FactCandidate,
+)
 from pipeline.story_pipeline_worker import StoryPipelineWorker
 from repositories import FactSheetRepository, ensure_indexes
 from services.story_api_services import StoryApiServices
-
 from tests.api_client import build_test_client
 
 
@@ -28,7 +30,13 @@ class _FakeExtractor:
                     predicate="ghi nhận",
                     value="thông tin mới",
                     sentence=unit.text,
-                    citations=[EvidenceCitation(evidence_id=unit.evidence_id, source_item_id=str(unit.source_item_id), quote=unit.text)],
+                    citations=[
+                        EvidenceCitation(
+                            evidence_id=unit.evidence_id,
+                            source_item_id=str(unit.source_item_id),
+                            quote=unit.text,
+                        )
+                    ],
                 )
             ]
         )
@@ -37,7 +45,12 @@ class _FakeExtractor:
 def _seeded_pipeline():
     db = mongomock.MongoClient().db
     ensure_indexes(db)
-    pipeline = StoryApiServices(db, facts_service=FactSheetService(FactSheetRepository(db), extractor=_FakeExtractor()))
+    pipeline = StoryApiServices(
+        db,
+        facts_service=FactSheetService(
+            FactSheetRepository(db), extractor=_FakeExtractor()
+        ),
+    )
     db.source_items.insert_one(
         {
             "_id": "a",
@@ -54,7 +67,11 @@ def _seeded_pipeline():
         {
             "source_item_id": "a",
             "text_content": "Cơ quan A tại Hà Nội thông báo tạm đóng tuyến đường X ngày 20/7.",
-            "normalization": {"version": "extract-normalize-v1", "status": "valid", "normalized_at": datetime.now(timezone.utc)},
+            "normalization": {
+                "version": "extract-normalize-v1",
+                "status": "valid",
+                "normalized_at": datetime.now(timezone.utc),
+            },
         }
     )
     job = pipeline.jobs.submit_item("a")
@@ -116,8 +133,13 @@ def test_jobs_errors_and_requeue_round_trip():
 
     errors = client.get("/story-intelligence/jobs/errors")
     assert errors.status_code == 200
-    assert any(row["queue"] == "cluster_jobs" and row["error"] == "boom" for row in errors.json())
+    assert any(
+        row["queue"] == "cluster_jobs" and row["error"] == "boom"
+        for row in errors.json()
+    )
 
-    requeued = client.post(f"/story-intelligence/jobs/cluster_jobs/{job['_id']}/requeue")
+    requeued = client.post(
+        f"/story-intelligence/jobs/cluster_jobs/{job['_id']}/requeue"
+    )
     assert requeued.status_code == 200
     assert db.cluster_jobs.find_one({"_id": job["_id"]})["status"] == "pending"

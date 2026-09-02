@@ -5,8 +5,9 @@ import re
 
 import pytest
 
-_ID = re.compile(r"^(?:EV|EE|EL|AE|FG|FR|SA|CI|E2E|REG|DET|DIA|LEGACY)-[A-Z0-9]+(?:-[A-Z0-9]+)*$")
-
+_ID = re.compile(
+    r"^(?:EV|EE|EL|AE|FG|FR|SA|CI|E2E|REG|DET|DIA|LEGACY)-[A-Z0-9]+(?:-[A-Z0-9]+)*$"
+)
 
 
 def historical_test_id(nodeid: str) -> str:
@@ -22,7 +23,9 @@ def effective_test_id(nodeid: str, explicit_ids: tuple[str, ...] = ()) -> str:
     base = explicit_ids[0]
     if not isinstance(base, str) or not _ID.fullmatch(base):
         raise pytest.UsageError(f"malformed test_id {base!r} on {nodeid}")
-    parameter = nodeid.rpartition("[")[2][:-1] if nodeid.endswith("]") and "[" in nodeid else ""
+    parameter = (
+        nodeid.rpartition("[")[2][:-1] if nodeid.endswith("]") and "[" in nodeid else ""
+    )
     if not parameter:
         return base
     suffix = hashlib.sha256(parameter.encode("utf-8")).hexdigest()[:8].upper()
@@ -33,7 +36,9 @@ def validate_unique_ids(records: list[tuple[str, str]]) -> None:
     by_id: dict[str, str] = {}
     for nodeid, test_id in records:
         if test_id in by_id:
-            raise pytest.UsageError(f"duplicate effective test_id {test_id}: {by_id[test_id]} and {nodeid}")
+            raise pytest.UsageError(
+                f"duplicate effective test_id {test_id}: {by_id[test_id]} and {nodeid}"
+            )
         by_id[test_id] = nodeid
 
 
@@ -56,7 +61,10 @@ def infer_markers(nodeid: str) -> tuple[str, ...]:
         level = "diagnostic"
     elif "determin" in lowered or "hash_seed" in lowered:
         level = "determinism"
-    elif any(token in lowered for token in ("regression", "stage5_7b", "geo_alias", "false_positive")):
+    elif any(
+        token in lowered
+        for token in ("regression", "stage5_7b", "geo_alias", "false_positive")
+    ):
         level = "regression"
 
     if "story_assembly" in path:
@@ -69,7 +77,9 @@ def infer_markers(nodeid: str) -> tuple[str, ...]:
         stage = "fact_relationships"
     elif "fact_grounding" in path:
         stage = (
-            "action_extraction" if any(token in lowered for token in ("action", "coordination", "scope")) else "fact_grounding"
+            "action_extraction"
+            if any(token in lowered for token in ("action", "coordination", "scope"))
+            else "fact_grounding"
         )
     elif "/clustering/" in path:
         stage = "clustering"

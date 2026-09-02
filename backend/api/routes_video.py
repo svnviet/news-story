@@ -16,9 +16,13 @@ import requests
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-
-from services.video_publish_service import PublicationAlreadyExists, VideoNotReady, VideoPublishService
+from services.video_publish_service import (
+    PublicationAlreadyExists,
+    VideoNotReady,
+    VideoPublishService,
+)
 from settings.exceptions import ClusterNotFound
+
 from .responses import MongoJSONResponse
 
 
@@ -75,19 +79,38 @@ def create_video_router(pipeline, db) -> APIRouter:
                 upstream.close()
 
         forwarded = {
-            key: value for key, value in upstream.headers.items()
-            if key.casefold() in {"content-length", "content-range", "accept-ranges", "content-disposition"}
+            key: value
+            for key, value in upstream.headers.items()
+            if key.casefold()
+            in {
+                "content-length",
+                "content-range",
+                "accept-ranges",
+                "content-disposition",
+            }
         }
-        return StreamingResponse(chunks(), status_code=upstream.status_code, media_type="video/mp4", headers=forwarded)
+        return StreamingResponse(
+            chunks(),
+            status_code=upstream.status_code,
+            media_type="video/mp4",
+            headers=forwarded,
+        )
 
     @router.get("/story-intelligence/clusters/{cluster_id}/video/file")
     def get_video_file(cluster_id: str, request: Request, download: bool = False):
         job = jobs.get(cluster_id)
-        if not job or not job.get("vimo_project_id") or job.get("status") not in ("VIDEO_READY", "UPLOADING", "UPLOAD_FAILED", "PUBLISHED"):
+        if (
+            not job
+            or not job.get("vimo_project_id")
+            or job.get("status")
+            not in ("VIDEO_READY", "UPLOADING", "UPLOAD_FAILED", "PUBLISHED")
+        ):
             raise HTTPException(404, "Video not ready")
         return _stream_vimo_video(job["vimo_project_id"], request, download)
 
-    @router.get("/story-intelligence/clusters/{cluster_id}/videos/{video_generation_id}")
+    @router.get(
+        "/story-intelligence/clusters/{cluster_id}/videos/{video_generation_id}"
+    )
     def get_video_generation(cluster_id: str, video_generation_id: str):
         generation = jobs.get_video_generation(cluster_id, video_generation_id)
         if not generation:
@@ -102,10 +125,22 @@ def create_video_router(pipeline, db) -> APIRouter:
                 pass
         return MongoJSONResponse(generation)
 
-    @router.get("/story-intelligence/clusters/{cluster_id}/videos/{video_generation_id}/file")
-    def get_generation_video_file(cluster_id: str, video_generation_id: str, request: Request, download: bool = False):
+    @router.get(
+        "/story-intelligence/clusters/{cluster_id}/videos/{video_generation_id}/file"
+    )
+    def get_generation_video_file(
+        cluster_id: str,
+        video_generation_id: str,
+        request: Request,
+        download: bool = False,
+    ):
         generation = jobs.get_video_generation(cluster_id, video_generation_id)
-        if not generation or not generation.get("vimo_project_id") or generation.get("status") not in ("VIDEO_READY", "UPLOADING", "UPLOAD_FAILED", "PUBLISHED"):
+        if (
+            not generation
+            or not generation.get("vimo_project_id")
+            or generation.get("status")
+            not in ("VIDEO_READY", "UPLOADING", "UPLOAD_FAILED", "PUBLISHED")
+        ):
             raise HTTPException(404, "Video generation not ready")
         return _stream_vimo_video(generation["vimo_project_id"], request, download)
 
@@ -146,7 +181,9 @@ def create_video_router(pipeline, db) -> APIRouter:
         project_id = job.get("vimo_project_id")
         stage = job.get("current_stage")
         if not project_id or not stage:
-            raise HTTPException(409, "Missing project/stage -- create the video again from scratch")
+            raise HTTPException(
+                409, "Missing project/stage -- create the video again from scratch"
+            )
         try:
             vimo_client.retry_video_project(
                 project_id,
@@ -156,7 +193,9 @@ def create_video_router(pipeline, db) -> APIRouter:
         except Exception as exc:
             raise _service_error(exc, "Không thử lại được") from exc
         jobs.mark_retrying(cluster_id)
-        publisher.continue_polling(cluster_id, project_id, job.get("video_generation_id"))
+        publisher.continue_polling(
+            cluster_id, project_id, job.get("video_generation_id")
+        )
         return MongoJSONResponse({"status": "GENERATING"})
 
     @router.post("/story-intelligence/clusters/{cluster_id}/video/rebuild")
@@ -174,7 +213,9 @@ def create_video_router(pipeline, db) -> APIRouter:
         alone would just re-check a file that isn't there."""
         job = jobs.get(cluster_id)
         if not job or not job.get("vimo_project_id"):
-            raise HTTPException(409, "No video project to rebuild -- create the video first")
+            raise HTTPException(
+                409, "No video project to rebuild -- create the video first"
+            )
         if job.get("status") in ("GENERATING", "UPLOADING"):
             raise HTTPException(409, "A generation or upload is already in progress")
         project_id = job["vimo_project_id"]
@@ -187,7 +228,9 @@ def create_video_router(pipeline, db) -> APIRouter:
         except Exception as exc:
             raise _service_error(exc, "Không rebuild được video") from exc
         jobs.mark_retrying(cluster_id)
-        publisher.continue_polling(cluster_id, project_id, job.get("video_generation_id"))
+        publisher.continue_polling(
+            cluster_id, project_id, job.get("video_generation_id")
+        )
         return MongoJSONResponse({"status": "GENERATING"})
 
     @router.post("/story-intelligence/clusters/{cluster_id}/video/approve-script")
@@ -223,7 +266,9 @@ def create_video_router(pipeline, db) -> APIRouter:
             raise _service_error(exc, "Không lấy được danh sách kênh YouTube") from exc
 
     @router.post("/story-intelligence/clusters/{cluster_id}/video/upload-youtube")
-    def upload_youtube(cluster_id: str, body: UploadYoutubeRequest = UploadYoutubeRequest()):
+    def upload_youtube(
+        cluster_id: str, body: UploadYoutubeRequest = UploadYoutubeRequest()
+    ):
         try:
             publisher.upload(cluster_id, channel_id=body.channel_id)
         except VideoNotReady as exc:

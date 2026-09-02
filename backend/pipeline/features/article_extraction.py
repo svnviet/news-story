@@ -6,13 +6,12 @@ import unicodedata
 from datetime import datetime, timezone
 
 from bson import ObjectId
-from underthesea import ner
-
 from pipeline.entity import EntityPipeline
 from pipeline.geocoding.geo_resolver import GeoResolver
 from pipeline.preprocessing import VietnameseKeywordExtractor, VietnameseNormalizer
 from pipeline.preprocessing.evidence_builder import EvidenceUnitBuilder
 from pipeline.preprocessing.title_matcher import normalize_title_for_match
+from underthesea import ner
 
 # Evidence units and Entity mentions are the primary structured outputs.
 # The versioned legacy key remains temporarily for migration compatibility.
@@ -56,7 +55,14 @@ ACTION_MAP = {
     "bán": ("sell", "market_activity"),
     "mua": ("buy", "market_activity"),
 }
-GENERIC_KEYWORDS = {"thông tin", "sản phẩm", "người dân", "hiện nay", "mới nhất", "cho biết"}
+GENERIC_KEYWORDS = {
+    "thông tin",
+    "sản phẩm",
+    "người dân",
+    "hiện nay",
+    "mới nhất",
+    "cho biết",
+}
 
 
 class ArticleExtractionService:
@@ -64,7 +70,12 @@ class ArticleExtractionService:
         self.db = db
         self.collection = db.article_extractions
         self.collection.create_index(
-            [("source_item_id", 1), ("input.input_hash", 1), ("processing.extractor_version", 1)], unique=True
+            [
+                ("source_item_id", 1),
+                ("input.input_hash", 1),
+                ("processing.extractor_version", 1),
+            ],
+            unique=True,
         )
         self.collection.create_index("entities.entity_key")
         self.collection.create_index("products.normalized")
@@ -72,11 +83,15 @@ class ArticleExtractionService:
         self.collection.create_index("keywords.normalized")
         self.normalizer = VietnameseNormalizer()
         self.geo_resolver = GeoResolver(db)
-        self.keyword_extractor = keyword_extractor or VietnameseKeywordExtractor(top_n=12)
+        self.keyword_extractor = keyword_extractor or VietnameseKeywordExtractor(
+            top_n=12
+        )
         self.evidence_builder = EvidenceUnitBuilder()
         self.entity = EntityPipeline()
 
-    def extract_item(self, item: dict, snapshot: dict | None = None, persist=True) -> dict:
+    def extract_item(
+        self, item: dict, snapshot: dict | None = None, persist=True
+    ) -> dict:
         title = (item.get("title_raw") or "").strip()
         summary = (item.get("summary_raw") or "").strip()[:500]
         content = (snapshot or {}).get("text_content") or ""
@@ -95,7 +110,11 @@ class ArticleExtractionService:
         entities = self._entities(extraction_text)
         if persist:
             self.geo_resolver.persist(
-                [entity["geo"] for entity in entities if entity["type"] == "LOCATION" and entity.get("geo")]
+                [
+                    entity["geo"]
+                    for entity in entities
+                    if entity["type"] == "LOCATION" and entity.get("geo")
+                ]
             )
         products = self._products(extraction_text, title)
         keywords = self._keywords(extraction_text, title, entities, products)
@@ -108,7 +127,11 @@ class ArticleExtractionService:
             article_extraction_id=extraction_id,
             cluster_id=item.get("cluster_id"),
         )
-        entity_mentions = [mention.model_dump() for unit in evidence_units for mention in self.entity.extract(unit)]
+        entity_mentions = [
+            mention.model_dump()
+            for unit in evidence_units
+            for mention in self.entity.extract(unit)
+        ]
         document = {
             "_id": extraction_id,
             "source_item_id": item["_id"],
@@ -158,7 +181,9 @@ class ArticleExtractionService:
         ):
             for value in values:
                 self._add_entity(found, value, entity_type, 0.90, "rule_entity")
-        for location in self.geo_resolver.find_mentions(text, enriched.entities.locations):
+        for location in self.geo_resolver.find_mentions(
+            text, enriched.entities.locations
+        ):
             self._add_entity(
                 found,
                 location["canonical_name"],
@@ -181,7 +206,13 @@ class ArticleExtractionService:
             for token, _pos, _chunk, label in tagged + [("", "", "", "O")]:
                 if label.startswith("B-") or label == "O":
                     if current and current_type in {"PER", "ORG"}:
-                        self._add_entity(found, " ".join(current), ENTITY_TYPE_MAP[current_type], 0.75, "underthesea_ner")
+                        self._add_entity(
+                            found,
+                            " ".join(current),
+                            ENTITY_TYPE_MAP[current_type],
+                            0.75,
+                            "underthesea_ner",
+                        )
                     current, current_type = [], None
                 if label.startswith(("B-", "I-")):
                     label_type = label.split("-", 1)[1]
@@ -229,7 +260,11 @@ class ArticleExtractionService:
                         "score": 0.88 if normalized_term in normalized_title else 0.72,
                         "methods": [
                             "product_dictionary",
-                            "title_match" if normalized_term in normalized_title else "content_match",
+                            (
+                                "title_match"
+                                if normalized_term in normalized_title
+                                else "content_match"
+                            ),
                         ],
                     }
                 )
@@ -241,7 +276,9 @@ class ArticleExtractionService:
         candidates.extend(entity["canonical"] for entity in entities)
         output, seen = [], set()
         normalized_title = normalize_title_for_match(title)
-        normalized_stopwords = {normalize_title_for_match(word) for word in self.keyword_extractor.stopwords}
+        normalized_stopwords = {
+            normalize_title_for_match(word) for word in self.keyword_extractor.stopwords
+        }
         for phrase in candidates:
             normalized = self._slug(phrase)
             words = normalized.replace("-", " ").split()
@@ -252,13 +289,21 @@ class ArticleExtractionService:
                 or (words and words[0] in normalized_stopwords)
             ):
                 continue
-            if len(words) < 2 and not any(entity["entity_key"].endswith(normalized) for entity in entities):
+            if len(words) < 2 and not any(
+                entity["entity_key"].endswith(normalized) for entity in entities
+            ):
                 continue
             seen.add(normalized)
             in_title = normalize_title_for_match(phrase) in normalized_title
-            is_product = any(product["normalized"] == normalized for product in products)
-            is_entity = any(entity["entity_key"].endswith(normalized) for entity in entities)
-            score = min(0.98, 0.50 + 0.25 * in_title + 0.15 * is_product + 0.10 * is_entity)
+            is_product = any(
+                product["normalized"] == normalized for product in products
+            )
+            is_entity = any(
+                entity["entity_key"].endswith(normalized) for entity in entities
+            )
+            score = min(
+                0.98, 0.50 + 0.25 * in_title + 0.15 * is_product + 0.10 * is_entity
+            )
             methods = ["phrase_ranking"]
             if in_title:
                 methods.append("title_phrase")
@@ -266,8 +311,17 @@ class ArticleExtractionService:
                 methods.append("product_bonus")
             if is_entity:
                 methods.append("entity_bonus")
-            output.append({"text": phrase, "normalized": normalized, "score": round(score, 2), "methods": methods})
-        return sorted(output, key=lambda keyword: (-keyword["score"], -len(keyword["normalized"])))[:10]
+            output.append(
+                {
+                    "text": phrase,
+                    "normalized": normalized,
+                    "score": round(score, 2),
+                    "methods": methods,
+                }
+            )
+        return sorted(
+            output, key=lambda keyword: (-keyword["score"], -len(keyword["normalized"]))
+        )[:10]
 
     def _event(self, title, summary, lead, entities, products):
         # Lead text often mentions side stories and produces false actions.
@@ -275,7 +329,9 @@ class ArticleExtractionService:
         # lead relations in a later extractor version.
         for field, value in (("title", title), ("summary", summary)):
             normalized = unicodedata.normalize("NFC", value).casefold()
-            for phrase, (action, event_type) in sorted(ACTION_MAP.items(), key=lambda pair: len(pair[0]), reverse=True):
+            for phrase, (action, event_type) in sorted(
+                ACTION_MAP.items(), key=lambda pair: len(pair[0]), reverse=True
+            ):
                 needle = unicodedata.normalize("NFC", phrase).casefold()
                 match = re.search(rf"(?<!\w){re.escape(needle)}(?!\w)", normalized)
                 if not match:
@@ -289,7 +345,11 @@ class ArticleExtractionService:
                     "action": action,
                     "object": after.strip() or None,
                     "products": [product["normalized"] for product in products],
-                    "locations": [entity["entity_key"] for entity in entities if entity["type"] == "LOCATION"],
+                    "locations": [
+                        entity["entity_key"]
+                        for entity in entities
+                        if entity["type"] == "LOCATION"
+                    ],
                     "confidence": 0.82 if field == "title" else 0.68,
                     "evidence": [{"field": field, "text": value}],
                 }
@@ -301,7 +361,10 @@ class ArticleExtractionService:
             best_product = max(products, key=lambda product: product["score"])
             return best_product["text"]
         for keyword in keywords:
-            if "title_phrase" in keyword["methods"] and len(keyword["normalized"].split("-")) >= 2:
+            if (
+                "title_phrase" in keyword["methods"]
+                and len(keyword["normalized"].split("-")) >= 2
+            ):
                 return keyword["text"]
         return keywords[0]["text"] if keywords else title
 

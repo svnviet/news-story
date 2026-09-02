@@ -37,13 +37,19 @@ class GeoResolver:
         # alternation, compiled once here instead of per find_mentions() call,
         # measured ~50ms/headline faster on a 50-headline benchmark corpus.
         matchable = sorted(
-            (alias for alias, record in self.alias_index.items() if record["source"] == "project_aliases" or len(alias) >= 3),
+            (
+                alias
+                for alias, record in self.alias_index.items()
+                if record["source"] == "project_aliases" or len(alias) >= 3
+            ),
             key=len,
             reverse=True,
         )
         if not matchable:
             return None
-        return re.compile(rf"(?<!\w)(?:{'|'.join(re.escape(alias) for alias in matchable)})(?!\w)")
+        return re.compile(
+            rf"(?<!\w)(?:{'|'.join(re.escape(alias) for alias in matchable)})(?!\w)"
+        )
 
     def _load_iso_countries(self):
         for country in pycountry.countries:
@@ -64,7 +70,9 @@ class GeoResolver:
 
     def _index_record(self, record: dict, source: str, overwrite=True):
         indexed = {**record, "source": source}
-        indexed["aliases_normalized"] = sorted({normalize_geo_name(value) for value in record["aliases"]})
+        indexed["aliases_normalized"] = sorted(
+            {normalize_geo_name(value) for value in record["aliases"]}
+        )
         for alias in indexed["aliases_normalized"]:
             if overwrite or alias not in self.alias_index:
                 self.alias_index[alias] = indexed
@@ -76,7 +84,9 @@ class GeoResolver:
         # ISO aliases must be at least three characters to avoid prose collisions
         # -- see _compile_alias_pattern for where that split is applied.
         if self._alias_pattern is not None:
-            candidates.extend(match.group() for match in self._alias_pattern.finditer(normalized_text))
+            candidates.extend(
+                match.group() for match in self._alias_pattern.finditer(normalized_text)
+            )
         matches: dict[str, list[tuple[str, dict]]] = {}
         for value in candidates:
             resolved = self.resolve(value)
@@ -137,14 +147,18 @@ class GeoResolver:
             "matched_aliases": matched_aliases,
             "alias_provenance": alias_provenance,
             "aliases": aliases,
-            "aliases_normalized": sorted({normalize_geo_name(alias) for alias in aliases}),
+            "aliases_normalized": sorted(
+                {normalize_geo_name(alias) for alias in aliases}
+            ),
         }
 
     def resolve(self, value: str) -> dict | None:
         normalized = normalize_geo_name(value)
         record = self.alias_index.get(normalized)
         if record is None and self.collection is not None:
-            record = self.collection.find_one({"aliases_normalized": normalized}, {"_id": 0})
+            record = self.collection.find_one(
+                {"aliases_normalized": normalized}, {"_id": 0}
+            )
         if record is None:
             # Preserve recognized Vietnamese administrative locations even when
             # no authoritative admin code has been loaded yet.
@@ -161,7 +175,16 @@ class GeoResolver:
                 }
             return None
         return {
-            **{key: record.get(key) for key in ("geo_id", "canonical_name", "type", "country_code", "source")},
+            **{
+                key: record.get(key)
+                for key in (
+                    "geo_id",
+                    "canonical_name",
+                    "type",
+                    "country_code",
+                    "source",
+                )
+            },
             "matched_alias": value,
             "aliases": record.get("aliases", []),
             "aliases_normalized": record.get("aliases_normalized", []),
@@ -171,12 +194,18 @@ class GeoResolver:
         if self.collection is None:
             return
         for location in locations:
-            document = {key: value for key, value in location.items() if key != "matched_alias"}
-            self.collection.update_one({"geo_id": location["geo_id"]}, {"$set": document}, upsert=True)
+            document = {
+                key: value for key, value in location.items() if key != "matched_alias"
+            }
+            self.collection.update_one(
+                {"geo_id": location["geo_id"]}, {"$set": document}, upsert=True
+            )
 
     @staticmethod
     def _slug(value: str) -> str:
         ascii_value = "".join(
-            character for character in unicodedata.normalize("NFD", value.casefold()) if unicodedata.category(character) != "Mn"
+            character
+            for character in unicodedata.normalize("NFD", value.casefold())
+            if unicodedata.category(character) != "Mn"
         ).replace("đ", "d")
         return re.sub(r"[^a-z0-9]+", "-", ascii_value).strip("-")

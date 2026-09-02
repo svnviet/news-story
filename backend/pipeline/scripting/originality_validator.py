@@ -1,14 +1,13 @@
 import re
 
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
-
+from pipeline.preprocessing import VietnameseNormalizer
 from settings.config import (
     ORIGINALITY_CONSECUTIVE_TOKEN_FAIL,
     ORIGINALITY_COSINE_FAIL_THRESHOLD,
     ORIGINALITY_NGRAM_REVIEW_THRESHOLD,
 )
-from pipeline.preprocessing import VietnameseNormalizer
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
 
 
 class OriginalityValidator:
@@ -18,11 +17,16 @@ class OriginalityValidator:
     def validate(self, script: str, source_items: list[dict]) -> dict:
         best = {"similarity": 0.0, "source_item_id": None, "sentence": "", "reason": ""}
         review = False
-        script_sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", script) if s.strip()]
+        script_sentences = [
+            s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", script) if s.strip()
+        ]
         for sentence in script_sentences:
             normalized = self.normalizer.normalize(sentence).normalized
             for item in source_items:
-                for source in [item.get("title_raw", ""), *re.split(r"(?<=[.!?])\s+", item.get("summary_raw", ""))]:
+                for source in [
+                    item.get("title_raw", ""),
+                    *re.split(r"(?<=[.!?])\s+", item.get("summary_raw", "")),
+                ]:
                     src = self.normalizer.normalize(source).normalized
                     if not src:
                         continue
@@ -86,5 +90,7 @@ class OriginalityValidator:
 
     @staticmethod
     def _ngram_overlap(a, b, n=4):
-        left, right = set(zip(*(a[i:] for i in range(n)))), set(zip(*(b[i:] for i in range(n))))
+        left, right = set(zip(*(a[i:] for i in range(n)))), set(
+            zip(*(b[i:] for i in range(n)))
+        )
         return len(left & right) / len(left) if left else 0.0

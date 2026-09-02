@@ -24,7 +24,8 @@ class AutoPublishScheduleRepository:
         # One configured channel can belong to at most one schedule. Null is
         # intentionally excluded so multiple draft schedules may exist.
         self.schedules.create_index(
-            "channel_id", unique=True,
+            "channel_id",
+            unique=True,
             partialFilterExpression={"channel_id": {"$type": "string"}},
         )
         self.times.create_index("schedule_time_id", unique=True)
@@ -33,22 +34,31 @@ class AutoPublishScheduleRepository:
         self.times.create_index([("schedule_id", 1), ("time", 1)], unique=True)
         self.times.create_index("schedule_id")
         self.items.create_index("schedule_item_id", unique=True)
-        self.items.create_index([("schedule_id", 1), ("schedule_time_id", 1)], unique=True)
+        self.items.create_index(
+            [("schedule_id", 1), ("schedule_time_id", 1)], unique=True
+        )
         self.items.create_index("schedule_id")
 
     def _item_view(self, item):
-        schedule_time = self.times.find_one({"schedule_time_id": item["schedule_time_id"]}) or {}
+        schedule_time = (
+            self.times.find_one({"schedule_time_id": item["schedule_time_id"]}) or {}
+        )
         return {**item, "time": schedule_time.get("time")}
 
     def _with_items(self, schedule):
         items = [
             self._item_view(item)
-            for item in self.items.find({"schedule_id": schedule["schedule_id"]}).sort("created_at", 1)
+            for item in self.items.find({"schedule_id": schedule["schedule_id"]}).sort(
+                "created_at", 1
+            )
         ]
         return {"platform": "youtube", **schedule, "items": items}
 
     def list(self):
-        return [self._with_items(schedule) for schedule in self.schedules.find().sort("created_at", 1)]
+        return [
+            self._with_items(schedule)
+            for schedule in self.schedules.find().sort("created_at", 1)
+        ]
 
     def get(self, schedule_id):
         schedule = self.schedules.find_one({"schedule_id": schedule_id})
@@ -61,7 +71,10 @@ class AutoPublishScheduleRepository:
         return schedule["schedule_id"] if schedule else None
 
     def _replace_items(self, schedule_id, item_data, now):
-        existing_items = {item["schedule_item_id"]: item for item in self.items.find({"schedule_id": schedule_id})}
+        existing_items = {
+            item["schedule_item_id"]: item
+            for item in self.items.find({"schedule_id": schedule_id})
+        }
         retained_item_ids = set()
         retained_time_ids = set()
 
@@ -71,7 +84,9 @@ class AutoPublishScheduleRepository:
             schedule_time_id = data.pop("schedule_time_id", None)
             time = data.pop("time")
 
-            existing = existing_items.get(schedule_item_id) if schedule_item_id else None
+            existing = (
+                existing_items.get(schedule_item_id) if schedule_item_id else None
+            )
             if not existing:
                 schedule_item_id = _id("item")
                 schedule_time_id = _id("time")
@@ -84,22 +99,47 @@ class AutoPublishScheduleRepository:
 
             self.times.update_one(
                 {"schedule_time_id": schedule_time_id},
-                {"$set": {"schedule_id": schedule_id, "time": time, "updated_at": now},
-                 "$setOnInsert": {"created_at": now}},
+                {
+                    "$set": {
+                        "schedule_id": schedule_id,
+                        "time": time,
+                        "updated_at": now,
+                    },
+                    "$setOnInsert": {"created_at": now},
+                },
                 upsert=True,
             )
             self.items.update_one(
                 {"schedule_item_id": schedule_item_id},
-                {"$set": {"schedule_id": schedule_id, "schedule_time_id": schedule_time_id, **data, "updated_at": now},
-                 "$setOnInsert": {"created_at": created_at}},
+                {
+                    "$set": {
+                        "schedule_id": schedule_id,
+                        "schedule_time_id": schedule_time_id,
+                        **data,
+                        "updated_at": now,
+                    },
+                    "$setOnInsert": {"created_at": created_at},
+                },
                 upsert=True,
             )
             retained_item_ids.add(schedule_item_id)
             retained_time_ids.add(schedule_time_id)
 
-        removed = list(self.items.find({"schedule_id": schedule_id, "schedule_item_id": {"$nin": list(retained_item_ids)}}))
+        removed = list(
+            self.items.find(
+                {
+                    "schedule_id": schedule_id,
+                    "schedule_item_id": {"$nin": list(retained_item_ids)},
+                }
+            )
+        )
         removed_time_ids = [item["schedule_time_id"] for item in removed]
-        self.items.delete_many({"schedule_id": schedule_id, "schedule_item_id": {"$nin": list(retained_item_ids)}})
+        self.items.delete_many(
+            {
+                "schedule_id": schedule_id,
+                "schedule_item_id": {"$nin": list(retained_item_ids)},
+            }
+        )
         if removed_time_ids:
             self.times.delete_many({"schedule_time_id": {"$in": removed_time_ids}})
 
@@ -108,7 +148,9 @@ class AutoPublishScheduleRepository:
         now = datetime.now(timezone.utc)
         schedule_id = _id("schedule")
         items = data.pop("items", [])
-        self.schedules.insert_one({"schedule_id": schedule_id, **data, "created_at": now, "updated_at": now})
+        self.schedules.insert_one(
+            {"schedule_id": schedule_id, **data, "created_at": now, "updated_at": now}
+        )
         self._replace_items(schedule_id, items, now)
         return self.get(schedule_id)
 
@@ -117,13 +159,18 @@ class AutoPublishScheduleRepository:
         now = datetime.now(timezone.utc)
         items = data.pop("items", None)
         if data:
-            self.schedules.update_one({"schedule_id": schedule_id}, {"$set": {**data, "updated_at": now}})
+            self.schedules.update_one(
+                {"schedule_id": schedule_id}, {"$set": {**data, "updated_at": now}}
+            )
         if items is not None:
             self._replace_items(schedule_id, items, now)
         return self.get(schedule_id)
 
     def delete(self, schedule_id):
-        time_ids = [item["schedule_time_id"] for item in self.items.find({"schedule_id": schedule_id})]
+        time_ids = [
+            item["schedule_time_id"]
+            for item in self.items.find({"schedule_id": schedule_id})
+        ]
         self.schedules.delete_one({"schedule_id": schedule_id})
         self.items.delete_many({"schedule_id": schedule_id})
         if time_ids:

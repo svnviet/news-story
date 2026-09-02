@@ -30,7 +30,9 @@ class YouTubeIntegrationClient:
         for account in accounts:
             if not account.get("is_active"):
                 continue
-            for channel in self.http.request_json("GET", f"/accounts/{account['account_id']}/channels"):
+            for channel in self.http.request_json(
+                "GET", f"/accounts/{account['account_id']}/channels"
+            ):
                 if channel.get("is_active"):
                     channels.append(
                         {
@@ -75,18 +77,24 @@ class YouTubeIntegrationClient:
             "duration_seconds": duration_seconds,
         }
         try:
-            self.http.request_optional_json("POST", "/video-projects", json={"project_id": yb_project_id, **payload})
+            self.http.request_optional_json(
+                "POST", "/video-projects", json={"project_id": yb_project_id, **payload}
+            )
         except requests.HTTPError as exc:
             if exc.response is None or exc.response.status_code != 409:
                 raise
             yb_project_id = f"vimo-{video_project_id}-retry-{uuid.uuid4().hex[:8]}"
-            self.http.request_optional_json("POST", "/video-projects", json={"project_id": yb_project_id, **payload})
+            self.http.request_optional_json(
+                "POST", "/video-projects", json={"project_id": yb_project_id, **payload}
+            )
         self.http.request_optional_json("POST", f"/video-projects/{yb_project_id}/lock")
 
         if not channel_id:
             channels = self.list_active_channels()
             if not channels:
-                raise RuntimeError("yb-integration has no active YouTube account/channel connected yet")
+                raise RuntimeError(
+                    "yb-integration has no active YouTube account/channel connected yet"
+                )
             channel_id = channels[0]["channel_id"]
 
         job = self.http.request_json(
@@ -95,7 +103,12 @@ class YouTubeIntegrationClient:
             json={
                 "video_project_id": yb_project_id,
                 "channel_id": channel_id,
-                "metadata": {"title": headline, "description": description, "tags": tags or [], "category_id": "22"},
+                "metadata": {
+                    "title": headline,
+                    "description": description,
+                    "tags": tags or [],
+                    "category_id": "22",
+                },
                 "publish": {"mode": "IMMEDIATE", "privacy_status": "public"},
                 # Tied to yb_project_id, not just cluster_id: yb-integration
                 # returns the *existing* job for a reused idempotency key
@@ -112,13 +125,21 @@ class YouTubeIntegrationClient:
         # not just call it and move on, or a failed job silently proceeds
         # to /approve and dies there with a confusing 422 instead of the
         # real reason.
-        validated = self.http.request_json("POST", f"/publication-jobs/{job_id}/validate")
+        validated = self.http.request_json(
+            "POST", f"/publication-jobs/{job_id}/validate"
+        )
         validation_result = validated.get("validation_result") or {}
         if not validation_result.get("passed"):
-            errors = "; ".join(validation_result.get("errors") or []) or "unknown reason"
-            raise RuntimeError(f"yb-integration validation failed for job {job_id}: {errors}")
+            errors = (
+                "; ".join(validation_result.get("errors") or []) or "unknown reason"
+            )
+            raise RuntimeError(
+                f"yb-integration validation failed for job {job_id}: {errors}"
+            )
         self.http.request_optional_json(
-            "POST", f"/publication-jobs/{job_id}/approve", json={"approved_by": "story-intelligence-auto"}
+            "POST",
+            f"/publication-jobs/{job_id}/approve",
+            json={"approved_by": "story-intelligence-auto"},
         )
         self.http.request_optional_json("POST", f"/ops/jobs/{job_id}/run")
         return job_id
@@ -140,8 +161,13 @@ class YouTubeIntegrationClient:
             self.nudge_status_check(job_id)
             job = self.get_publication_job(job_id)
             on_update(job)
-            if job["status"] in self.TERMINAL_STATUSES or job["status"] in self.FAILED_STATUSES:
+            if (
+                job["status"] in self.TERMINAL_STATUSES
+                or job["status"] in self.FAILED_STATUSES
+            ):
                 return job
             if time.monotonic() > deadline:
-                raise TimeoutError(f"publication-job {job_id} did not finish within {self.poll_timeout_seconds}s")
+                raise TimeoutError(
+                    f"publication-job {job_id} did not finish within {self.poll_timeout_seconds}s"
+                )
             time.sleep(self.poll_interval_seconds)

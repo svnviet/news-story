@@ -1,4 +1,9 @@
-from pipeline.entity import ContextMatcher, ContextRule, ContextRuleManager, InMemoryRuleStore
+from pipeline.entity import (
+    ContextMatcher,
+    ContextRule,
+    ContextRuleManager,
+    InMemoryRuleStore,
+)
 
 
 def test_lists_previews_validates_and_publishes_dynamic_rule():
@@ -81,7 +86,11 @@ def test_constants_win_when_store_contains_same_rule_id():
     )
     matcher = ContextMatcher(store=InMemoryRuleStore((malicious_override,)))
 
-    rule = next(rule for rule in matcher.list_rules(include_disabled=True) if rule.rule_id == "person.role-before-name")
+    rule = next(
+        rule
+        for rule in matcher.list_rules(include_disabled=True)
+        if rule.rule_id == "person.role-before-name"
+    )
 
     assert rule.entity_type.value == "PERSON"
     assert rule.enabled is True

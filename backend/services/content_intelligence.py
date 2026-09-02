@@ -22,19 +22,31 @@ PROMOTION_MARKERS = (
 class ContentTypeDetector:
     def detect(self, title: str, text: str) -> dict:
         normalized = f"{title} {text}".lower()
-        matches = sorted({marker for marker in PROMOTION_MARKERS if marker in normalized})
+        matches = sorted(
+            {marker for marker in PROMOTION_MARKERS if marker in normalized}
+        )
         content_type = (
             "promotion"
-            if len(matches) >= 2 or any(marker in title.lower() for marker in ("ưu đãi", "mở bán"))
+            if len(matches) >= 2
+            or any(marker in title.lower() for marker in ("ưu đãi", "mở bán"))
             else "editorial_news"
         )
-        return {"content_type": content_type, "trend_eligible": content_type == "editorial_news", "markers": matches}
+        return {
+            "content_type": content_type,
+            "trend_eligible": content_type == "editorial_news",
+            "markers": matches,
+        }
 
 
 class SyndicationDetector:
-    def group(self, items: list[dict], similarity_threshold: float = 0.92) -> list[dict]:
+    def group(
+        self, items: list[dict], similarity_threshold: float = 0.92
+    ) -> list[dict]:
         texts = [
-            self._normalize(item.get("snapshot_text") or f"{item.get('title_raw', '')} {item.get('summary_raw', '')}")
+            self._normalize(
+                item.get("snapshot_text")
+                or f"{item.get('title_raw', '')} {item.get('summary_raw', '')}"
+            )
             for item in items
         ]
         parents = list(range(len(items)))
@@ -60,7 +72,9 @@ class SyndicationDetector:
         groups = {}
         for index, item in enumerate(items):
             root = find(index)
-            seed = groups.setdefault(root, hashlib.sha256(texts[root].encode()).hexdigest()[:20])
+            seed = groups.setdefault(
+                root, hashlib.sha256(texts[root].encode()).hexdigest()[:20]
+            )
             item["syndication_group_id"] = seed
         return items
 

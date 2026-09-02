@@ -83,6 +83,13 @@ class TrendWeights:
     CATEGORY_PRIORITY = _float_env("SI_TW_CATEGORY_PRIORITY", 0.05)
 
 
+# Google Trends is an external demand signal. Kept fixed for the first
+# rollout so schedules and editors cannot accidentally produce incomparable
+# ranking profiles before shadow data has been reviewed.
+GOOGLE_TRENDS_WEIGHT = 0.30
+GOOGLE_TRENDS_MATCH_THRESHOLD = 0.65
+
+
 # §9 trend level bands: (low, high inclusive, level)
 TREND_LEVEL_BANDS = [
     (0, 29, "normal"),
@@ -104,9 +111,13 @@ SOURCE_TRUST_WEIGHT: dict[str, float] = {
 }
 
 CLUSTER_INACTIVITY_HOURS = _int_env("SI_CLUSTER_INACTIVITY_HOURS", 72)
-UPDATE_FREQUENCY_WINDOW_HOURS = _int_env("SI_UPDATE_FREQUENCY_WINDOW_HOURS", 3)  # §9 "3 giờ"
+UPDATE_FREQUENCY_WINDOW_HOURS = _int_env(
+    "SI_UPDATE_FREQUENCY_WINDOW_HOURS", 3
+)  # §9 "3 giờ"
 VELOCITY_RECENT_HOURS = _int_env("SI_VELOCITY_RECENT_HOURS", 1)  # §9 "1 giờ gần nhất"
-VELOCITY_BASELINE_HOURS = _int_env("SI_VELOCITY_BASELINE_HOURS", 6)  # §9 "so với 6 giờ trước"
+VELOCITY_BASELINE_HOURS = _int_env(
+    "SI_VELOCITY_BASELINE_HOURS", 6
+)  # §9 "so với 6 giờ trước"
 FRESHNESS_HALF_LIFE_HOURS = _float_env("SI_FRESHNESS_HALF_LIFE_HOURS", 6.0)
 
 # §11.6
@@ -114,7 +125,9 @@ MIN_INDEPENDENT_SOURCES_FOR_CONFIRMED = _int_env("SI_MIN_SOURCES_CONFIRMED", 2)
 
 # §17 originality validation
 ORIGINALITY_COSINE_FAIL_THRESHOLD = _float_env("SI_ORIGINALITY_COSINE_FAIL", 0.88)
-ORIGINALITY_CONSECUTIVE_TOKEN_FAIL = _int_env("SI_ORIGINALITY_CONSECUTIVE_TOKEN_FAIL", 12)
+ORIGINALITY_CONSECUTIVE_TOKEN_FAIL = _int_env(
+    "SI_ORIGINALITY_CONSECUTIVE_TOKEN_FAIL", 12
+)
 ORIGINALITY_NGRAM_REVIEW_THRESHOLD = _float_env("SI_ORIGINALITY_NGRAM_REVIEW", 0.6)
 
 DEFAULT_TEMPLATE_ID = os.environ.get("SI_DEFAULT_TEMPLATE_ID", "short-news")

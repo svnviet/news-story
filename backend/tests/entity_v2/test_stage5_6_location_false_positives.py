@@ -1,7 +1,6 @@
 import hashlib
 
 import pytest
-
 from domain.evidence import EvidenceUnit
 from pipeline.entity import EntityPipeline
 
@@ -35,4 +34,7 @@ def unit(text: str) -> EvidenceUnit:
 def test_review_confirmed_false_locations_are_not_emitted(text, false_location):
     mentions = EntityPipeline().extract(unit(text))
 
-    assert not any(mention.text == false_location and mention.entity_type == "LOCATION" for mention in mentions)
+    assert not any(
+        mention.text == false_location and mention.entity_type == "LOCATION"
+        for mention in mentions
+    )

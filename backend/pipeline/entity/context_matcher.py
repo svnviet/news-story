@@ -44,7 +44,9 @@ class InMemoryRuleStore:
 
 
 class ContextMatcher:
-    def __init__(self, default_rules=DEFAULT_CONTEXT_RULES, store: RuleStore | None = None):
+    def __init__(
+        self, default_rules=DEFAULT_CONTEXT_RULES, store: RuleStore | None = None
+    ):
         self.default_rules = tuple(default_rules)
         self.store = store
 
@@ -67,9 +69,19 @@ class ContextMatcher:
             if not rule.enabled or not rule.applies_to_surface(surface):
                 continue
             matches.extend(self._match_rule(text, start, end, rule))
-        return sorted(matches, key=lambda item: (-item.priority, -item.score, item.distance_chars, item.rule_id))
+        return sorted(
+            matches,
+            key=lambda item: (
+                -item.priority,
+                -item.score,
+                item.distance_chars,
+                item.rule_id,
+            ),
+        )
 
-    def _match_rule(self, text: str, start: int, end: int, rule: ContextRule) -> list[RuleMatch]:
+    def _match_rule(
+        self, text: str, start: int, end: int, rule: ContextRule
+    ) -> list[RuleMatch]:
         surface = text[start:end]
         if rule.position == Position.EXACT:
             return [
@@ -83,14 +95,25 @@ class ContextMatcher:
             window_start = max(0, start - rule.boundary.max_chars)
             window = text[window_start:start]
             if rule.boundary.stop_at_punctuation:
-                window_start, window = self._after_last_punctuation(window_start, window)
+                window_start, window = self._after_last_punctuation(
+                    window_start, window
+                )
             for pattern in rule.patterns:
                 for match in self._pattern_matches(window, pattern):
-                    absolute_start, absolute_end = window_start + match.start(), window_start + match.end()
-                    if self._within_token_boundary(text[absolute_end:start], rule.boundary.max_tokens):
+                    absolute_start, absolute_end = (
+                        window_start + match.start(),
+                        window_start + match.end(),
+                    )
+                    if self._within_token_boundary(
+                        text[absolute_end:start], rule.boundary.max_tokens
+                    ):
                         results.append(
                             self._result(
-                                rule, text[absolute_start:absolute_end], absolute_start, absolute_end, start - absolute_end
+                                rule,
+                                text[absolute_start:absolute_end],
+                                absolute_start,
+                                absolute_end,
+                                start - absolute_end,
                             )
                         )
 
@@ -101,11 +124,20 @@ class ContextMatcher:
                 window = self._before_first_punctuation(window)
             for pattern in rule.patterns:
                 for match in self._pattern_matches(window, pattern):
-                    absolute_start, absolute_end = end + match.start(), end + match.end()
-                    if self._within_token_boundary(text[end:absolute_start], rule.boundary.max_tokens):
+                    absolute_start, absolute_end = (
+                        end + match.start(),
+                        end + match.end(),
+                    )
+                    if self._within_token_boundary(
+                        text[end:absolute_start], rule.boundary.max_tokens
+                    ):
                         results.append(
                             self._result(
-                                rule, text[absolute_start:absolute_end], absolute_start, absolute_end, absolute_start - end
+                                rule,
+                                text[absolute_start:absolute_end],
+                                absolute_start,
+                                absolute_end,
+                                absolute_start - end,
                             )
                         )
         return results
@@ -116,7 +148,12 @@ class ContextMatcher:
 
     @staticmethod
     def _surface_starts_with(surface: str, pattern: str) -> bool:
-        return re.match(rf"^{re.escape(normalize(pattern))}(?:\W|$)", normalize(surface), re.I) is not None
+        return (
+            re.match(
+                rf"^{re.escape(normalize(pattern))}(?:\W|$)", normalize(surface), re.I
+            )
+            is not None
+        )
 
     @staticmethod
     def _within_token_boundary(text: str, max_tokens: int) -> bool:
@@ -136,7 +173,9 @@ class ContextMatcher:
         return text[: match.start()] if match else text
 
     @staticmethod
-    def _result(rule: ContextRule, pattern: str, start: int, end: int, distance: int) -> RuleMatch:
+    def _result(
+        rule: ContextRule, pattern: str, start: int, end: int, distance: int
+    ) -> RuleMatch:
         return RuleMatch(
             rule_id=rule.rule_id,
             entity_type=rule.entity_type.value,
@@ -163,7 +202,10 @@ class ContextRuleManager:
         self.matcher.store = store
 
     def list_rules(self, include_disabled: bool = True) -> list[dict]:
-        return [rule.to_dict() for rule in self.matcher.list_rules(include_disabled=include_disabled)]
+        return [
+            rule.to_dict()
+            for rule in self.matcher.list_rules(include_disabled=include_disabled)
+        ]
 
     @staticmethod
     def validate_rule(payload: dict) -> dict:
@@ -182,7 +224,11 @@ class ContextRuleManager:
             matches = self.matcher.match(text, start, end, rules=(rule,))
         except ValueError as exc:
             return {"valid": False, "errors": [str(exc)], "matches": []}
-        return {"valid": True, "errors": [], "matches": [asdict(match) for match in matches]}
+        return {
+            "valid": True,
+            "errors": [],
+            "matches": [asdict(match) for match in matches],
+        }
 
     def publish_rule(self, payload: dict) -> dict:
         validation = self.validate_rule(payload)

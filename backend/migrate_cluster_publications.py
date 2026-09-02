@@ -11,7 +11,6 @@ from datetime import datetime, timezone
 from repositories import ClusterPublicationRepository
 from settings.db import get_db
 
-
 STATUS_MAP = {
     "PUBLISHED": "published",
     "UPLOADING": "uploading",
@@ -60,7 +59,9 @@ def backfill(db, *, apply=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--apply", action="store_true", help="write mappings; otherwise report only")
+    parser.add_argument(
+        "--apply", action="store_true", help="write mappings; otherwise report only"
+    )
     args = parser.parse_args()
     result = backfill(get_db("core"), apply=args.apply)
     mode = "APPLY" if args.apply else "DRY RUN"

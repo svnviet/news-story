@@ -10,7 +10,6 @@ import json
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from settings.db import get_db
 from job_worker import enqueue_latest
 from repositories import (
     ClusterRepository,
@@ -18,6 +17,7 @@ from repositories import (
     SourceItemRepository,
     ensure_indexes,
 )
+from settings.db import get_db
 
 from .cluster_service import ClusterService
 
@@ -28,17 +28,36 @@ class ClusterRecomputeService:
         self.sources = SourceItemRepository(db)
         self.clusters = ClusterRepository(db)
         self.memberships = MembershipRepository(db)
-        self.cluster_service = ClusterService(self.sources, self.clusters, self.memberships)
+        self.cluster_service = ClusterService(
+            self.sources, self.clusters, self.memberships
+        )
 
-    def run(self, *, since_hours: int, limit: int, sources: list[str] | None = None, apply: bool = False) -> dict:
+    def run(
+        self,
+        *,
+        since_hours: int,
+        limit: int,
+        sources: list[str] | None = None,
+        apply: bool = False,
+    ) -> dict:
         cutoff = datetime.now(timezone.utc) - timedelta(hours=max(1, since_hours))
         query = {"published_at": {"$gte": cutoff}, "title_raw": {"$nin": [None, ""]}}
         if sources:
             query["source_id"] = {"$in": sources}
-        items = list(self.db.source_items.find(query).sort("published_at", 1).limit(max(1, limit)))
+        items = list(
+            self.db.source_items.find(query)
+            .sort("published_at", 1)
+            .limit(max(1, limit))
+        )
         item_ids = [item["_id"] for item in items]
-        old_memberships = list(self.db.cluster_memberships.find({"source_item_id": {"$in": item_ids}, "active": True}))
-        affected_cluster_ids = sorted({member["cluster_id"] for member in old_memberships})
+        old_memberships = list(
+            self.db.cluster_memberships.find(
+                {"source_item_id": {"$in": item_ids}, "active": True}
+            )
+        )
+        affected_cluster_ids = sorted(
+            {member["cluster_id"] for member in old_memberships}
+        )
         plan = {
             "mode": "apply" if apply else "dry-run",
             "since_hours": since_hours,
@@ -56,15 +75,31 @@ class ClusterRecomputeService:
         old_by_item = {member["source_item_id"]: member for member in old_memberships}
         self.db.cluster_memberships.update_many(
             {"source_item_id": {"$in": item_ids}, "active": True},
-            {"$set": {"active": False, "removed_at": now, "removal_reason": "cluster_recompute", "recompute_run_id": run_id}},
+            {
+                "$set": {
+                    "active": False,
+                    "removed_at": now,
+                    "removal_reason": "cluster_recompute",
+                    "recompute_run_id": run_id,
+                }
+            },
         )
 
         empty_old_clusters = []
         for cluster_id in affected_cluster_ids:
-            if self.db.cluster_memberships.count_documents({"cluster_id": cluster_id, "active": True}) == 0:
+            if (
+                self.db.cluster_memberships.count_documents(
+                    {"cluster_id": cluster_id, "active": True}
+                )
+                == 0
+            ):
                 self.clusters.update(
                     cluster_id,
-                    {"status": "recomputing", "recompute_run_id": run_id, "updated_at": now},
+                    {
+                        "status": "recomputing",
+                        "recompute_run_id": run_id,
+                        "updated_at": now,
+                    },
                 )
                 empty_old_clusters.append(cluster_id)
             else:
@@ -77,15 +112,29 @@ class ClusterRecomputeService:
                 results.append({"source_item_id": str(item["_id"]), **result})
                 output_clusters.add(result["cluster_id"])
             except Exception as exc:
-                errors.append({"source_item_id": str(item["_id"]), "error": f"{type(exc).__name__}: {exc}"})
+                errors.append(
+                    {
+                        "source_item_id": str(item["_id"]),
+                        "error": f"{type(exc).__name__}: {exc}",
+                    }
+                )
                 self._restore_membership(old_by_item.get(item["_id"]), run_id)
 
         finished_at = datetime.now(timezone.utc)
         for cluster_id in empty_old_clusters:
-            if self.db.cluster_memberships.count_documents({"cluster_id": cluster_id, "active": True}) == 0:
+            if (
+                self.db.cluster_memberships.count_documents(
+                    {"cluster_id": cluster_id, "active": True}
+                )
+                == 0
+            ):
                 self.clusters.update(
                     cluster_id,
-                    {"status": "superseded", "recompute_run_id": run_id, "updated_at": finished_at},
+                    {
+                        "status": "superseded",
+                        "recompute_run_id": run_id,
+                        "updated_at": finished_at,
+                    },
                 )
             else:
                 self.cluster_service.recalculate_cluster_metadata(cluster_id)
@@ -95,7 +144,11 @@ class ClusterRecomputeService:
             enqueue_latest(
                 self.db.verification_jobs,
                 {"cluster_id": cluster_id},
-                {"trigger": "cluster_recompute", "recompute_run_id": run_id, "input_version": "title-vector-rule-v2"},
+                {
+                    "trigger": "cluster_recompute",
+                    "recompute_run_id": run_id,
+                    "input_version": "title-vector-rule-v2",
+                },
             )
 
         audit = {
@@ -134,7 +187,11 @@ def parse_args():
     parser.add_argument("--since-hours", type=int, default=48)
     parser.add_argument("--limit", type=int, default=1000)
     parser.add_argument("--sources", nargs="*", help="Optional source_id allow-list")
-    parser.add_argument("--apply", action="store_true", help="Apply the plan; without this flag the command is read-only")
+    parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="Apply the plan; without this flag the command is read-only",
+    )
     return parser.parse_args()
 
 

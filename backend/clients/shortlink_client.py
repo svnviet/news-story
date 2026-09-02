@@ -12,10 +12,14 @@ from .http_service_client import HttpServiceClient
 
 
 class ShortlinkClient:
-    def __init__(self, base_url: str, api_key: str, *, http: HttpServiceClient | None = None):
+    def __init__(
+        self, base_url: str, api_key: str, *, http: HttpServiceClient | None = None
+    ):
         if not api_key or not api_key.strip():
             raise ValueError("api_key is required")
-        self.http = http or HttpServiceClient(base_url, headers={"Authorization": f"Bearer {api_key}"})
+        self.http = http or HttpServiceClient(
+            base_url, headers={"Authorization": f"Bearer {api_key}"}
+        )
 
     def create(self, long_url: str, *, slug: str | None = None) -> dict:
         payload = {"destinationUrl": long_url}
@@ -24,7 +28,11 @@ class ShortlinkClient:
         try:
             body = self.http.request_json("POST", "/links", json=payload)
         except requests.HTTPError as exc:
-            error = (exc.response.json().get("error") or {}) if exc.response is not None else {}
+            error = (
+                (exc.response.json().get("error") or {})
+                if exc.response is not None
+                else {}
+            )
             code = error.get("code", "UNKNOWN")
             message = error.get("message", str(exc))
             raise RuntimeError(f"LinkFlow error {code}: {message}") from exc

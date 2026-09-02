@@ -46,7 +46,15 @@ class DashboardService:
     ):
         page = max(1, page)
         start_utc, end_utc = _resolve_date_range(date_from, date_to)
-        query = {k: v for k, v in (("status", status), ("trend.level", trend_level), ("category_id", category)) if v}
+        query = {
+            k: v
+            for k, v in (
+                ("status", status),
+                ("trend.level", trend_level),
+                ("category_id", category),
+            )
+            if v
+        }
         query["last_activity_at"] = {"$gte": start_utc, "$lte": end_utc}
         # Separate from the date_from/date_to filter above (which is about
         # each member's own published_at range) -- this one is about when a
@@ -58,10 +66,13 @@ class DashboardService:
         if added_from or added_to:
             added_start_utc, added_end_utc = _resolve_date_range(added_from, added_to)
             query["last_added_at"] = {"$gte": added_start_utc, "$lte": added_end_utc}
-        clusters = self.pipeline.clusters.list(query, limit=500, sort=[("trend.score", -1), ("last_activity_at", -1)])
+        clusters = self.pipeline.clusters.list(
+            query, limit=500, sort=[("trend.score", -1), ("last_activity_at", -1)]
+        )
         cluster_map = {cluster["cluster_id"]: cluster for cluster in clusters}
         for membership in self.db.cluster_memberships.find(
-            {"cluster_id": {"$in": list(cluster_map)}, "active": True}, {"cluster_id": 1, "source_id": 1}
+            {"cluster_id": {"$in": list(cluster_map)}, "active": True},
+            {"cluster_id": 1, "source_id": 1},
         ):
             cluster = cluster_map.get(membership["cluster_id"])
             if cluster is not None and membership.get("source_id"):
@@ -77,7 +88,11 @@ class DashboardService:
         plans_by_fact_sheet = {
             plan["fact_sheet_id"]: plan
             for plan in self.db.script_plans.find(
-                {"fact_sheet_id": {"$in": [sheet["_id"] for sheet in latest_facts.values()]}},
+                {
+                    "fact_sheet_id": {
+                        "$in": [sheet["_id"] for sheet in latest_facts.values()]
+                    }
+                },
                 {"fact_sheet_id": 1, "fact_sheet_revision": 1, "status": 1},
             )
         }
@@ -95,25 +110,44 @@ class DashboardService:
             cluster["script_status"] = (
                 plan.get("status")
                 if plan
-                else "INSUFFICIENT" if fact_sheet and fact_sheet.get("status") == "insufficient_data" else "not_generated"
+                else (
+                    "INSUFFICIENT"
+                    if fact_sheet and fact_sheet.get("status") == "insufficient_data"
+                    else "not_generated"
+                )
             )
             # For the list view: has a video been generated yet (completed_at
             # set once VIDEO_READY -- "created"), and has it gone out on
             # YouTube yet (published_at, set only on PUBLISHED)?
             video_job = video_jobs_by_cluster.get(cluster["cluster_id"])
             cluster["video_status"] = video_job.get("status") if video_job else None
-            cluster["video_created_at"] = video_job.get("completed_at") if video_job else None
-            cluster["youtube_published_at"] = video_job.get("published_at") if video_job else None
+            cluster["video_created_at"] = (
+                video_job.get("completed_at") if video_job else None
+            )
+            cluster["youtube_published_at"] = (
+                video_job.get("published_at") if video_job else None
+            )
         script_counts = {
             value: sum(cluster["script_status"] == value for cluster in clusters)
-            for value in ("READY_FOR_WRITER", "NEEDS_REVIEW", "INSUFFICIENT", "not_generated")
+            for value in (
+                "READY_FOR_WRITER",
+                "NEEDS_REVIEW",
+                "INSUFFICIENT",
+                "not_generated",
+            )
         }
         if script_status:
-            clusters = [cluster for cluster in clusters if cluster["script_status"] == script_status]
+            clusters = [
+                cluster
+                for cluster in clusters
+                if cluster["script_status"] == script_status
+            ]
         total_clusters = len(clusters)
         total_pages = max(1, -(-total_clusters // DASHBOARD_PAGE_SIZE))
         page = min(page, total_pages)
-        clusters = clusters[(page - 1) * DASHBOARD_PAGE_SIZE : page * DASHBOARD_PAGE_SIZE]
+        clusters = clusters[
+            (page - 1) * DASHBOARD_PAGE_SIZE : page * DASHBOARD_PAGE_SIZE
+        ]
         # Scope shared by every tile below: category + date range, the two
         # filters that aren't themselves a tile's own breakdown dimension.
         # status/trend_level/script_status stay out of this scope -- ANDing
@@ -122,7 +156,9 @@ class DashboardService:
         cluster_scope = {"last_activity_at": {"$gte": start_utc, "$lte": end_utc}}
         if category:
             cluster_scope["category_id"] = category
-        scoped_cluster_ids = list(self.db.story_clusters.distinct("cluster_id", cluster_scope))
+        scoped_cluster_ids = list(
+            self.db.story_clusters.distinct("cluster_id", cluster_scope)
+        )
 
         def cluster_count(extra):
             return self.db.story_clusters.count_documents({**cluster_scope, **extra})
@@ -132,19 +168,31 @@ class DashboardService:
             item_scope["category_id"] = category
 
         stats = {
-            "unprocessed": self.pipeline.sources.count_unclustered(self.pipeline.memberships, extra_query=item_scope),
+            "unprocessed": self.pipeline.sources.count_unclustered(
+                self.pipeline.memberships, extra_query=item_scope
+            ),
             "clusters": total_clusters,
             "developing": cluster_count({"status": "developing"}),
-            "trending": cluster_count({"trend.level": {"$in": ["trending", "hot", "breaking"]}}),
-            "review": self.db.cluster_memberships.count_documents(
-                {"active": True, "assignment_status": "review_required", "cluster_id": {"$in": scoped_cluster_ids}}
+            "trending": cluster_count(
+                {"trend.level": {"$in": ["trending", "hot", "breaking"]}}
             ),
-            "category_review": self.db.source_items.count_documents({**item_scope, "category_review_required": True}),
+            "review": self.db.cluster_memberships.count_documents(
+                {
+                    "active": True,
+                    "assignment_status": "review_required",
+                    "cluster_id": {"$in": scoped_cluster_ids},
+                }
+            ),
+            "category_review": self.db.source_items.count_documents(
+                {**item_scope, "category_review_required": True}
+            ),
             "script_ready": script_counts["READY_FOR_WRITER"],
             "script_needs_review": script_counts["NEEDS_REVIEW"],
             "script_insufficient": script_counts["INSUFFICIENT"],
         }
-        categories = sorted(value for value in self.db.story_clusters.distinct("category_id") if value)
+        categories = sorted(
+            value for value in self.db.story_clusters.distinct("category_id") if value
+        )
         return {
             "clusters": clusters,
             "stats": stats,
@@ -158,7 +206,9 @@ class DashboardService:
         cluster = self.pipeline.clusters.get(cluster_id)
         if not cluster:
             return None
-        memberships = self.pipeline.memberships.list_for_cluster(cluster_id, include_items=True)
+        memberships = self.pipeline.memberships.list_for_cluster(
+            cluster_id, include_items=True
+        )
         landing = self.pipeline.get_landing_url(cluster_id)
         landing_url = landing[0] if landing else None
         # Same link that goes into the published video's description (see
@@ -171,7 +221,11 @@ class DashboardService:
         images = self.pipeline.cluster_service.images.list_for_cluster(cluster_id)
         script_plan = self.pipeline.script_plans.get_latest_for_cluster(cluster_id)
         video_job = self.pipeline.video_jobs.get(cluster_id)
-        publications = list(self.db.cluster_publications.find({"cluster_id": cluster_id}).sort("created_at", 1))
+        publications = list(
+            self.db.cluster_publications.find({"cluster_id": cluster_id}).sort(
+                "created_at", 1
+            )
+        )
         verification = self.pipeline.cluster_service.evaluate_cluster(cluster_id)
         return {
             "cluster": cluster,

@@ -2,7 +2,6 @@
 
 import time
 
-from .http_service_client import HttpServiceClient
 from .dto import (
     ApproveScriptResponse,
     CancelVideoProjectResponse,
@@ -14,6 +13,7 @@ from .dto import (
     VideoProjectOutput,
     VideoProjectStatus,
 )
+from .http_service_client import HttpServiceClient
 
 
 class VimoClient:
@@ -53,8 +53,13 @@ class VimoClient:
         configured with (GET /v1/media/tts-settings) -- cached in-process,
         see TTS_SETTINGS_CACHE_SECONDS."""
         now = time.monotonic()
-        if self._tts_settings_cache is None or now - self._tts_settings_cached_at > self.TTS_SETTINGS_CACHE_SECONDS:
-            self._tts_settings_cache = self.http.request_json("GET", "/v1/media/tts-settings")
+        if (
+            self._tts_settings_cache is None
+            or now - self._tts_settings_cached_at > self.TTS_SETTINGS_CACHE_SECONDS
+        ):
+            self._tts_settings_cache = self.http.request_json(
+                "GET", "/v1/media/tts-settings"
+            )
             self._tts_settings_cached_at = now
         return self._tts_settings_cache
 
@@ -64,12 +69,16 @@ class VimoClient:
         vimo-ai's own docs). Not cached: varies per word count, and callers
         needing per-script accuracy should use this directly rather than
         ScriptPlanner's cached, locally-computed estimate."""
-        return self.http.request_optional_json("GET", "/v1/media/tts-settings", params={"words": words})
+        return self.http.request_optional_json(
+            "GET", "/v1/media/tts-settings", params={"words": words}
+        )
 
     def create_video_project(self, request: dict, *, idempotency_key: str) -> dict:
         if not idempotency_key.strip():
             raise ValueError("idempotency_key is required")
-        payload = CreateVideoProjectRequest.model_validate(request).model_dump(mode="json", exclude_none=True)
+        payload = CreateVideoProjectRequest.model_validate(request).model_dump(
+            mode="json", exclude_none=True
+        )
         body = self.http.request_json(
             "POST",
             "/v1/video-projects",
@@ -84,7 +93,9 @@ class VimoClient:
             raise ValueError("idempotency_key is required")
         return {"Idempotency-Key": idempotency_key}
 
-    def retry_video_project(self, project_id: str, stage: PipelineStage, *, idempotency_key: str) -> dict:
+    def retry_video_project(
+        self, project_id: str, stage: PipelineStage, *, idempotency_key: str
+    ) -> dict:
         body = self.http.request_json(
             "POST",
             f"/v1/video-projects/{project_id}/stages/{stage}/retry",
@@ -100,25 +111,47 @@ class VimoClient:
         body = self.http.request_json("GET", f"/v1/video-projects/{project_id}/output")
         return VideoProjectOutput.model_validate(body).model_dump(mode="json")
 
-    def stream_video(self, project_id: str, *, range_header: str | None = None, download: bool = False):
+    def stream_video(
+        self,
+        project_id: str,
+        *,
+        range_header: str | None = None,
+        download: bool = False,
+    ):
         headers = {"Range": range_header} if range_header else {}
         suffix = "?download=1" if download else ""
         return self.http.request(
-            "GET", f"/v1/video-projects/{project_id}/video{suffix}", headers=headers, stream=True, timeout=60
+            "GET",
+            f"/v1/video-projects/{project_id}/video{suffix}",
+            headers=headers,
+            stream=True,
+            timeout=60,
         )
 
     def get_script(self, project_id: str) -> dict | None:
-        body = self.http.request_optional_json("GET", f"/v1/video-projects/{project_id}/script")
-        return StructuredScript.model_validate(body).model_dump(mode="json") if body is not None else None
+        body = self.http.request_optional_json(
+            "GET", f"/v1/video-projects/{project_id}/script"
+        )
+        return (
+            StructuredScript.model_validate(body).model_dump(mode="json")
+            if body is not None
+            else None
+        )
 
     def get_media_plan(self, project_id: str) -> dict | None:
-        return self.http.request_optional_json("GET", f"/v1/video-projects/{project_id}/media-plan")
+        return self.http.request_optional_json(
+            "GET", f"/v1/video-projects/{project_id}/media-plan"
+        )
 
     def get_audio(self, project_id: str) -> dict | None:
-        return self.http.request_optional_json("GET", f"/v1/video-projects/{project_id}/audio")
+        return self.http.request_optional_json(
+            "GET", f"/v1/video-projects/{project_id}/audio"
+        )
 
     def get_timeline(self, project_id: str) -> dict | None:
-        return self.http.request_optional_json("GET", f"/v1/video-projects/{project_id}/timeline")
+        return self.http.request_optional_json(
+            "GET", f"/v1/video-projects/{project_id}/timeline"
+        )
 
     def approve_script(self, project_id: str, *, idempotency_key: str) -> dict:
         body = self.http.request_json(
@@ -143,8 +176,13 @@ class VimoClient:
             on_update(project)
             if project["status"] in self.TERMINAL_STATUSES:
                 return project
-            if project["status"] in self.AWAITING_APPROVAL_STATUSES and not project["script_approved"]:
+            if (
+                project["status"] in self.AWAITING_APPROVAL_STATUSES
+                and not project["script_approved"]
+            ):
                 return project
             if time.monotonic() > deadline:
-                raise TimeoutError(f"video-project {project_id} did not finish within {self.poll_timeout_seconds}s")
+                raise TimeoutError(
+                    f"video-project {project_id} did not finish within {self.poll_timeout_seconds}s"
+                )
             time.sleep(self.poll_interval_seconds)

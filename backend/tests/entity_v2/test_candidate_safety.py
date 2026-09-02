@@ -28,7 +28,9 @@ def test_invalid_candidate_is_dropped_and_diagnosed_without_failing_evidence():
     invalid = RawCandidate("bad", 20, 10, "ORGANIZATION", "ner", 0.55)
     diagnostics = []
 
-    mentions = EntityPipeline(providers=[StaticProvider(invalid)]).extract(evidence(text), diagnostics=diagnostics)
+    mentions = EntityPipeline(providers=[StaticProvider(invalid)]).extract(
+        evidence(text), diagnostics=diagnostics
+    )
 
     assert mentions == []
     assert diagnostics == [

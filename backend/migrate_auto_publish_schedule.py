@@ -49,22 +49,24 @@ def migrate(db, *, apply=False):
         counters["schedule"] = "would create"
         return counters
 
-    created = schedules.create({
-        "enabled": legacy.get("enabled", False),
-        "platform": "youtube",
-        "channel_id": channel_id,
-        "migrated_from_legacy": True,
-        "items": [
-            {
-                "time": upload_time,
-                "template_id": DEFAULT_TEMPLATE_ID,
-                "enabled": True,
-                "min_articles": legacy.get("min_articles", 4),
-                "min_images": legacy.get("min_images", 4),
-            }
-            for upload_time in upload_times
-        ],
-    })
+    created = schedules.create(
+        {
+            "enabled": legacy.get("enabled", False),
+            "platform": "youtube",
+            "channel_id": channel_id,
+            "migrated_from_legacy": True,
+            "items": [
+                {
+                    "time": upload_time,
+                    "template_id": DEFAULT_TEMPLATE_ID,
+                    "enabled": True,
+                    "min_articles": legacy.get("min_articles", 4),
+                    "min_images": legacy.get("min_images", 4),
+                }
+                for upload_time in upload_times
+            ],
+        }
+    )
     counters["schedule"] = created["schedule_id"]
     counters["items_created"] = len(upload_times)
     return counters
@@ -72,7 +74,11 @@ def migrate(db, *, apply=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--apply", action="store_true", help="write the migrated schedule; otherwise report only")
+    parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="write the migrated schedule; otherwise report only",
+    )
     args = parser.parse_args()
     result = migrate(get_db("core"), apply=args.apply)
     mode = "APPLY" if args.apply else "DRY RUN"

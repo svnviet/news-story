@@ -9,7 +9,9 @@ from domain.source_item import SourceItem
 FIXED_TIME = datetime(2026, 8, 7, 7, 0, tzinfo=timezone.utc)
 
 
-def source_snapshot(*, fixture_id: str, title: str, summary: str = "", body: str = "") -> SourceItem:
+def source_snapshot(
+    *, fixture_id: str, title: str, summary: str = "", body: str = ""
+) -> SourceItem:
     return SourceItem(
         _id=fixture_id,
         source_item_key=f"key:{fixture_id}",
@@ -22,7 +24,9 @@ def source_snapshot(*, fixture_id: str, title: str, summary: str = "", body: str
     )
 
 
-def evidence_unit(*, fixture_id: str, text: str, section: str = "body", start_offset: int = 0) -> EvidenceUnit:
+def evidence_unit(
+    *, fixture_id: str, text: str, section: str = "body", start_offset: int = 0
+) -> EvidenceUnit:
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
     return EvidenceUnit(
         evidence_id=f"ev_{fixture_id}",

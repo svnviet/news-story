@@ -1,12 +1,19 @@
 from datetime import datetime, timedelta, timezone
 
 import mongomock
-
 from pipeline.facts.fact_sheet_service import FactSheetService
-from pipeline.facts.local_fact_extractor import ClusterFactExtraction, EvidenceCitation, FactCandidate
+from pipeline.facts.local_fact_extractor import (
+    ClusterFactExtraction,
+    EvidenceCitation,
+    FactCandidate,
+)
 from pipeline.story_pipeline_worker import StoryPipelineWorker
-from repositories import ensure_indexes
-from repositories import FactSheetRepository, MembershipRepository, SourceItemRepository
+from repositories import (
+    FactSheetRepository,
+    MembershipRepository,
+    SourceItemRepository,
+    ensure_indexes,
+)
 from services.story_api_services import StoryApiServices
 
 
@@ -27,7 +34,13 @@ class _FakeExtractor:
                     predicate="ghi nhận",
                     value="thông tin mới",
                     sentence=unit.text,
-                    citations=[EvidenceCitation(evidence_id=unit.evidence_id, source_item_id=str(unit.source_item_id), quote=unit.text)],
+                    citations=[
+                        EvidenceCitation(
+                            evidence_id=unit.evidence_id,
+                            source_item_id=str(unit.source_item_id),
+                            quote=unit.text,
+                        )
+                    ],
                 )
             ]
         )
@@ -35,7 +48,9 @@ class _FakeExtractor:
 
 def _pipeline(db):
     facts = FactSheetService(FactSheetRepository(db), extractor=_FakeExtractor())
-    return StoryApiServices(db, facts_service=facts), StoryPipelineWorker(db, facts_service=facts)
+    return StoryApiServices(db, facts_service=facts), StoryPipelineWorker(
+        db, facts_service=facts
+    )
 
 
 def _process(services, worker, item_id):
@@ -80,11 +95,26 @@ def test_pipeline_is_idempotent_and_same_source_not_double_counted():
     assert first["cluster_id"] == second["cluster_id"]
     assert db.cluster_memberships.count_documents({"active": True}) == 1
     assert db.fact_sheets.count_documents({}) == 1
-    assert db.story_clusters.find_one({"cluster_id": first["cluster_id"]})["source_count"] == 1
-    assert db.story_clusters.find_one({"cluster_id": first["cluster_id"]})["entities"]["locations"] == ["Hà Nội"]
-    assert db.story_clusters.find_one({"cluster_id": first["cluster_id"]})["source_ids"] == ["vnexpress"]
-    assert db.story_clusters.find_one({"cluster_id": first["cluster_id"]})["verification_version"] == "verification-v1"
-    assert db.source_items.find_one({"_id": "a"})["content_intelligence"]["version"] == "verification-v1"
+    assert (
+        db.story_clusters.find_one({"cluster_id": first["cluster_id"]})["source_count"]
+        == 1
+    )
+    assert db.story_clusters.find_one({"cluster_id": first["cluster_id"]})["entities"][
+        "locations"
+    ] == ["Hà Nội"]
+    assert db.story_clusters.find_one({"cluster_id": first["cluster_id"]})[
+        "source_ids"
+    ] == ["vnexpress"]
+    assert (
+        db.story_clusters.find_one({"cluster_id": first["cluster_id"]})[
+            "verification_version"
+        ]
+        == "verification-v1"
+    )
+    assert (
+        db.source_items.find_one({"_id": "a"})["content_intelligence"]["version"]
+        == "verification-v1"
+    )
 
 
 def test_unclustered_batch_round_robins_across_sources():
@@ -107,7 +137,9 @@ def test_unclustered_batch_round_robins_across_sources():
             }
         )
 
-    selected = SourceItemRepository(db).list_unclustered(MembershipRepository(db), limit=6)
+    selected = SourceItemRepository(db).list_unclustered(
+        MembershipRepository(db), limit=6
+    )
 
     assert [item["source_id"] for item in selected].count("vnexpress") == 3
     assert [item["source_id"] for item in selected].count("nld") == 3
@@ -120,7 +152,10 @@ def test_pipeline_runs_are_tracked_by_durable_jobs_not_sync_runs():
     db.sync_runs.create_index("run_id", unique=True)
     ensure_indexes(db)
     now = datetime.now(timezone.utc)
-    for identifier, title in (("a", "Hà Nội tạm đóng tuyến đường X"), ("b", "Đà Nẵng khai trương bệnh viện mới")):
+    for identifier, title in (
+        ("a", "Hà Nội tạm đóng tuyến đường X"),
+        ("b", "Đà Nẵng khai trương bệnh viện mới"),
+    ):
         db.source_items.insert_one(
             {
                 "_id": identifier,
@@ -143,7 +178,12 @@ def test_pipeline_runs_are_tracked_by_durable_jobs_not_sync_runs():
 
     assert db.story_runs.count_documents({}) == 0
     assert db.cluster_jobs.count_documents({"status": "completed"}) == 2
-    assert db.context_jobs.count_documents({"status": {"$in": ["completed", "insufficient_data"]}}) == 2
+    assert (
+        db.context_jobs.count_documents(
+            {"status": {"$in": ["completed", "insufficient_data"]}}
+        )
+        == 2
+    )
 
 
 def test_nearby_articles_about_same_person_are_combined_into_one_cluster():
@@ -151,8 +191,18 @@ def test_nearby_articles_about_same_person_are_combined_into_one_cluster():
     ensure_indexes(db)
     now = datetime.now(timezone.utc)
     articles = [
-        ("a", "vnexpress", "Thủ tướng Phạm Minh Chính chủ trì phiên họp Chính phủ", now),
-        ("b", "tuoitre", "Thủ tướng Phạm Minh Chính yêu cầu đẩy nhanh giải ngân", now + timedelta(minutes=45)),
+        (
+            "a",
+            "vnexpress",
+            "Thủ tướng Phạm Minh Chính chủ trì phiên họp Chính phủ",
+            now,
+        ),
+        (
+            "b",
+            "tuoitre",
+            "Thủ tướng Phạm Minh Chính yêu cầu đẩy nhanh giải ngân",
+            now + timedelta(minutes=45),
+        ),
     ]
     for identifier, source, title, published_at in articles:
         db.source_items.insert_one(
@@ -172,12 +222,16 @@ def test_nearby_articles_about_same_person_are_combined_into_one_cluster():
     first = _process(services, worker, "a")
     second = _process(services, worker, "b")
     cluster = db.story_clusters.find_one({"cluster_id": first["cluster_id"]})
-    sheet = db.fact_sheets.find_one({"cluster_id": first["cluster_id"]}, sort=[("revision", -1)])
+    sheet = db.fact_sheets.find_one(
+        {"cluster_id": first["cluster_id"]}, sort=[("revision", -1)]
+    )
     assert second["cluster_id"] == first["cluster_id"]
     assert cluster["article_count"] == 2
     assert cluster["source_count"] == 2
     assert len(sheet["source_summary"]) == 2
-    membership = db.cluster_memberships.find_one({"source_item_id": "b", "active": True})
+    membership = db.cluster_memberships.find_one(
+        {"source_item_id": "b", "active": True}
+    )
     assert membership["assignment_version"] == "cluster-evidence-v3"
     assert membership["reason_codes"]
     assert membership["cohesion"]["passed"] is True

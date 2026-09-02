@@ -38,3 +38,13 @@ def test_description_excludes_external_source_links():
 
     assert "example.test" not in description
     assert "Nguồn" not in description
+
+
+def test_trend_keywords_are_appended_to_platform_tags_without_replacing_script_keywords():
+    _, tags = build_youtube_metadata(
+        _job(), trend_keywords=["cao tốc Long Thành", "ha-noi"]
+    )
+
+    assert tags[:2] == ["phap-luat", "ha-noi"]
+    assert "cao tốc Long Thành" in tags
+    assert tags.count("ha-noi") == 1

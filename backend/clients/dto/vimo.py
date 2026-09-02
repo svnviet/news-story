@@ -53,9 +53,16 @@ class StoryPlan(StrictDto):
         if len(fact_ids) != len(set(fact_ids)):
             raise ValueError("facts[].fact_id must be unique")
         source_ids = {source.source_id for source in self.sources}
-        unknown = {source_id for fact in self.facts for source_id in fact.source_ids if source_id not in source_ids}
+        unknown = {
+            source_id
+            for fact in self.facts
+            for source_id in fact.source_ids
+            if source_id not in source_ids
+        }
         if unknown:
-            raise ValueError(f"facts[].source_ids reference unknown sources: {sorted(unknown)}")
+            raise ValueError(
+                f"facts[].source_ids reference unknown sources: {sorted(unknown)}"
+            )
         return self
 
 
@@ -84,9 +91,21 @@ class StageRun(StrictDto):
 
 
 VideoProjectStatusValue = Literal[
-    "RECEIVED", "SCRIPTING", "SCRIPT_REVIEW_REQUIRED", "SCRIPT_READY", "MEDIA_PROCESSING",
-    "TTS_PROCESSING", "MEDIA_READY", "AUDIO_READY", "TIMELINE_BUILDING", "TIMELINE_READY",
-    "RENDERING", "VALIDATING", "COMPLETED", "FAILED", "CANCELLED",
+    "RECEIVED",
+    "SCRIPTING",
+    "SCRIPT_REVIEW_REQUIRED",
+    "SCRIPT_READY",
+    "MEDIA_PROCESSING",
+    "TTS_PROCESSING",
+    "MEDIA_READY",
+    "AUDIO_READY",
+    "TIMELINE_BUILDING",
+    "TIMELINE_READY",
+    "RENDERING",
+    "VALIDATING",
+    "COMPLETED",
+    "FAILED",
+    "CANCELLED",
 ]
 
 
@@ -151,8 +170,13 @@ class StructuredScript(StrictDto):
 
 
 PipelineStage = Literal[
-    "SCRIPT_GENERATION", "IMAGE_MAPPING", "IMAGE_ACQUISITION", "TTS_GENERATION",
-    "TIMELINE_ASSEMBLY", "VIDEO_RENDERING", "OUTPUT_VALIDATION",
+    "SCRIPT_GENERATION",
+    "IMAGE_MAPPING",
+    "IMAGE_ACQUISITION",
+    "TTS_GENERATION",
+    "TIMELINE_ASSEMBLY",
+    "VIDEO_RENDERING",
+    "OUTPUT_VALIDATION",
 ]
 
 

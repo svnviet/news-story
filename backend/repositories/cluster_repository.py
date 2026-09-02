@@ -18,15 +18,22 @@ class ClusterRepository:
         return list(self.collection.find(query or {}).sort(ordering).limit(limit))
 
     def find_candidates(self, category_id, since, limit):
-        query = {"status": {"$in": ["developing", "active"]}, "last_activity_at": {"$gte": since}}
+        query = {
+            "status": {"$in": ["developing", "active"]},
+            "last_activity_at": {"$gte": since},
+        }
         if category_id:
             # Several RSS publishers do not provide a normalized category.
             # Keep their clusters eligible; similarity still decides whether
             # the actual event matches.
             query["category_id"] = {"$in": [category_id, None]}
-        return list(self.collection.find(query).sort("last_activity_at", -1).limit(limit))
+        return list(
+            self.collection.find(query).sort("last_activity_at", -1).limit(limit)
+        )
 
     def ensure_indexes(self):
         self.collection.create_index("cluster_id", unique=True)
-        self.collection.create_index([("status", 1), ("category_id", 1), ("last_activity_at", -1)])
+        self.collection.create_index(
+            [("status", 1), ("category_id", 1), ("last_activity_at", -1)]
+        )
         self.collection.create_index([("trend.level", 1), ("trend.score", -1)])
