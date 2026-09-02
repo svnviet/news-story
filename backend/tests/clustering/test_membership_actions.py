@@ -44,6 +44,29 @@ def _service(db, feedback_db=None):
     return ClusterService(sources, clusters, memberships, clustering_feedback=feedback)
 
 
+def test_idempotent_processing_refreshes_category_changed_by_news_collection():
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    now = datetime.now(timezone.utc)
+    _insert_items(
+        db,
+        [("a", "dantri", "Ba nhà khoa học được TIME vinh danh", now)],
+    )
+    service = _service(db)
+    first = service.process_source_item("a")
+    db.source_items.update_one(
+        {"_id": "a"}, {"$set": {"category_id": "cong-nghe"}}
+    )
+
+    second = service.process_source_item("a")
+
+    assert second["idempotent"] is True
+    assert second["cluster_id"] == first["cluster_id"]
+    assert db.story_clusters.find_one({"cluster_id": first["cluster_id"]})[
+        "category_id"
+    ] == "cong-nghe"
+
+
 def test_membership_repository_remove_deactivates_without_reassigning():
     db = mongomock.MongoClient().db
     repo = _MembershipRepositoryDirect(db)

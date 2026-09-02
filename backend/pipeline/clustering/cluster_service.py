@@ -76,6 +76,10 @@ class ClusterService:
     def process_source_item(self, source_item_id) -> dict:
         existing = self.memberships.get_active_for_item(source_item_id)
         if existing:
+            # news-collection may reclassify an already-clustered article
+            # without changing its membership. Refresh aggregate metadata so
+            # the cluster follows the source-of-truth category.
+            self.recalculate_cluster_metadata(existing["cluster_id"])
             return {
                 "cluster_id": existing["cluster_id"],
                 "cluster_action": "joined",
@@ -350,7 +354,12 @@ class ClusterService:
         representative, cluster_cohesion = self._select_representative(members)
         times = [m["published_at"] for m in members]
         added_times = [m["assigned_at"] for m in members]
-        categories = [m.get("category_id") for m in members if m.get("category_id")]
+        categories = [
+            m.get("category_id")
+            for m in members
+            if m.get("category_id")
+            and m.get("category_id") != "chua-xac-dinh"
+        ]
         category_id = Counter(categories).most_common(1)[0][0] if categories else None
         return self.clusters.update(
             cluster_id,

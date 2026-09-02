@@ -246,6 +246,34 @@ def test_unknown_category_falls_back_to_base_silently():
     assert plan["status"] in ("READY_FOR_WRITER", "NEEDS_REVIEW", "INSUFFICIENT")
 
 
+def test_technology_category_loads_technology_overlay():
+    plan = ScriptPlanner().build(
+        sheet(
+            event={
+                "title": "Ba nhà khoa học được TIME vinh danh",
+                "started_at": "31/8",
+                "category_id": "cong-nghe",
+            },
+            confirmed_facts=[
+                {
+                    "fact_id": "f1",
+                    "sentence": "TIME công bố danh sách TIME100 AI 2026.",
+                    "citation_source_item_ids": ["i1"],
+                },
+                {
+                    "fact_id": "f2",
+                    "sentence": "Danh sách có ba nhà khoa học từng được VinFuture vinh danh.",
+                    "citation_source_item_ids": ["i2"],
+                },
+            ],
+        )
+    )
+    key_details = next(
+        section for section in plan["sections"] if section["section"] == "key_details"
+    )
+    assert "công nghệ" in key_details["instruction"]
+
+
 def test_status_insufficient_when_no_facts():
     data = sheet(confirmed_facts=[], single_source_facts=[])
     plan = ScriptPlanner().build(data)

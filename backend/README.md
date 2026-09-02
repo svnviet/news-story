@@ -158,7 +158,7 @@ instructions**, not prose:
   match.
 - `categories/{category_id}.yaml` — instruction overlays, one per
   `news-collection`'s `NewsCategory` enum (`thoi-su`, `phap-luat`,
-  `the-thao`, `kinh-doanh`, `giai-tri`, `the-gioi`, `suc-khoe`, `y-kien`,
+  `the-thao`, `kinh-doanh`, `cong-nghe`, `giai-tri`, `the-gioi`, `suc-khoe`, `y-kien`,
   `tam-su`). Only `key_details.instruction`/`explanation.instruction` are
   overridable — never `required`/`max_items`, never `hook`/`main_event`/
   `closing`. `category_id` comes from a different service

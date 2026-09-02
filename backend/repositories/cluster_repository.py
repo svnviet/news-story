@@ -22,7 +22,7 @@ class ClusterRepository:
             "status": {"$in": ["developing", "active"]},
             "last_activity_at": {"$gte": since},
         }
-        if category_id:
+        if category_id and category_id != "chua-xac-dinh":
             # Several RSS publishers do not provide a normalized category.
             # Keep their clusters eligible; similarity still decides whether
             # the actual event matches.

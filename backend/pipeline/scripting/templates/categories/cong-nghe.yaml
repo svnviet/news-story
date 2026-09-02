@@ -1,0 +1,12 @@
+# Category style overlay -- instruction only, never structure. Explain the
+# product/research contribution without turning announcements into claims.
+category_id: cong-nghe
+sections:
+  key_details:
+    instruction: >
+      Ưu tiên công nghệ, sản phẩm, tổ chức hoặc nhà nghiên cứu liên quan và
+      điểm mới có thể kiểm chứng. Phân biệt công bố với sản phẩm đã phát hành.
+  explanation:
+    instruction: >
+      Giải thích tác động thực tế và giới hạn kỹ thuật bằng ngôn ngữ dễ hiểu;
+      giữ attribution cho dự báo, tuyên bố doanh nghiệp và kết quả nghiên cứu.
