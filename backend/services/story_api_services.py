@@ -74,6 +74,10 @@ class StoryApiServices:
             GoogleTrendsClient(timeout_seconds=config.GOOGLE_TRENDS_TIMEOUT_SECONDS),
             GoogleTrendRepository(db),
             default_geo=config.GOOGLE_TRENDS_GEO,
+            matcher=self.cluster_service.google_trends,
+            sources=self.sources,
+            memberships=self.memberships,
+            clusters=self.clusters,
         )
 
     def wake_pipeline_worker(self):

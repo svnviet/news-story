@@ -79,6 +79,54 @@ def test_google_trends_service_keeps_http_and_storage_boundaries_separate():
     assert service.list()[0]["approx_traffic_value"] == 10_000
 
 
+def test_google_trends_service_sync_backfills_matches_for_already_clustered_articles():
+    """Regression: sync() must reverse-match each synced trend's news_items
+    against articles this side already scraped/clustered before the trend
+    existed -- otherwise those articles never get linked (best_trend()/
+    record() only ever run for a *new* incoming article, see
+    ClusterService.process_source_item)."""
+    from pipeline.clustering.cluster_service import ClusterService
+    from repositories import ClusterRepository, MembershipRepository, SourceItemRepository, ensure_indexes
+
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    db.source_items.insert_one(
+        {
+            "_id": "a",
+            "source_item_key": "a",
+            "source_id": "vnexpress",
+            "canonical_url": "https://news.example/article",
+            "title_raw": "News title",
+            "summary_raw": "Nội dung.",
+            "category_id": "thoi-su",
+            "published_at": datetime.now(timezone.utc),
+        }
+    )
+    sources, clusters, memberships = SourceItemRepository(db), ClusterRepository(db), MembershipRepository(db)
+    cluster_service = ClusterService(sources, clusters, memberships)
+    clustered = cluster_service.process_source_item("a")
+
+    class FakeClient:
+        def fetch_trending(self, geo):
+            return GoogleTrendsClient.parse_feed(RSS, geo=geo)
+
+    service = GoogleTrendsService(
+        FakeClient(),
+        GoogleTrendRepository(db),
+        matcher=cluster_service.google_trends,
+        sources=sources,
+        memberships=memberships,
+        clusters=clusters,
+    )
+
+    result = service.sync()
+
+    assert result["backfilled"] == 1
+    match = db.google_trend_matches.find_one({"cluster_id": clustered["cluster_id"]})
+    assert match is not None
+    assert match["match_score"] == 1.0
+
+
 def test_google_trend_cluster_mapping_is_many_to_many():
     db = mongomock.MongoClient().db
     repository = GoogleTrendMatchRepository(db)

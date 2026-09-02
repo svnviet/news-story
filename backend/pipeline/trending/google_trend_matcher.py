@@ -43,6 +43,33 @@ class GoogleTrendMatcher:
     def cluster_ids(self, trend_id):
         return self.matches.cluster_ids_for_trend(trend_id)
 
+    def backfill_from_news_items(self, trend, sources, memberships, clusters):
+        """Reverse-match: a trend's own `news_items` (title+url straight from
+        Google's Trending Now RSS feed) are frequently articles this side
+        already scraped *before* the trend existed. best_trend()/record() only
+        ever run from process_source_item, which short-circuits on an item
+        that already has an active membership (see ClusterService) -- so
+        without this, an already-clustered article whose trend appears later
+        would never get linked. Exact canonical_url match only (score 1.0):
+        it's Google's own attribution, nothing to score. Returns the number
+        of clusters linked (0 if none of this trend's news_items are in our
+        source_items collection yet, or none are clustered yet)."""
+        linked = 0
+        for news_item in trend.get("news_items") or []:
+            url = news_item.get("url")
+            if not url:
+                continue
+            raw = sources.get_by_canonical_url(url)
+            if not raw:
+                continue
+            membership = memberships.get_active_for_item(raw["_id"])
+            if not membership:
+                continue
+            trend_match = {"trend": trend, "score": 1.0, "matched_terms": []}
+            self.record(trend_match, membership["cluster_id"], raw["_id"], clusters)
+            linked += 1
+        return linked
+
     def record(self, trend_match, cluster_id, source_item_id, clusters):
         trend = trend_match["trend"]
         self.matches.upsert(

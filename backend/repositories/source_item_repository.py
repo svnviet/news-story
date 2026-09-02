@@ -23,6 +23,9 @@ class SourceItemRepository:
     def get(self, item_id):
         return self.collection.find_one({"_id": mongo_id(item_id)})
 
+    def get_by_canonical_url(self, canonical_url):
+        return self.collection.find_one({"canonical_url": canonical_url})
+
     def list_unclustered(self, memberships, limit=100):
         """Select recent unclustered items fairly across publishers.
 
