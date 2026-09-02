@@ -9,6 +9,7 @@ import AutoPublishScheduleCreate from './pages/AutoPublishScheduleCreate'
 import AutoPublishScheduleDetail from './pages/AutoPublishScheduleDetail'
 import JobsList from './pages/JobsList'
 import JobDetail from './pages/JobDetail'
+import GoogleTrendsReview from './pages/GoogleTrendsReview'
 
 export default function App() {
   return (
@@ -19,6 +20,7 @@ export default function App() {
       <Route path="/auto-publish/schedules/:scheduleId" element={<AutoPublishScheduleDetail />} />
       <Route path="/jobs" element={<JobsList />} />
       <Route path="/jobs/:queue/:jobId" element={<JobDetail />} />
+      <Route path="/google-trends/review" element={<GoogleTrendsReview />} />
       <Route path="/clusters/:clusterId" element={<ClusterDetail />} />
       <Route path="/clusters/:clusterId/layer/:layer" element={<LayerDetail />} />
       <Route path="/clusters/:clusterId/history" element={<GenerationHistoryPage />} />

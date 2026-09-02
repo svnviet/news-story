@@ -1,4 +1,4 @@
-import type { AutoPublishSlot, AvailableTemplate, ClusterDetail, DashboardResponse, GeneratedVideoScript, Job, JobListResponse, JobQueue, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, VerificationResult, VideoJob, YoutubeChannel } from './types'
+import type { AutoPublishSlot, AvailableTemplate, ClusterDetail, DashboardResponse, GeneratedVideoScript, GoogleTrendReviewResponse, Job, JobListResponse, JobQueue, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, VerificationResult, VideoJob, YoutubeChannel } from './types'
 
 // Calls story_intelligence's FastAPI service (CORS enabled server-side in
 // story_intelligence/api/app.py). See .env.example. window.__ENV__ (public/
@@ -91,6 +91,14 @@ export function getDashboard(params: DashboardParams = {}): Promise<DashboardRes
   }
   const qs = query.toString()
   return request(`/story-intelligence/dashboard${qs ? `?${qs}` : ''}`)
+}
+
+export function getGoogleTrendsReview(params: { review_only?: boolean; min_abs_impact?: number } = {}): Promise<GoogleTrendReviewResponse> {
+  const query = new URLSearchParams()
+  if (params.review_only) query.set('review_only', 'true')
+  if (params.min_abs_impact) query.set('min_abs_impact', String(params.min_abs_impact))
+  const qs = query.toString()
+  return request(`/story-intelligence/google-trends/review${qs ? `?${qs}` : ''}`)
 }
 
 export function getClusterDetail(clusterId: string): Promise<ClusterDetail> {

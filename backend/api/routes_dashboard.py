@@ -66,6 +66,20 @@ def create_dashboard_router(pipeline) -> APIRouter:
             raise HTTPException(404, "Cluster not found")
         return MongoJSONResponse(detail)
 
+    @router.get("/story-intelligence/google-trends/review")
+    def google_trends_review(
+        review_only: bool = False,
+        min_abs_impact: float = 0,
+        limit: int = 200,
+    ):
+        return MongoJSONResponse(
+            dashboard_service.google_trends_review(
+                review_only=review_only,
+                min_abs_impact=max(0, min_abs_impact),
+                limit=max(1, min(limit, 500)),
+            )
+        )
+
     @router.get("/story-intelligence/jobs/errors")
     def job_errors():
         recent_errors = []

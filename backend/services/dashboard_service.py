@@ -202,6 +202,101 @@ class DashboardService:
             "total_clusters": total_clusters,
         }
 
+    def google_trends_review(self, *, review_only=False, min_abs_impact=0, limit=200):
+        matches = list(
+            self.db.google_trend_matches.find({"active": True})
+            .sort([("matched_at", -1)])
+            .limit(max(1, min(int(limit), 500)))
+        )
+        cluster_ids = {match["cluster_id"] for match in matches}
+        clusters = {
+            cluster["cluster_id"]: cluster
+            for cluster in self.db.story_clusters.find(
+                {"cluster_id": {"$in": list(cluster_ids)}}
+            )
+        }
+        trend_cluster_counts = {}
+        for match in matches:
+            trend_cluster_counts[match["trend_id"]] = trend_cluster_counts.get(match["trend_id"], 0) + 1
+        assisted_counts = {
+            cluster_id: self.db.cluster_memberships.count_documents(
+                {
+                    "cluster_id": cluster_id,
+                    "active": True,
+                    "reason_codes": "GOOGLE_TREND_MATCH",
+                }
+            )
+            for cluster_id in cluster_ids
+        }
+        rows = []
+        for match in matches:
+            cluster = clusters.get(match["cluster_id"])
+            if not cluster:
+                continue
+            trend = cluster.get("trend") or {}
+            google_signal = cluster.get("google_trends") or {}
+            organic_score = float(trend.get("organic_score", trend.get("score", 0)))
+            google_score = float(
+                trend.get("google_trends_score", google_signal.get("signal_score", 0))
+            )
+            final_score = float(trend.get("score", organic_score))
+            impact = round(final_score - organic_score, 2)
+            cluster_count = trend_cluster_counts[match["trend_id"]]
+            flags = []
+            if match.get("match_score", 0) < 0.75:
+                flags.append("LOW_MATCH_CONFIDENCE")
+            if abs(impact) >= 5:
+                flags.append("HIGH_RANKING_IMPACT")
+            if cluster_count > 3:
+                flags.append("TREND_MATCHES_MANY_CLUSTERS")
+            if trend.get("score_version") != "trend-v2-google":
+                flags.append("RANKING_NOT_RECALCULATED")
+            if review_only and not flags:
+                continue
+            if abs(impact) < float(min_abs_impact):
+                continue
+            rows.append(
+                {
+                    "trend_id": match["trend_id"],
+                    "keyword": match["keyword"],
+                    "geo": match.get("geo", "VN"),
+                    "google_trends_url": self.pipeline.google_trends.client.explore_url(
+                        match["keyword"], match.get("geo", "VN")
+                    ),
+                    "cluster_id": cluster["cluster_id"],
+                    "cluster_title": cluster.get("canonical_title", ""),
+                    "cluster_status": cluster.get("status", "developing"),
+                    "article_count": cluster.get("article_count", 0),
+                    "match_score": match.get("match_score", 0),
+                    "matched_terms": match.get("matched_terms", []),
+                    "traffic_value": match.get("traffic_value", 0),
+                    "organic_score": organic_score,
+                    "google_score": google_score,
+                    "final_score": final_score,
+                    "ranking_impact": impact,
+                    "google_weight": trend.get("google_trends_weight", 0),
+                    "assisted_membership_count": assisted_counts.get(cluster["cluster_id"], 0),
+                    "clusters_for_trend": cluster_count,
+                    "review_flags": flags,
+                    "matched_at": match.get("matched_at"),
+                }
+            )
+        rows.sort(key=lambda row: (abs(row["ranking_impact"]), row["traffic_value"]), reverse=True)
+        promoted = sum(row["organic_score"] < 50 <= row["final_score"] for row in rows)
+        return {
+            "summary": {
+                "matches": len(rows),
+                "trends": len({row["trend_id"] for row in rows}),
+                "clusters": len({row["cluster_id"] for row in rows}),
+                "assisted_memberships": sum(assisted_counts.values()),
+                "average_abs_impact": round(
+                    sum(abs(row["ranking_impact"]) for row in rows) / len(rows), 2
+                ) if rows else 0,
+                "promoted_to_trending": promoted,
+            },
+            "rows": rows,
+        }
+
     def cluster_detail(self, cluster_id):
         cluster = self.pipeline.clusters.get(cluster_id)
         if not cluster:

@@ -297,6 +297,16 @@ class ClusterService:
                 "contradictions": (evidence or {}).get("contradictions", []),
                 "cohesion": (evidence or {}).get("cohesion"),
                 "member_comparisons": (evidence or {}).get("member_comparisons", []),
+                "google_trends_evidence": (
+                    {
+                        "organic_score": evidence.get("organic_score"),
+                        "google_match_score": evidence.get("google_trends_score"),
+                        "weight": GOOGLE_TRENDS_WEIGHT,
+                        "combined_score": score,
+                    }
+                    if evidence and "GOOGLE_TREND_MATCH" in evidence.get("reason_codes", [])
+                    else None
+                ),
                 "active": True,
                 "assigned_at": datetime.now(timezone.utc),
                 "removed_at": None,

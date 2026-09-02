@@ -404,3 +404,40 @@ export interface JobListResponse {
   total_pages: number
   total: number
 }
+
+export interface GoogleTrendReviewSummary {
+  matches: number
+  trends: number
+  clusters: number
+  assisted_memberships: number
+  average_abs_impact: number
+  promoted_to_trending: number
+}
+
+export interface GoogleTrendReviewRow {
+  trend_id: string
+  keyword: string
+  geo: string
+  google_trends_url: string
+  cluster_id: string
+  cluster_title: string
+  cluster_status: string
+  article_count: number
+  match_score: number
+  matched_terms: string[]
+  traffic_value: number
+  organic_score: number
+  google_score: number
+  final_score: number
+  ranking_impact: number
+  google_weight: number
+  assisted_membership_count: number
+  clusters_for_trend: number
+  review_flags: string[]
+  matched_at?: string | null
+}
+
+export interface GoogleTrendReviewResponse {
+  summary: GoogleTrendReviewSummary
+  rows: GoogleTrendReviewRow[]
+}
