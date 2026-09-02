@@ -20,6 +20,14 @@ def create_verification_router(pipeline) -> APIRouter:
 
     @router.post("/story-intelligence/clusters/{cluster_id}/verification/recalculate")
     def recalculate_verification(cluster_id: str):
+        # Also refreshes category_id/keywords/entities/representative
+        # (recalculate_cluster_metadata) -- a member's own category_id can be
+        # reclassified by news-collection after it already joined this
+        # cluster, and that only otherwise propagates when the same article
+        # gets reprocessed via process_source_item. This is the one button
+        # already on the cluster page a human would reach for to "fix this
+        # cluster now", so it does both instead of adding a second one.
+        pipeline.cluster_service.recalculate_cluster_metadata(cluster_id)
         result = pipeline.cluster_service.evaluate_cluster(cluster_id)
         if result["passed"]:
             pipeline.cluster_service.verify_and_enrich(cluster_id)

@@ -89,6 +89,24 @@ def test_adding_existing_membership_is_a_noop_and_does_not_restart_pipeline():
     assert not services.pipeline_worker_wakeup.is_set()
 
 
+def test_recalculate_verification_also_refreshes_stale_category_id():
+    """Regression: a member's own category_id can be reclassified by
+    news-collection after it already joined a cluster, and that only
+    otherwise propagates when the same article gets reprocessed via
+    process_source_item -- there was no way to fix an already-stale cluster
+    short of that. The "Chạy lại kiểm tra" button (this route) is what a
+    human already reaches for to fix a cluster right now, so it refreshes
+    category_id/keywords/entities too instead of adding a second button."""
+    db, services, client, source_cluster_id, _ = _setup()
+    db.story_clusters.update_one({"cluster_id": source_cluster_id}, {"$set": {"category_id": "suc-khoe"}})
+    db.source_items.update_one({"_id": "a"}, {"$set": {"category_id": "cong-nghe"}})
+
+    response = client.post(f"/story-intelligence/clusters/{source_cluster_id}/verification/recalculate")
+
+    assert response.status_code == 200
+    assert db.story_clusters.find_one({"cluster_id": source_cluster_id})["category_id"] == "cong-nghe"
+
+
 def test_merge_restarts_source_and_target_clusters():
     db, services, client, source_cluster_id, target_cluster_id = _setup()
 
