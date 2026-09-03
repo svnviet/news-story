@@ -107,6 +107,31 @@ def test_recalculate_verification_also_refreshes_stale_category_id():
     assert db.story_clusters.find_one({"cluster_id": source_cluster_id})["category_id"] == "cong-nghe"
 
 
+def test_recalculate_verification_clears_a_stale_permanent_review_required_flag():
+    """Regression: clustering.review_required is set once at cluster
+    creation (an ambiguous initial merge, see process_source_item) and
+    nothing ever cleared it afterward -- this route only ever returned the
+    fresh evaluate_cluster() result without persisting it, so a cluster that
+    started review_required stayed permanently excluded from
+    pipeline/auto_publish/selector.py's eligibility query even after being
+    cleaned up and passing here. The durable VerificationWorker already
+    persists this field on its own periodic pass; this route must do the
+    same so a human clicking "Chạy lại kiểm tra" actually unblocks the
+    cluster, not just see a misleadingly-passing response."""
+    db, services, client, source_cluster_id, _ = _setup()
+    db.story_clusters.update_one(
+        {"cluster_id": source_cluster_id},
+        {"$set": {"clustering.review_required": True, "trend_eligible": True}},
+    )
+
+    response = client.post(f"/story-intelligence/clusters/{source_cluster_id}/verification/recalculate")
+
+    assert response.status_code == 200
+    assert response.json()["passed"] is True
+    cluster = db.story_clusters.find_one({"cluster_id": source_cluster_id})
+    assert cluster["clustering"]["review_required"] is False
+
+
 def test_merge_restarts_source_and_target_clusters():
     db, services, client, source_cluster_id, target_cluster_id = _setup()
 

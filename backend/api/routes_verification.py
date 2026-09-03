@@ -29,6 +29,32 @@ def create_verification_router(pipeline) -> APIRouter:
         # cluster now", so it does both instead of adding a second one.
         pipeline.cluster_service.recalculate_cluster_metadata(cluster_id)
         result = pipeline.cluster_service.evaluate_cluster(cluster_id)
+        # Persist clustering.review_required the same way the durable
+        # VerificationWorker does (pipeline/verification/worker.py) -- this
+        # is the ONLY field pipeline/auto_publish/selector.py checks before
+        # a cluster is eligible for auto-publish. Previously this route only
+        # returned the fresh result without saving it, so a cluster that
+        # started review_required (e.g. an ambiguous initial merge) stayed
+        # permanently excluded from auto-publish even after being cleaned up
+        # and passing here -- clicking "Chạy lại kiểm tra" looked like it
+        # fixed the cluster but silently didn't unblock anything.
+        pipeline.clusters.update(
+            cluster_id,
+            {
+                "clustering.verification": result,
+                "clustering.review_required": result["review_required"],
+                **(
+                    {
+                        "trend_eligible": False,
+                        "trend.score": 0.0,
+                        "trend.level": "normal",
+                        "trend.suppressed_reason": "cluster_review_required",
+                    }
+                    if result["review_required"]
+                    else {}
+                ),
+            },
+        )
         if result["passed"]:
             pipeline.cluster_service.verify_and_enrich(cluster_id)
         return MongoJSONResponse(result)
