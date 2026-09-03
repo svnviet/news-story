@@ -165,6 +165,71 @@ def test_preview_story_plan_uses_the_script_plan_not_the_raw_fact_sheet():
     assert db.script_plans.count_documents({"cluster_id": "cluster-1"}) == 1
 
 
+def test_preview_story_plan_selected_fact_ids_filters_the_pool():
+    """Editor include/exclude selection (see VideoPublishService.
+    _generate_script_plan) -- ScriptPlanner only ever sees the facts the
+    editor kept, sentence text untouched (llm_fact_grounder.py's
+    verbatim-citation guarantee stays intact)."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seeded_cluster(db)
+    db.fact_sheets.insert_one(
+        {
+            "cluster_id": "cluster-1",
+            "revision": 1,
+            "status": "draft",
+            "event": {"title": "Hà Nội tạm đóng tuyến đường X", "category_id": None, "started_at": "20/7"},
+            "confirmed_facts": [
+                {
+                    "fact_id": "fact_001",
+                    "sentence": "Tuyến đường X sẽ tạm đóng trong ba ngày.",
+                    "citation_source_item_ids": ["a"],
+                    "independent_source_count": 2,
+                },
+                {
+                    "fact_id": "fact_002",
+                    "sentence": "Cơ quan chức năng khuyến cáo người dân đi đường vòng.",
+                    "citation_source_item_ids": ["a"],
+                    "independent_source_count": 2,
+                },
+            ],
+            "single_source_facts": [],
+            "conflicting_facts": [],
+            "unknowns": [],
+            "timeline": [],
+            "source_summary": [{"source_item_id": "a", "source_id": "vnexpress"}],
+        }
+    )
+    client, _ = build_test_client(db)
+
+    response = client.post(
+        "/story-intelligence/clusters/cluster-1/video/preview",
+        json={"selected_fact_ids": ["fact_001"]},
+    )
+
+    assert response.status_code == 200
+    facts = response.json()["story_plan_preview"]["story_plan"]["facts"]
+    fact_ids = {f["fact_id"] for f in facts}
+    assert fact_ids == {"fact_001"}
+    assert facts[0]["statement"] == "Tuyến đường X sẽ tạm đóng trong ba ngày."
+
+
+def test_preview_story_plan_no_body_still_auto_selects_all_facts():
+    """Omitting the body entirely (no selected_fact_ids) must behave exactly
+    as before this feature existed -- ScriptPlanner picks automatically."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seeded_cluster(db)
+    _seed_fact_sheet(db)
+    client, _ = build_test_client(db)
+
+    response = client.post("/story-intelligence/clusters/cluster-1/video/preview")
+
+    assert response.status_code == 200
+    facts = response.json()["story_plan_preview"]["story_plan"]["facts"]
+    assert {f["fact_id"] for f in facts} == {"fact_001"}
+
+
 def test_preview_story_plan_404_for_missing_cluster():
     db = mongomock.MongoClient().db
     ensure_indexes(db)

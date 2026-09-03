@@ -40,5 +40,18 @@ export function usePersistedFilters(storageKey: string) {
     localStorage.setItem(storageKey, toSave.toString())
   }, [params, storageKey])
 
+  // react-router always renders the root route ("/") under a basename as
+  // "<basename>/" -- e.g. "/news-story/?date_from=...", not
+  // "/news-story?date_from=...". Cosmetic only (both resolve to the same
+  // route), but visible in the address bar and shared links. Strip it via
+  // history.replaceState directly, bypassing react-router's own navigation
+  // so this never fights the SPA router or adds a history entry.
+  useEffect(() => {
+    const { pathname, search, hash } = window.location
+    if (pathname.length > 1 && pathname.endsWith('/')) {
+      window.history.replaceState(window.history.state, '', pathname.slice(0, -1) + search + hash)
+    }
+  }, [params])
+
   return [params, setParams] as const
 }

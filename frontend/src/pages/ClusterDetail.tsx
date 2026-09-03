@@ -162,7 +162,7 @@ export default function ClusterDetail() {
       </section>
 
       <section className="mt-4 flex flex-col gap-3">
-        <VideoPipeline clusterId={cluster.cluster_id} videoJob={video_job} canCreate={canCreateVideo} onChanged={() => load(true)} />
+        <VideoPipeline clusterId={cluster.cluster_id} videoJob={video_job} canCreate={canCreateVideo} factSheet={fact_sheet} onChanged={() => load(true)} />
       </section>
 
       <section className="mt-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">

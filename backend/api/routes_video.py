@@ -30,6 +30,14 @@ class UploadYoutubeRequest(BaseModel):
     channel_id: str | None = None
 
 
+class PreviewStoryPlanRequest(BaseModel):
+    # None (the default/omitted body) means "let ScriptPlanner pick
+    # automatically", same as before this existed. An empty list is a
+    # real, deliberate selection (the editor unchecked everything), not
+    # "no selection" -- so this must stay a plain None default, not [].
+    selected_fact_ids: list[str] | None = None
+
+
 def _service_error(exc: Exception, prefix: str) -> HTTPException:
     """Surfaces the upstream service's actual status/detail (e.g. vimo-ai's
     409 IDEMPOTENCY_KEY_REUSED when a cluster's video project already
@@ -145,12 +153,17 @@ def create_video_router(pipeline, db) -> APIRouter:
         return _stream_vimo_video(generation["vimo_project_id"], request, download)
 
     @router.post("/story-intelligence/clusters/{cluster_id}/video/preview")
-    def preview_story_plan(cluster_id: str):
+    def preview_story_plan(cluster_id: str, body: PreviewStoryPlanRequest = PreviewStoryPlanRequest()):
         """Step 7: build the StoryPlan (vimo-ai's actual input) and store it
         as a DRAFT for review -- does not submit anything yet. Mirrors
-        news-collection's web/app.py create-llm-input route."""
+        news-collection's web/app.py create-llm-input route.
+
+        body.selected_fact_ids, when given, is the editor's manual pick of
+        which fact sheet facts feed the StoryPlan (include/exclude only --
+        see VideoPublishService._generate_script_plan for why sentence text
+        itself is never editable here)."""
         try:
-            return MongoJSONResponse(publisher.build_preview(cluster_id))
+            return MongoJSONResponse(publisher.build_preview(cluster_id, selected_fact_ids=body.selected_fact_ids))
         except ClusterNotFound:
             raise HTTPException(404, "Cluster not found")
         except ValueError as exc:

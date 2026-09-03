@@ -1,9 +1,54 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { approveVideoScript, createVideo, getGeneratedVideoScript, getVideoFileUrl, listYoutubeChannels, previewStoryPlan, rebuildVideo, retryVideo, uploadYoutube } from '../api'
-import type { GeneratedVideoScript, VideoJob, YoutubeChannel } from '../types'
+import type { FactSheet, GeneratedVideoScript, LegacyFact, VideoJob, YoutubeChannel } from '../types'
 import ActionButton from './ActionButton'
 import LayerCard from './LayerCard'
+
+// Editor's include/exclude pick over the fact sheet before building the
+// StoryPlan -- select only, sentence text stays verbatim (see api.ts::
+// previewStoryPlan). Unchecking a fact removes it from ScriptPlanner's
+// candidate pool entirely; it never edits a fact's own text.
+function FactSelector({
+  factSheet,
+  excluded,
+  onToggle,
+}: {
+  factSheet: FactSheet
+  excluded: Set<string>
+  onToggle: (factId: string) => void
+}) {
+  const groups: { label: string; tone: string; facts: LegacyFact[] }[] = [
+    { label: 'Đã xác nhận', tone: 'text-green-700', facts: factSheet.confirmed_facts },
+    { label: 'Một nguồn', tone: 'text-amber-700', facts: factSheet.single_source_facts },
+  ]
+  if (factSheet.confirmed_facts.length === 0 && factSheet.single_source_facts.length === 0) {
+    return <p className="mt-3 text-xs text-gray-400">Fact sheet chưa có fact nào.</p>
+  }
+  return (
+    <div className="mt-3 max-h-64 space-y-3 overflow-auto rounded-lg border border-gray-200 bg-white p-2">
+      {groups.map(
+        (group) =>
+          group.facts.length > 0 && (
+            <div key={group.label}>
+              <p className={`text-[11px] font-semibold uppercase ${group.tone}`}>{group.label}</p>
+              {group.facts.map((fact) => (
+                <label key={fact.fact_id} className="mt-1 flex items-start gap-2 rounded px-1 py-0.5 text-xs hover:bg-gray-50">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={!excluded.has(fact.fact_id)}
+                    onChange={() => onToggle(fact.fact_id)}
+                  />
+                  <span className={excluded.has(fact.fact_id) ? 'text-gray-400 line-through' : 'text-gray-700'}>{fact.sentence}</span>
+                </label>
+              ))}
+            </div>
+          ),
+      )}
+    </div>
+  )
+}
 
 function ChannelPicker({ onUpload, label }: { onUpload: (channelId?: string) => Promise<unknown>; label: string }) {
   const [channels, setChannels] = useState<YoutubeChannel[] | null>(null)
@@ -41,14 +86,50 @@ function ChannelPicker({ onUpload, label }: { onUpload: (channelId?: string) => 
 
 const VIDEO_DONE_STATUSES: VideoJob['status'][] = ['VIDEO_READY', 'UPLOADING', 'UPLOAD_FAILED', 'PUBLISHED']
 
-export default function VideoPipeline({ clusterId, videoJob, canCreate, onChanged }: { clusterId: string; videoJob: VideoJob | null; canCreate: boolean; onChanged: () => void }) {
+export default function VideoPipeline({
+  clusterId,
+  videoJob,
+  canCreate,
+  factSheet,
+  onChanged,
+}: {
+  clusterId: string
+  videoJob: VideoJob | null
+  canCreate: boolean
+  factSheet: FactSheet | null
+  onChanged: () => void
+}) {
   const [generatedScript, setGeneratedScript] = useState<GeneratedVideoScript | null>(null)
   const [scriptError, setScriptError] = useState<string | null>(null)
+  const [excludedFactIds, setExcludedFactIds] = useState<Set<string>>(new Set())
   const status = videoJob?.status
   const hasPreview = Boolean(videoJob?.story_plan_preview)
   const videoDone = status !== undefined && VIDEO_DONE_STATUSES.includes(status)
   const videoInProgress = status === 'GENERATING'
   const videoBroke = status === 'VIDEO_FAILED'
+
+  // Reset the selection whenever the underlying fact sheet actually changes
+  // (a new revision, e.g. re-extracted facts) -- a stale exclusion set could
+  // silently drop a fact_id that no longer exists, or keep a fact excluded
+  // the editor never chose to exclude in this revision.
+  useEffect(() => {
+    setExcludedFactIds(new Set())
+  }, [factSheet?.revision])
+
+  function toggleFact(factId: string) {
+    setExcludedFactIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(factId)) next.delete(factId)
+      else next.add(factId)
+      return next
+    })
+  }
+
+  function selectedFactIds(): string[] | undefined {
+    if (!factSheet) return undefined
+    const all = [...factSheet.confirmed_facts, ...factSheet.single_source_facts].map((f) => f.fact_id)
+    return all.filter((id) => !excludedFactIds.has(id))
+  }
 
   useEffect(() => {
     // A script exists as soon as SCRIPT_GENERATION has succeeded, which
@@ -85,11 +166,17 @@ export default function VideoPipeline({ clusterId, videoJob, canCreate, onChange
           <div className={`rounded-lg border p-4 ${hasPreview ? 'border-green-200 bg-green-50/40' : 'border-gray-200'}`}>
             <p className="text-xs font-semibold uppercase text-gray-500">1. Vimo Input Review</p>
             <p className="mt-1 text-sm text-gray-700">Review StoryPlan, facts, sources và thời lượng trước khi gửi Vimo.</p>
+            {factSheet && (
+              <>
+                <p className="mt-3 text-[11px] font-medium text-gray-500">Chọn fact đưa vào Story (bỏ chọn để loại):</p>
+                <FactSelector factSheet={factSheet} excluded={excludedFactIds} onToggle={toggleFact} />
+              </>
+            )}
             <ActionButton
               className="mt-3"
               label={hasPreview ? 'Tạo lại Story' : 'Tạo Story'}
               pendingLabel="Đang build…"
-              onRun={() => previewStoryPlan(clusterId).then(onChanged)}
+              onRun={() => previewStoryPlan(clusterId, selectedFactIds()).then(onChanged)}
             />
             {!canCreate && <p className="mt-1 text-[11px] text-amber-600">Cần Fact Sheet trước.</p>}
             {videoJob?.story_plan_preview && (

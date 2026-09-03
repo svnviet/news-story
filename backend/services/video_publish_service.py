@@ -36,19 +36,36 @@ class VideoPublishService:
         self.publications = ClusterPublicationRepository(db)
         self.publications.ensure_indexes()
 
-    def _generate_script_plan(self, cluster_id):
+    def _generate_script_plan(self, cluster_id, *, selected_fact_ids=None):
         fact_sheet = self.pipeline.facts.repository.get_latest(cluster_id)
         if not fact_sheet:
             return None
-        return self.pipeline.script_planner.generate(fact_sheet)
+        if selected_fact_ids is None:
+            return self.pipeline.script_planner.generate(fact_sheet)
+        # Editor picked which facts to include (include/exclude only -- a
+        # fact's sentence must stay a verbatim citation for
+        # llm_fact_grounder.py's anti-hallucination guarantee to hold, so
+        # this filters the pool ScriptPlanner scores from rather than
+        # editing any fact's text). force=True: bypass the cache keyed on
+        # (fact_sheet_id, revision) alone, since it can't tell this
+        # selection apart from a prior auto-generated plan for the same
+        # fact_sheet -- this call's result becomes the new cached plan for
+        # that key, same as a normal regenerate.
+        selected = set(selected_fact_ids)
+        filtered_fact_sheet = {
+            **fact_sheet,
+            "confirmed_facts": [f for f in fact_sheet.get("confirmed_facts", []) if f["fact_id"] in selected],
+            "single_source_facts": [f for f in fact_sheet.get("single_source_facts", []) if f["fact_id"] in selected],
+        }
+        return self.pipeline.script_planner.generate(filtered_fact_sheet, force=True)
 
-    def build_preview(self, cluster_id):
+    def build_preview(self, cluster_id, *, selected_fact_ids=None):
         """Step 7: build the StoryPlan and store it as a DRAFT. Mirrors
         routes_video.py::preview_story_plan."""
         cluster = self.pipeline.clusters.get(cluster_id)
         if not cluster:
             raise ClusterNotFound(cluster_id)
-        script_plan = self._generate_script_plan(cluster_id)
+        script_plan = self._generate_script_plan(cluster_id, selected_fact_ids=selected_fact_ids)
         plan = story_plan_builder.build_story_plan(self.db, cluster, script_plan)
         return self.jobs.set_draft(cluster_id, plan, script_plan)
 
