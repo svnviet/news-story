@@ -126,6 +126,92 @@ def test_photo_caption_is_not_a_fact_or_timeline_milestone():
     assert resolved == []
 
 
+def test_fuzzy_merges_non_weather_paraphrases_from_different_publishers():
+    """_semantic_signature() only recognizes weather/region patterns, so most
+    cross-publisher paraphrases never share a fact_key and used to stay two
+    separate single_source facts even when they're clearly the same claim
+    worded differently. _merge_paraphrased_groups() should catch this pair
+    via Jaccard token overlap (same 0.65 threshold as _build_timeline)."""
+    published = datetime(2026, 8, 12, 23, tzinfo=timezone.utc)
+    facts = [
+        GroundedFact(
+            local_id="f1",
+            subject="",
+            predicate="",
+            value="Ngân hàng Nhà nước giữ nguyên lãi suất điều hành trong tháng 9.",
+            normalized_value="",
+            sentence="Ngân hàng Nhà nước giữ nguyên lãi suất điều hành trong tháng 9.",
+            source_item_ids=["a"],
+        ),
+        GroundedFact(
+            local_id="f2",
+            subject="",
+            predicate="",
+            value="Ngân hàng Nhà nước quyết định giữ nguyên lãi suất điều hành tháng 9.",
+            normalized_value="",
+            sentence="Ngân hàng Nhà nước quyết định giữ nguyên lãi suất điều hành tháng 9.",
+            source_item_ids=["b"],
+        ),
+    ]
+
+    resolved = FactResolutionService().resolve(
+        facts,
+        items_by_id={
+            "a": _item("a", "one", published),
+            "b": _item("b", "two", published),
+        },
+        cluster={
+            "canonical_title": "Ngân hàng Nhà nước điều hành lãi suất",
+            "first_published_at": published,
+        },
+    )
+
+    assert len(resolved) == 1
+    assert resolved[0].source_item_ids == ["a", "b"]
+    # The exact wording of whichever member is kept must remain verbatim --
+    # merging must never fabricate or blend text.
+    assert resolved[0].sentence in (facts[0].sentence, facts[1].sentence)
+
+
+def test_fuzzy_merge_never_collapses_genuinely_different_facts():
+    published = datetime(2026, 8, 12, 23, tzinfo=timezone.utc)
+    facts = [
+        GroundedFact(
+            local_id="f1",
+            subject="",
+            predicate="",
+            value="Chính phủ đề xuất tăng lương tối thiểu vùng từ ngày 1/7.",
+            normalized_value="",
+            sentence="Chính phủ đề xuất tăng lương tối thiểu vùng từ ngày 1/7.",
+            source_item_ids=["a"],
+        ),
+        GroundedFact(
+            local_id="f2",
+            subject="",
+            predicate="",
+            value="Bộ Tài chính đề xuất giảm thuế thu nhập doanh nghiệp.",
+            normalized_value="",
+            sentence="Bộ Tài chính đề xuất giảm thuế thu nhập doanh nghiệp.",
+            source_item_ids=["b"],
+        ),
+    ]
+
+    resolved = FactResolutionService().resolve(
+        facts,
+        items_by_id={
+            "a": _item("a", "one", published),
+            "b": _item("b", "two", published),
+        },
+        cluster={
+            "canonical_title": "Chính sách tài khoá và tiền lương",
+            "first_published_at": published,
+        },
+    )
+
+    assert len(resolved) == 2
+    assert {fact.source_item_ids[0] for fact in resolved} == {"a", "b"}
+
+
 def test_timeline_collapses_same_forecast_expressed_with_two_date_endpoints():
     facts = [
         {
