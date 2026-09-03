@@ -67,6 +67,9 @@ def test_matching_news_joins_the_cluster_already_bound_to_google_trend():
     cluster = db.story_clusters.find_one({"cluster_id": first["cluster_id"]})
     assert cluster["trend_keywords"] == ["cao tốc Long Thành"]
     assert cluster["google_trends"]["signal_score"] > 0
+    first_item = db.source_items.find_one({"_id": "a"})
+    assert first_item["trend_keywords"] == ["cao tốc Long Thành"]
+    assert "cao tốc Long Thành" in first_item["keywords"]
     assert (
         db.google_trend_matches.count_documents({"cluster_id": first["cluster_id"]})
         == 1
@@ -154,6 +157,9 @@ def test_backfill_from_news_items_links_an_already_clustered_article():
     )
     assert match is not None
     assert match["match_score"] == 1.0
+    item = db.source_items.find_one({"_id": "a"})
+    assert item["trend_keywords"] == ["Bão số 5"]
+    assert "Bão số 5" in item["keywords"]
 
 
 def test_backfill_from_news_items_is_a_noop_when_nothing_matches():

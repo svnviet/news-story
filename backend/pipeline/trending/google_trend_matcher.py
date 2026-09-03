@@ -67,6 +67,7 @@ class GoogleTrendMatcher:
                 continue
             trend_match = {"trend": trend, "score": 1.0, "matched_terms": []}
             self.record(trend_match, membership["cluster_id"], raw["_id"], clusters)
+            sources.add_trend_keyword(raw["_id"], trend["keyword"])
             linked += 1
         return linked
 

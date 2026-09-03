@@ -14,7 +14,10 @@ def _hashtag(text: str) -> str:
 
 
 def build_youtube_metadata(
-    job: dict, cta_link: str | None = None, trend_keywords: list[str] | None = None
+    job: dict,
+    cta_link: str | None = None,
+    article_keywords: list[str] | None = None,
+    trend_keywords: list[str] | None = None,
 ) -> tuple[str, list[str]]:
     """Each scene's headline as a short bullet (not the full narration --
     that made descriptions very long), an optional CTA line back to
@@ -39,7 +42,10 @@ def build_youtube_metadata(
     # Trend keywords are appended after editorial/script keywords so they
     # enrich every upload platform without displacing the reviewed metadata.
     candidate_tags = (
-        ([category] if category else []) + keywords + list(trend_keywords or [])
+        ([category] if category else [])
+        + keywords
+        + list(article_keywords or [])
+        + list(trend_keywords or [])
     )
 
     tags, seen, total_length = [], set(), 0

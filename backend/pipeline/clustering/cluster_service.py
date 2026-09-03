@@ -131,6 +131,7 @@ class ClusterService:
         trend_match = self.google_trends.best_trend(item)
         if trend_match:
             self.google_trends.record(trend_match, cluster_id, item.id, self.clusters)
+            self.sources.add_trend_keyword(item.id, trend_match["trend"]["keyword"])
         return {
             "cluster_id": cluster_id,
             "cluster_action": action,

@@ -26,6 +26,22 @@ class SourceItemRepository:
     def get_by_canonical_url(self, canonical_url):
         return self.collection.find_one({"canonical_url": canonical_url})
 
+    def add_trend_keyword(self, item_id, keyword):
+        """Keep the audited trend signal and public/search keywords in sync."""
+        keyword = (keyword or "").strip()
+        if not keyword:
+            return self.get(item_id)
+        self.collection.update_one(
+            {"_id": mongo_id(item_id)},
+            {
+                "$addToSet": {
+                    "keywords": keyword,
+                    "trend_keywords": keyword,
+                }
+            },
+        )
+        return self.get(item_id)
+
     def list_unclustered(self, memberships, limit=100):
         """Select recent unclustered items fairly across publishers.
 

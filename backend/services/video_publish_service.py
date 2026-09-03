@@ -218,7 +218,10 @@ class VideoPublishService:
 
         cta_link = self.pipeline.build_youtube_cta_link(cluster_id)
         description, tags = build_youtube_metadata(
-            job, cta_link=cta_link, trend_keywords=cluster.get("trend_keywords") or []
+            job,
+            cta_link=cta_link,
+            article_keywords=cluster.get("keywords") or [],
+            trend_keywords=cluster.get("trend_keywords") or [],
         )
 
         publication = self.publications.reserve(

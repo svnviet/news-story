@@ -48,3 +48,16 @@ def test_trend_keywords_are_appended_to_platform_tags_without_replacing_script_k
     assert tags[:2] == ["phap-luat", "ha-noi"]
     assert "cao tốc Long Thành" in tags
     assert tags.count("ha-noi") == 1
+
+
+def test_article_and_trend_keywords_are_both_uploaded_without_duplicates():
+    _, tags = build_youtube_metadata(
+        _job(),
+        article_keywords=["VinFuture", "trí tuệ nhân tạo"],
+        trend_keywords=["TIME100 AI", "VinFuture"],
+    )
+
+    assert "VinFuture" in tags
+    assert "trí tuệ nhân tạo" in tags
+    assert "TIME100 AI" in tags
+    assert tags.count("VinFuture") == 1
