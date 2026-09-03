@@ -20,7 +20,6 @@ from settings.config import (
     CLUSTER_SIZE_RAMP_MAX,
     CLUSTER_SIZE_RAMP_START_COUNT,
     CLUSTER_SIZE_RAMP_STEP,
-    GOOGLE_TRENDS_WEIGHT,
     REVIEW_THRESHOLD,
 )
 from settings.exceptions import ClusterNotFound, SourceItemNotFound
@@ -90,39 +89,21 @@ class ClusterService:
         if not raw:
             raise SourceItemNotFound(str(source_item_id))
         item = self.enrich(raw)
-        trend_match = self.google_trends.best_trend(item)
-        trend_cluster_matches = []
-        if trend_match:
-            for trend_cluster_id in self.google_trends.cluster_ids(
-                trend_match["trend"]["trend_id"]
-            ):
-                candidate = self.find_matching_cluster(
-                    item, cluster_id=trend_cluster_id
-                )
-                if not candidate:
-                    continue
-                candidate["organic_score"] = candidate["score"]
-                candidate["google_trends_score"] = trend_match["score"]
-                candidate["score"] = round(
-                    (1 - GOOGLE_TRENDS_WEIGHT) * candidate["organic_score"]
-                    + GOOGLE_TRENDS_WEIGHT * trend_match["score"],
-                    4,
-                )
-                candidate["reason_codes"] = sorted(
-                    set(candidate["reason_codes"] + ["GOOGLE_TREND_MATCH"])
-                )
-                if (
-                    candidate["organic_score"] >= REVIEW_THRESHOLD
-                    and candidate["score"]
-                    >= self._size_scaled_merge_threshold(candidate["member_count"] + 1)
-                    and candidate["auto_merge_eligible"]
-                ):
-                    trend_cluster_matches.append(candidate)
-        match = (
-            max(trend_cluster_matches, key=lambda candidate: candidate["score"])
-            if trend_cluster_matches
-            else self.find_matching_cluster(item)
-        )
+
+        # Clustering is organic-similarity-only (title/entity/time/content,
+        # see find_matching_cluster/similarity_calculator.py) -- a shared
+        # trending search keyword is popularity, not evidence two articles
+        # describe the same event ("tiết kiệm" matches lãi suất/mua vàng/trả
+        # nợ mua nhà clusters alike). This used to blend
+        # (1-GOOGLE_TRENDS_WEIGHT)*organic + GOOGLE_TRENDS_WEIGHT*trend_score
+        # into the merge decision itself, which could push two
+        # only-loosely-related articles over the merge bar just because
+        # both matched the same trend. Google Trends still boosts
+        # ranking (trend_calculator.py blends it into trend.score
+        # separately), still supplies keywords/tags at upload and the
+        # review UI (record() below) -- just never decides cluster
+        # membership.
+        match = self.find_matching_cluster(item)
         merge_threshold = (
             self._size_scaled_merge_threshold(match["member_count"] + 1)
             if match
@@ -147,6 +128,7 @@ class ClusterService:
             cluster = self.create_cluster(item)
             action, cluster_id = "created", cluster["cluster_id"]
         self.recalculate_cluster_metadata(cluster_id)
+        trend_match = self.google_trends.best_trend(item)
         if trend_match:
             self.google_trends.record(trend_match, cluster_id, item.id, self.clusters)
         return {

@@ -58,8 +58,12 @@ def test_matching_news_joins_the_cluster_already_bound_to_google_trend():
     first = service.process_source_item("a")
     second = service.process_source_item("b")
 
+    # These two headlines are genuinely the same event (organic similarity
+    # alone clears the merge bar) -- the trend tie is incidental here, not
+    # what caused the merge. See test_trend_match_alone_never_merges_
+    # organically_dissimilar_articles below for the case that used to be
+    # a false-positive merge.
     assert second["cluster_id"] == first["cluster_id"]
-    assert "GOOGLE_TREND_MATCH" in second["mapping_evidence"]["reason_codes"]
     cluster = db.story_clusters.find_one({"cluster_id": first["cluster_id"]})
     assert cluster["trend_keywords"] == ["cao tốc Long Thành"]
     assert cluster["google_trends"]["signal_score"] > 0
@@ -67,6 +71,49 @@ def test_matching_news_joins_the_cluster_already_bound_to_google_trend():
         db.google_trend_matches.count_documents({"cluster_id": first["cluster_id"]})
         == 1
     )
+
+
+def test_trend_match_alone_never_merges_organically_dissimilar_articles():
+    """Regression: a shared trending keyword ("tiết kiệm") used to blend
+    30% into the merge score (settings.config.GOOGLE_TRENDS_WEIGHT), which
+    could push two only-loosely-related articles over the merge bar just
+    because both matched the same trend -- e.g. "tiết kiệm" legitimately
+    ties to lãi suất ngân hàng, mua vàng, and trả nợ mua nhà clusters alike,
+    none of which are the same event. Clustering must now be organic-
+    similarity-only; Google Trends still records/boosts ranking regardless."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    db.google_trends.insert_one(
+        {
+            "trend_id": "trend-tiet-kiem",
+            "keyword": "tiết kiệm",
+            "keyword_key": "tiết kiệm",
+            "geo": "VN",
+            "approx_traffic_value": 50_000,
+            "started_at": datetime.now(timezone.utc),
+            "active": True,
+        }
+    )
+    db.source_items.insert_many(
+        [
+            _source("a", "vnexpress", "Lãi suất tiết kiệm ngân hàng tăng mạnh dịp cuối năm"),
+            _source("b", "tuoitre", "Mẹo tiết kiệm điện nước cho gia đình trẻ mùa hè"),
+        ]
+    )
+    service = ClusterService(
+        SourceItemRepository(db), ClusterRepository(db), MembershipRepository(db)
+    )
+
+    first = service.process_source_item("a")
+    second = service.process_source_item("b")
+
+    # Same trending keyword, unrelated events -- must land in separate
+    # clusters despite both being tagged with the "tiết kiệm" trend.
+    assert second["cluster_id"] != first["cluster_id"]
+    first_cluster = db.story_clusters.find_one({"cluster_id": first["cluster_id"]})
+    second_cluster = db.story_clusters.find_one({"cluster_id": second["cluster_id"]})
+    assert first_cluster["trend_keywords"] == ["tiết kiệm"]
+    assert second_cluster["trend_keywords"] == ["tiết kiệm"]
 
 
 def test_backfill_from_news_items_links_an_already_clustered_article():
