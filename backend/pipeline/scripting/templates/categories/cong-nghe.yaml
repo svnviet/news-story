@@ -2,6 +2,11 @@
 # product/research contribution without turning announcements into claims.
 category_id: cong-nghe
 sections:
+  hook:
+    instruction: >
+      Nêu ngay công nghệ, sản phẩm hoặc thành tựu đáng chú ý nhất trong
+      một câu, tối đa khoảng 15 từ. Không dùng khung "diễn biến mới" cho
+      một công bố/thành tựu đã hoàn tất -- nêu thẳng sự việc.
   key_details:
     instruction: >
       Ưu tiên công nghệ, sản phẩm, tổ chức hoặc nhà nghiên cứu liên quan và

@@ -3,6 +3,10 @@
 # states.
 category_id: the-gioi
 sections:
+  hook:
+    instruction: >
+      Nêu ngay diễn biến quốc tế đáng chú ý nhất trong một câu, tối đa
+      khoảng 15 từ, nêu rõ quốc gia/bên liên quan chính.
   key_details:
     instruction: >
       Ưu tiên các bên liên quan, biện pháp được thực hiện và phản ứng

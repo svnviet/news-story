@@ -2,6 +2,10 @@
 # quote-priority framing.
 category_id: giai-tri
 sections:
+  hook:
+    instruction: >
+      Nêu ngay chi tiết hoặc phát biểu đáng chú ý nhất trong một câu, tối
+      đa khoảng 15 từ, giữ giọng cuốn hút nhưng không giật gân sai sự thật.
   key_details:
     instruction: >
       Ưu tiên chi tiết đáng chú ý và phản ứng công chúng. Phân biệt rõ tin

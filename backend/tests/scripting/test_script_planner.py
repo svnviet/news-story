@@ -2,6 +2,7 @@ from unittest.mock import Mock
 
 import mongomock
 from pipeline.scripting.script_planner import ScriptPlanner
+from pipeline.scripting.script_template import ScriptTemplateLoader
 from repositories.script_plan_repository import ScriptPlanRepository
 
 
@@ -231,6 +232,22 @@ def test_category_overlay_changes_instruction_not_wording():
         s for s in the_thao_plan["sections"] if s["section"] == "main_event"
     )["items"][0]["sentence_raw"]
     assert base_sentence == the_thao_sentence
+
+
+def test_every_category_overlay_defines_its_own_hook_instruction():
+    """Regression: hook used to be the one section every category overlay
+    left un-overridden (by convention, not a code limit -- ScriptTemplateLoader
+    merges whatever section keys an overlay defines), so a product-launch
+    cluster in kinh-doanh/cong-nghe got the generic "diễn biến mới" framing
+    meant for developing news. Every category now defines its own hook."""
+    categories = [
+        "cong-nghe", "giai-tri", "giao-duc", "kinh-doanh", "phap-luat",
+        "suc-khoe", "tam-su", "the-gioi", "the-thao", "thoi-su", "y-kien",
+    ]
+    loader = ScriptTemplateLoader()
+    for category_id in categories:
+        overlay_hook = loader.load("short-news", category_id)["sections"]["hook"]["instruction"]
+        assert overlay_hook.strip(), f"{category_id} has no hook instruction"
 
 
 def test_unknown_category_falls_back_to_base_silently():

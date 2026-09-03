@@ -3,6 +3,10 @@
 # settled fact.
 category_id: y-kien
 sections:
+  hook:
+    instruction: >
+      Nêu ngay quan điểm hoặc nhận định đáng chú ý nhất trong một câu, tối
+      đa khoảng 15 từ, nêu rõ đây là ý kiến chứ không phải kết luận.
   key_details:
     instruction: >
       Trình bày rõ đây là quan điểm/nhận định, không phải kết luận đã được

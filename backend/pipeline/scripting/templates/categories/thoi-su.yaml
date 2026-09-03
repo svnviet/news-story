@@ -2,6 +2,15 @@
 # context priority (thoi-su is the default/catch-all category).
 category_id: thoi-su
 sections:
+  # Matches the base template's hook almost verbatim (thoi-su is the
+  # default/catch-all, closest to the base framing already) -- kept
+  # explicit here rather than omitted so every category overlay covers
+  # hook consistently.
+  hook:
+    instruction: >
+      Nêu ngay diễn biến mới hoặc đáng chú ý nhất trong một câu, tối đa
+      khoảng 15 từ. Không dùng khung mở đầu chung chung kiểu "đang được
+      nhiều báo đài quan tâm".
   key_details:
     instruction: >
       Ưu tiên phạm vi tác động, đối tượng liên quan và phản hồi của cơ quan

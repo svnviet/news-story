@@ -2,6 +2,10 @@
 # result-first framing.
 category_id: the-thao
 sections:
+  hook:
+    instruction: >
+      Nêu ngay kết quả hoặc khoảnh khắc đáng chú ý nhất trong một câu, tối
+      đa khoảng 15 từ, giữ đúng tỷ số/tên cầu thủ, nhịp nhanh.
   key_details:
     instruction: >
       Ưu tiên kết quả, khoảnh khắc quyết định và thành tích nổi bật. Giữ

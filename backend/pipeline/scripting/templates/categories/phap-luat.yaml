@@ -2,6 +2,11 @@
 # high attribution strictness.
 category_id: phap-luat
 sections:
+  hook:
+    instruction: >
+      Nêu ngay diễn biến pháp lý đáng chú ý nhất trong một câu, tối đa
+      khoảng 15 từ, giữ đúng trạng thái tố tụng -- không quy kết có tội
+      trước khi có kết luận chính thức.
   key_details:
     instruction: >
       Giữ đúng trạng thái tố tụng (bị điều tra/bị khởi tố/bị bắt/bị truy tố/

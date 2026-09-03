@@ -3,6 +3,10 @@
 # not presented as hard news fact.
 category_id: tam-su
 sections:
+  hook:
+    instruction: >
+      Mở đầu bằng tình huống hoặc cảm xúc chính của câu chuyện trong một
+      câu, tối đa khoảng 15 từ, giữ giọng kể gần gũi thay vì khung tin tức.
   key_details:
     instruction: >
       Ưu tiên diễn biến câu chuyện theo trình tự dễ theo dõi, giữ giọng kể

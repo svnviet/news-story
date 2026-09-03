@@ -3,6 +3,10 @@
 # causation.
 category_id: suc-khoe
 sections:
+  hook:
+    instruction: >
+      Nêu ngay phát hiện hoặc khuyến cáo y tế đáng chú ý nhất trong một
+      câu, tối đa khoảng 15 từ, không phóng đại mức độ nguy hiểm.
   key_details:
     instruction: >
       Ưu tiên dữ liệu/phát hiện đã xác nhận chính thức. Phân biệt kết quả

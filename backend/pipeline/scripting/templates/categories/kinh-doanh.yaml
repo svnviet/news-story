@@ -2,6 +2,11 @@
 # number-priority framing.
 category_id: kinh-doanh
 sections:
+  hook:
+    instruction: >
+      Nêu ngay thông tin, con số hoặc sản phẩm đáng chú ý nhất trong một
+      câu, tối đa khoảng 15 từ. Không dùng khung "diễn biến mới" nếu đây
+      là tin ra mắt/công bố theo lịch, không phải sự vụ đang phát triển.
   key_details:
     instruction: >
       Ưu tiên số liệu, tỷ lệ, quy mô và so sánh. Phân biệt rõ dự báo với
