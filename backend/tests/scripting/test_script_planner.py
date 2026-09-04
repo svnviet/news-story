@@ -114,6 +114,49 @@ def test_current_directive_beats_generic_corroborated_supporting_detail_as_main_
     assert main["certainty"] == "single_source"
 
 
+def test_main_event_prefers_shorter_candidate_over_verbatim_padded_sentence():
+    """Regression for cluster ce9e95cc: a 50+ word verbatim sentence loaded
+    with titles/appositions ("Ngày 3/9, tại trụ sở... Phó Bí thư Thường
+    trực Đảng ủy, Phó tổng Thanh tra...") used to win main_event purely on
+    priority score, even though ScriptPlanner._fit_duration_budget() can
+    never trim main_event afterward (it's absent from REMOVABLE_SECTIONS) --
+    so the long sentence alone ate most of the ~30s budget and starved every
+    other section, even when a materially shorter confirmed fact said the
+    same thing with equal title coverage."""
+    title = "Thanh tra Chính phủ tiếp nhận 9 sĩ quan công an biệt phái"
+    long_sentence = (
+        "Ngày 3 tháng 9, tại trụ sở cơ quan Thanh tra Chính phủ ở Hà Nội, "
+        "ông Phó Tổng Thanh tra Chính phủ đã chủ trì một hội nghị công bố "
+        "quyết định tiếp nhận 9 sĩ quan Công an Nhân dân biệt phái về công "
+        "tác tại Thanh tra Chính phủ theo đúng quy định của Đảng và Nhà nước."
+    )
+    short_sentence = "Thanh tra Chính phủ tiếp nhận 9 sĩ quan Công an Nhân dân biệt phái."
+    data = sheet(
+        event={"title": title, "started_at": "3/9", "category_id": None},
+        confirmed_facts=[
+            {
+                "fact_id": "long",
+                "sentence": long_sentence,
+                "priority": {"score": 0.75},
+                "citation_source_item_ids": ["a", "b"],
+            },
+            {
+                "fact_id": "short",
+                "sentence": short_sentence,
+                "priority": {"score": 0.6},
+                "citation_source_item_ids": ["c", "d"],
+            },
+        ],
+    )
+
+    plan = ScriptPlanner().build(data)
+    main = next(
+        section for section in plan["sections"] if section["section"] == "main_event"
+    )["items"][0]
+
+    assert main["fact_id"] == "short"
+
+
 def test_explanation_certainty_splits_attributed_vs_single_source():
     data = sheet(
         single_source_facts=[

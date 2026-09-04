@@ -9,6 +9,22 @@ from .vietnamese_time_formatter import VietnameseTimeFormatter
 # trimmer a huge key_details list it then has to chew through one by one.
 KEY_DETAILS_FALLBACK_COUNT = 4
 
+# main_event's own instruction caps it at "~20 từ" for the eventual writer,
+# but _main_event_score() used to only compare length as a last-resort
+# tiebreaker between otherwise-equal scores -- which in practice never
+# fires, since score is a float. A verbatim source sentence loaded with
+# titles/appositions (e.g. "Ngày 3/9, tại trụ sở..., Phó Bí thư Thường trực
+# Đảng ủy, Phó tổng Thanh tra...") could run 50-100+ words and still win on
+# title overlap alone, then get selected as main_event -- which
+# ScriptPlanner._fit_duration_budget() can never trim away (main_event is
+# deliberately absent from REMOVABLE_SECTIONS), so it eats most or all of
+# the ~30s budget by itself and starves every other section. Penalize excess
+# length directly in the score instead, so a shorter corroborated candidate
+# saying the same thing wins when one exists -- without hard-excluding the
+# long sentence outright when it's genuinely the only viable candidate.
+MAIN_EVENT_LENGTH_PENALTY_THRESHOLD_WORDS = 22
+MAIN_EVENT_LENGTH_PENALTY_PER_WORD = 0.015
+
 
 class ScriptContextBuilder:
     def __init__(self):
@@ -127,6 +143,11 @@ class ScriptContextBuilder:
             )
         ):
             score -= 0.35
+        word_count = len(sentence.split())
+        if word_count > MAIN_EVENT_LENGTH_PENALTY_THRESHOLD_WORDS:
+            score -= (
+                word_count - MAIN_EVENT_LENGTH_PENALTY_THRESHOLD_WORDS
+            ) * MAIN_EVENT_LENGTH_PENALTY_PER_WORD
         return (score, overlap, -len(sentence))
 
     @staticmethod
