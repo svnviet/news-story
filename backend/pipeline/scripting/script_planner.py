@@ -160,7 +160,9 @@ class ScriptPlanner:
             max_seconds=duration_cfg.get("max_seconds"),
             words_per_second=self._effective_words_per_second(),
         )
-        ctx = self.context_builder.build(fact_sheet)
+        ctx = self.context_builder.build(
+            fact_sheet, words_per_second=validator.WORDS_PER_SECOND
+        )
         excluded = []
 
         def _capped(role, facts, certainty_fn):

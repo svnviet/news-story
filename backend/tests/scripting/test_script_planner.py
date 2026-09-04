@@ -157,6 +157,52 @@ def test_main_event_prefers_shorter_candidate_over_verbatim_padded_sentence():
     assert main["fact_id"] == "short"
 
 
+def test_main_event_never_picks_a_headline_echo_over_a_real_sentence():
+    """Regression for clusters c2b08855/3707aa2f/120cbea1/b8a2c3b7/d3bef931:
+    EvidenceUnitBuilder feeds an article's own title_raw into fact
+    extraction as a section alongside summary/body (see
+    fact_sheet_service.py._build_evidence_units), so an article's headline
+    can itself become a "fact" -- verbatim, near-total title overlap by
+    construction, and short. The length-preference fix above made this
+    worse on its own: a headline clears the no-penalty time budget easily,
+    while a genuine, longer body sentence carrying real information got
+    penalized for its length instead. A headline-echo candidate must lose
+    to a real sentence regardless of overlap or brevity -- detected via
+    EvidenceUnitBuilder's own sentence segmentation, which only ever splits
+    on terminal punctuation, so a genuine extracted sentence always ends
+    with one and a Vietnamese headline conventionally never does."""
+    title = "Bắt tạm giam Thứ trưởng Bộ Y tế Trần Văn Thuấn"
+    headline_echo = "Bắt tạm giam Thứ trưởng Bộ Y tế Trần Văn Thuấn"
+    real_sentence = (
+        "Cơ quan điều tra khởi tố và bắt tạm giam ông Trần Văn Thuấn, "
+        "Thứ trưởng Bộ Y tế, về tội nhận hối lộ."
+    )
+    data = sheet(
+        event={"title": title, "started_at": "2/9", "category_id": None},
+        confirmed_facts=[
+            {
+                "fact_id": "headline",
+                "sentence": headline_echo,
+                "priority": {"score": 0.6},
+                "citation_source_item_ids": ["a"],
+            },
+            {
+                "fact_id": "real",
+                "sentence": real_sentence,
+                "priority": {"score": 0.6},
+                "citation_source_item_ids": ["b"],
+            },
+        ],
+    )
+
+    plan = ScriptPlanner().build(data)
+    main = next(
+        section for section in plan["sections"] if section["section"] == "main_event"
+    )["items"][0]
+
+    assert main["fact_id"] == "real"
+
+
 def test_explanation_certainty_splits_attributed_vs_single_source():
     data = sheet(
         single_source_facts=[

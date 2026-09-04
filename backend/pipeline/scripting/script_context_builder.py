@@ -1,5 +1,6 @@
 from pipeline.facts.fact_quality_validator import FactQualityValidator
 
+from .duration_validator import ScriptDurationValidator
 from .vietnamese_time_formatter import VietnameseTimeFormatter
 
 
@@ -22,8 +23,38 @@ KEY_DETAILS_FALLBACK_COUNT = 4
 # length directly in the score instead, so a shorter corroborated candidate
 # saying the same thing wins when one exists -- without hard-excluding the
 # long sentence outright when it's genuinely the only viable candidate.
-MAIN_EVENT_LENGTH_PENALTY_THRESHOLD_WORDS = 22
-MAIN_EVENT_LENGTH_PENALTY_PER_WORD = 0.015
+#
+# Threshold/penalty are in SECONDS, not raw words -- word count alone isn't
+# the thing that actually consumes the duration budget, estimated speaking
+# time is. vimo-ai's speaking_rate is configurable and has changed before
+# (fixed 2.2 wps -> ~3.25 wps at speaking_rate=1.3, see
+# ScriptPlanner._effective_words_per_second/short-news.yaml's own history of
+# this exact bug). A fixed word threshold silently drifts out of sync with
+# reality every time that rate changes; scoring off estimated_seconds (word
+# count / the same words_per_second _fit_duration_budget() actually uses)
+# stays correct automatically.
+MAIN_EVENT_LENGTH_PENALTY_THRESHOLD_SECONDS = 6.5
+MAIN_EVENT_LENGTH_PENALTY_PER_SECOND = 0.05
+
+# Known, previously-deferred issue (see project memory "script-quality-
+# open-issues", finding #1, 2026-08-29): EvidenceUnitBuilder feeds a
+# `("title", item.get("title_raw", ""))` section into fact extraction
+# alongside summary/body (fact_sheet_service.py._build_evidence_units), so
+# an article's own headline can itself become a "fact" -- short, near-
+# total title-token overlap by construction, and previously already prone
+# to winning main_event/hook on overlap alone. The length penalty above
+# made this worse, not better: headline text is exactly the kind of short,
+# punchy phrase that clears the no-penalty zone easily, while a genuine
+# body sentence carrying real information (date, attribution, numbers)
+# naturally runs longer and got penalized for it -- optimizing for brevity
+# over substance, backwards from what a coherent main_event needs.
+# EvidenceUnitBuilder's own sentence segmentation only ever splits on
+# `[.!?]` (_SENTENCE_BOUNDARY), so every genuinely extracted body sentence
+# ends with terminal punctuation; Vietnamese headlines conventionally never
+# carry one. This is a far more precise headline-echo signal than title
+# overlap or length ever were -- it doesn't fire on short-but-complete
+# sentences that legitimately end with a period.
+MAIN_EVENT_HEADLINE_ECHO_PENALTY = 1.5
 
 
 class ScriptContextBuilder:
@@ -31,7 +62,13 @@ class ScriptContextBuilder:
         self.time_formatter = VietnameseTimeFormatter()
         self.quality = FactQualityValidator()
 
-    def build(self, fact_sheet: dict, content_context: dict | None = None) -> dict:
+    def build(
+        self,
+        fact_sheet: dict,
+        content_context: dict | None = None,
+        words_per_second: float | None = None,
+    ) -> dict:
+        words_per_second = words_per_second or ScriptDurationValidator.WORDS_PER_SECOND
         source_names = {
             str(s["source_item_id"]): s["source_id"]
             for s in fact_sheet.get("source_summary", [])
@@ -54,7 +91,7 @@ class ScriptContextBuilder:
             main_event = max(
                 candidates,
                 key=lambda fact: self._main_event_score(
-                    fact, event.get("title", ""), fact in confirmed
+                    fact, event.get("title", ""), fact in confirmed, words_per_second
                 ),
             )
             key_details = [fact for fact in confirmed if fact is not main_event]
@@ -110,7 +147,7 @@ class ScriptContextBuilder:
 
     @classmethod
     def _main_event_score(
-        cls, fact: dict, event_title: str, confirmed: bool
+        cls, fact: dict, event_title: str, confirmed: bool, words_per_second: float
     ) -> tuple[float, float, int]:
         sentence = str(fact.get("sentence") or "")
         normalized_sentence = cls._normalize(sentence)
@@ -143,11 +180,13 @@ class ScriptContextBuilder:
             )
         ):
             score -= 0.35
-        word_count = len(sentence.split())
-        if word_count > MAIN_EVENT_LENGTH_PENALTY_THRESHOLD_WORDS:
+        estimated_seconds = len(sentence.split()) / words_per_second
+        if estimated_seconds > MAIN_EVENT_LENGTH_PENALTY_THRESHOLD_SECONDS:
             score -= (
-                word_count - MAIN_EVENT_LENGTH_PENALTY_THRESHOLD_WORDS
-            ) * MAIN_EVENT_LENGTH_PENALTY_PER_WORD
+                estimated_seconds - MAIN_EVENT_LENGTH_PENALTY_THRESHOLD_SECONDS
+            ) * MAIN_EVENT_LENGTH_PENALTY_PER_SECOND
+        if not sentence.rstrip().endswith((".", "!", "?", "…")):
+            score -= MAIN_EVENT_HEADLINE_ECHO_PENALTY
         return (score, overlap, -len(sentence))
 
     @staticmethod
