@@ -8,6 +8,7 @@ export const SLOT_TONE: Record<AutoPublishSlotStatus, BadgeTone> = {
   uploading: 'blue',
   published: 'green',
   failed: 'red',
+  missed: 'gray',
 }
 
 export const SLOT_LABEL: Record<AutoPublishSlotStatus, string> = {
@@ -17,6 +18,7 @@ export const SLOT_LABEL: Record<AutoPublishSlotStatus, string> = {
   uploading: 'Đang đăng YouTube',
   published: 'Đã đăng',
   failed: 'Lỗi',
+  missed: 'Đã lỡ giờ',
 }
 
 // Slots already arrive sorted date desc, slot_time desc (see routes_auto_publish.py) --

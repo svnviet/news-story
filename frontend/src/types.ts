@@ -192,6 +192,7 @@ export interface VideoJob {
   upload_status?: string
   youtube_url?: string
   story_plan_preview?: Record<string, unknown> | null
+  template_id?: string | null
 }
 
 export interface StoryGeneration {
@@ -316,6 +317,7 @@ export interface DashboardResponse {
 export interface AvailableTemplate {
   template_id: string
   name: string
+  duration?: { preferred_seconds: number; min_seconds: number; max_seconds: number }
 }
 
 // A schedule is fully self-contained -- no separate master enabled switch
@@ -353,6 +355,7 @@ export type AutoPublishSlotStatus =
   | 'uploading'
   | 'published'
   | 'failed'
+  | 'missed'
 
 export interface AutoPublishSlot {
   _id: string

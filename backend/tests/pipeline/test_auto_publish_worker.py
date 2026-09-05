@@ -9,13 +9,27 @@ topical consistency within itself."""
 from datetime import datetime, timezone
 
 import mongomock
-from pipeline.auto_publish.worker import AutoPublishWorker
+from pipeline.auto_publish.worker import VN_TZ, AutoPublishWorker
 from repositories import (
     AutoPublishScheduleRepository,
     AutoPublishSlotRepository,
     ensure_indexes,
 )
 from services.story_api_services import StoryApiServices
+
+# Fixed reference "now" for every test below (passed explicitly to
+# worker.run(now_vn=...)) instead of relying on the real wall clock.
+# _select_and_start() now blocks a slot whose clock time has already
+# passed (see worker.py) -- a slot_time of "00:00" (this file's old
+# default, always in the past by the time a test actually runs) would
+# never even start generating under that rule. Tests that need a slot to
+# both start generating *and* be immediately upload-eligible use a
+# slot_time equal to _NOW itself: not blocked as "already passed" (not
+# strictly after) and not blocked as "too early" (LEAD_TIME), while
+# _maybe_upload's `now_vn < slot_at` is also false, so upload proceeds
+# without needing to fast-forward the clock between run() calls.
+_NOW = datetime(2026, 1, 1, 9, 0, tzinfo=VN_TZ)
+_NOW_HHMM = _NOW.strftime("%H:%M")
 
 
 def _seed_eligible_cluster(db):
@@ -76,7 +90,7 @@ def _seed_eligible_cluster(db):
 
 def _enable_publisher(
     db,
-    slot_time="00:00",
+    slot_time=_NOW_HHMM,
     *,
     channel_id="channel-1",
     platform="youtube",
@@ -147,26 +161,26 @@ def test_full_lifecycle_across_ticks(monkeypatch):
     _enable_publisher(db)
     worker, pipeline = _build_worker(db, monkeypatch)
 
-    first = worker.run()
+    first = worker.run(now_vn=_NOW)
     assert first["generation_started"] == 1
     slot = db.auto_publish_slots.find_one({})
     assert slot["status"] == "generating"
     assert slot["cluster_id"] == "cluster-1"
     assert pipeline.video_jobs.get("cluster-1")["status"] == "GENERATING"
 
-    second = worker.run()  # vimo project reports COMPLETED -- generating -> ready
+    second = worker.run(now_vn=_NOW)  # vimo project reports COMPLETED -- generating -> ready
     assert second["published"] == 0
     slot = db.auto_publish_slots.find_one({})
     assert slot["status"] == "ready"
     assert pipeline.video_jobs.get("cluster-1")["status"] == "VIDEO_READY"
 
-    third = worker.run()  # past slot time (00:00) -- ready -> uploading
+    third = worker.run(now_vn=_NOW)  # slot time reached (== _NOW) -- ready -> uploading
     assert third["uploads_started"] == 1
     slot = db.auto_publish_slots.find_one({})
     assert slot["status"] == "uploading"
     assert pipeline.video_jobs.get("cluster-1")["status"] == "UPLOADING"
 
-    fourth = worker.run()  # yb-integration reports PUBLISHED
+    fourth = worker.run(now_vn=_NOW)  # yb-integration reports PUBLISHED
     assert fourth["published"] == 1
     slot = db.auto_publish_slots.find_one({})
     assert slot["status"] == "published"
@@ -201,8 +215,8 @@ def test_check_generation_approves_from_media_ready_not_just_script_ready(monkey
     )
     monkeypatch.setattr(pipeline.vimo_client, "get_script", lambda project_id: None)
 
-    worker.run()  # pending_selection -> generating
-    worker.run()  # generating: sees MEDIA_READY, not yet approved -> must approve
+    worker.run(now_vn=_NOW)  # pending_selection -> generating
+    worker.run(now_vn=_NOW)  # generating: sees MEDIA_READY, not yet approved -> must approve
 
     assert approve_calls == ["vimo-project-1"]
 
@@ -247,8 +261,8 @@ def test_run_is_idempotent_when_ticked_twice_without_state_change(monkeypatch):
         )[1],
     )
 
-    worker.run()
-    worker.run()  # still "generating" (video_status is a non-terminal, non-COMPLETED status)
+    worker.run(now_vn=_NOW)
+    worker.run(now_vn=_NOW)  # still "generating" (video_status is a non-terminal, non-COMPLETED status)
 
     assert len(calls) == 1
     assert db.auto_publish_slots.find_one({})["status"] == "generating"
@@ -289,10 +303,37 @@ def test_no_eligible_cluster_leaves_slot_pending_for_retry(monkeypatch):
     _enable_publisher(db)  # no cluster seeded at all
     worker, _pipeline = _build_worker(db, monkeypatch)
 
-    counters = worker.run()
+    counters = worker.run(now_vn=_NOW)
 
     assert counters["generation_started"] == 0
     assert db.auto_publish_slots.find_one({})["status"] == "pending_selection"
+
+
+def test_generation_is_skipped_for_a_slot_time_already_passed_today(monkeypatch):
+    """Enabling a schedule (or the worker's first tick of the day) after a
+    slot's own clock time has already passed must not "catch up" by
+    generating/publishing for it late -- e.g. a schedule with items at
+    08:00/12:00/15:00 enabled at 18:00 used to immediately fire all three
+    at once, since the only existing guard (LEAD_TIME) only ever blocked
+    starting *too early*, never too late."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seed_eligible_cluster(db)
+    _enable_publisher(db, slot_time="07:00")  # _NOW is 09:00 -- already past
+    worker, _pipeline = _build_worker(db, monkeypatch)
+
+    counters = worker.run(now_vn=_NOW)
+
+    assert counters["generation_started"] == 0
+    slot = db.auto_publish_slots.find_one({})
+    assert slot["status"] == "missed"
+    assert slot["last_error"]
+
+    # Terminal like "published"/"failed" -- a later tick the same day must
+    # not resurrect it into generating.
+    second = worker.run(now_vn=_NOW)
+    assert second["generation_started"] == 0
+    assert db.auto_publish_slots.find_one({})["status"] == "missed"
 
 
 def test_active_cluster_ids_is_scoped_per_platform():
@@ -343,7 +384,7 @@ def test_cluster_with_an_existing_video_job_is_not_reselected_for_another_platfo
     _enable_publisher(db, channel_id="tt-channel-1", platform="tiktok")
     worker, _pipeline = _build_worker(db, monkeypatch, max_concurrency=1)
 
-    counters = worker.run()
+    counters = worker.run(now_vn=_NOW)
 
     slots = list(db.auto_publish_slots.find({}))
     statuses = sorted(s["status"] for s in slots)

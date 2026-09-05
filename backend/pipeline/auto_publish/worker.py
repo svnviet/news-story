@@ -68,7 +68,7 @@ class AutoPublishWorker:
         self.youtube_client = pipeline.youtube_client
         self.max_concurrency = max_concurrency or Config.AUTO_PUBLISH_CONCURRENCY
 
-    def run(self) -> dict:
+    def run(self, *, now_vn=None) -> dict:
         counters = {
             "slots_ensured": 0,
             "generation_started": 0,
@@ -77,7 +77,7 @@ class AutoPublishWorker:
             "errors": 0,
         }
         counters_lock = threading.Lock()
-        now_vn = datetime.now(VN_TZ)
+        now_vn = now_vn or datetime.now(VN_TZ)
         today = now_vn.strftime("%Y-%m-%d")
 
         slots = []
@@ -147,10 +147,29 @@ class AutoPublishWorker:
         elif status == "uploading":
             self._check_upload(slot, counters, counters_lock)
         # "selecting" is a transient claim held by whichever worker is
-        # mid-selection; "published" / "failed" are terminal. Neither
-        # advances further here.
+        # mid-selection; "published" / "failed" / "missed" are terminal.
+        # None of them advance further here.
 
     def _select_and_start(self, slot, now_vn, slot_at, counters, counters_lock):
+        if now_vn > slot_at:
+            # A schedule enabled (or a slot first created) after its own
+            # clock time has already passed today must not "catch up" by
+            # generating/publishing for it late -- e.g. enabling a schedule
+            # at 18:00 with slots at 08:00/12:00/15:00 used to immediately
+            # fire all three at once, since the only existing guard
+            # (LEAD_TIME below) only ever blocked starting *too early*, never
+            # too late. Mark it missed instead of silently leaving it in
+            # pending_selection, which would otherwise sit there being
+            # re-checked (and re-skipped) every tick for the rest of the day
+            # while showing a misleading "Đang chọn tin" status in the UI.
+            self.slots.update(
+                slot["_id"],
+                {
+                    "status": "missed",
+                    "last_error": "Slot time already passed before generation could start",
+                },
+            )
+            return
         if now_vn < slot_at - LEAD_TIME:
             return  # too early to start generating for this slot yet
         claimed = self.slots.claim(

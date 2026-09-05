@@ -12,6 +12,7 @@ const SLOT_STATUS_TONE: Record<AutoPublishSlotStatus, 'green' | 'amber' | 'red' 
   uploading: 'blue',
   published: 'green',
   failed: 'red',
+  missed: 'gray',
 }
 
 // History days back -- getAutoPublishSlots({days}) returns that many
@@ -185,6 +186,7 @@ export default function AutoPublishScheduleDetail() {
                   </a>
                 )}
                 {slot.status === 'failed' && slot.last_error && <span className="text-red-600">{slot.last_error}</span>}
+                {slot.status === 'missed' && slot.last_error && <span className="text-gray-500">{slot.last_error}</span>}
               </div>
             ))}
           </div>
