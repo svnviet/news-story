@@ -84,6 +84,11 @@ class VideoJobRepository:
                 "story_generation_id": story_generation_id,
                 "story_generated_at": now,
                 "story_plan_preview": story_plan_preview,
+                # Surfaced at the top level (not just inside editorial_plan_
+                # snapshot, which this response never includes) so the
+                # editor's template dropdown can default to whichever
+                # template this cluster's existing draft already used.
+                "template_id": (editorial_plan or {}).get("template_id"),
             },
         )
 

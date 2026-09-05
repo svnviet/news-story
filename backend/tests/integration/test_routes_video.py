@@ -230,6 +230,49 @@ def test_preview_story_plan_no_body_still_auto_selects_all_facts():
     assert {f["fact_id"] for f in facts} == {"fact_001"}
 
 
+def test_preview_story_plan_long_news_template_is_forwarded_and_used():
+    """template_id flows route -> VideoPublishService -> ScriptPlanner --
+    proven here by the min_seconds in the 409 error matching long-news's
+    own template config (180s), not short-news's (15s, which this same
+    thin fact sheet already clears -- see test_preview_story_plan_stores_draft)."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seeded_cluster(db)
+    _seed_fact_sheet(db)  # one short fact -- nowhere near long-news's 180s floor
+    client, _ = build_test_client(db)
+
+    response = client.post(
+        "/story-intelligence/clusters/cluster-1/video/preview",
+        json={"template_id": "long-news"},
+    )
+
+    assert response.status_code == 409
+    assert "180s" in response.json()["detail"]
+    assert "long-news" in response.json()["detail"]
+    # Blocked before ever building/storing a draft -- no half-created job.
+    assert db.cluster_video_jobs.find_one({"cluster_id": "cluster-1"}) is None
+
+
+def test_preview_story_plan_short_news_template_unaffected_by_the_new_gate():
+    """Same thin fact sheet, explicit template_id="short-news" (as the new
+    UI dropdown will always send) -- must keep working exactly like the
+    no-body case (short-news's min_seconds=15 is not gated, see
+    LONG_FORM_MIN_SECONDS_THRESHOLD)."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seeded_cluster(db)
+    _seed_fact_sheet(db)
+    client, _ = build_test_client(db)
+
+    response = client.post(
+        "/story-intelligence/clusters/cluster-1/video/preview",
+        json={"template_id": "short-news"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "DRAFT"
+
+
 def test_preview_story_plan_404_for_missing_cluster():
     db = mongomock.MongoClient().db
     ensure_indexes(db)

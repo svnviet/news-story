@@ -18,6 +18,19 @@ from settings import Config
 from settings.exceptions import ClusterNotFound
 
 
+# Only templates promising more than a Shorts-length minimum (matches
+# vimo-ai's "youtube_shorts_60s" naming) get the content-sufficiency gate
+# in build_preview() below -- short-news's own min_seconds=15 is already
+# so low that a single thin fact can legitimately fall under it (e.g. one
+# 7-word confirmed fact ~= 3s at 2.2 wps), and that has always been allowed
+# to render as a short video. Gating on this instead of a bare
+# `recommended < min_seconds` for every template keeps that existing,
+# already-thin-content behavior untouched while still blocking a
+# long-form template (e.g. "long-news", min_seconds=180) from silently
+# generating a far-too-short video.
+LONG_FORM_MIN_SECONDS_THRESHOLD = 60
+
+
 class VideoNotReady(Exception):
     pass
 
@@ -36,36 +49,70 @@ class VideoPublishService:
         self.publications = ClusterPublicationRepository(db)
         self.publications.ensure_indexes()
 
-    def _generate_script_plan(self, cluster_id, *, selected_fact_ids=None):
+    def _generate_script_plan(self, cluster_id, *, selected_fact_ids=None, template_id=None):
         fact_sheet = self.pipeline.facts.repository.get_latest(cluster_id)
         if not fact_sheet:
             return None
+        template_id = template_id or "short-news"
+        # force=True unconditionally: ScriptPlanRepository.find_existing()
+        # caches by (fact_sheet_id, revision) alone, with no template_id in
+        # the key -- without force, switching the dropdown from short-news
+        # to long-news (or back) on the same cluster/fact-sheet-revision
+        # would silently return whichever template was cached first,
+        # ignoring the editor's actual choice. Safe to force here always:
+        # this method is only ever reached from the human-driven manual
+        # review flow -- pipeline/auto_publish/worker.py calls
+        # self.pipeline.script_planner.generate() directly, never through
+        # here, so this can't affect the autonomous schedule's own caching.
         if selected_fact_ids is None:
-            return self.pipeline.script_planner.generate(fact_sheet)
+            return self.pipeline.script_planner.generate(
+                fact_sheet, template_id=template_id, force=True
+            )
         # Editor picked which facts to include (include/exclude only -- a
         # fact's sentence must stay a verbatim citation for
         # llm_fact_grounder.py's anti-hallucination guarantee to hold, so
         # this filters the pool ScriptPlanner scores from rather than
-        # editing any fact's text). force=True: bypass the cache keyed on
-        # (fact_sheet_id, revision) alone, since it can't tell this
-        # selection apart from a prior auto-generated plan for the same
-        # fact_sheet -- this call's result becomes the new cached plan for
-        # that key, same as a normal regenerate.
+        # editing any fact's text).
         selected = set(selected_fact_ids)
         filtered_fact_sheet = {
             **fact_sheet,
             "confirmed_facts": [f for f in fact_sheet.get("confirmed_facts", []) if f["fact_id"] in selected],
             "single_source_facts": [f for f in fact_sheet.get("single_source_facts", []) if f["fact_id"] in selected],
         }
-        return self.pipeline.script_planner.generate(filtered_fact_sheet, force=True)
+        return self.pipeline.script_planner.generate(
+            filtered_fact_sheet, template_id=template_id, force=True
+        )
 
-    def build_preview(self, cluster_id, *, selected_fact_ids=None):
+    def build_preview(self, cluster_id, *, selected_fact_ids=None, template_id=None):
         """Step 7: build the StoryPlan and store it as a DRAFT. Mirrors
-        routes_video.py::preview_story_plan."""
+        routes_video.py::preview_story_plan.
+
+        template_id is the editor's manual pick (e.g. "long-news") -- this
+        method is only ever reached from the human-driven per-cluster
+        review flow, never from pipeline/auto_publish/worker.py, so picking
+        a longer template here can't affect the autonomous schedule."""
         cluster = self.pipeline.clusters.get(cluster_id)
         if not cluster:
             raise ClusterNotFound(cluster_id)
-        script_plan = self._generate_script_plan(cluster_id, selected_fact_ids=selected_fact_ids)
+        script_plan = self._generate_script_plan(
+            cluster_id, selected_fact_ids=selected_fact_ids, template_id=template_id
+        )
+        duration = (script_plan or {}).get("duration") or {}
+        recommended_seconds = duration.get("recommended_seconds") or 0
+        min_seconds = duration.get("min_seconds") or 0
+        if min_seconds > LONG_FORM_MIN_SECONDS_THRESHOLD and recommended_seconds < min_seconds:
+            # ScriptPlanner already computed recommended_seconds from the
+            # facts actually selected (after max_items/duration-budget
+            # trimming) -- comparing it against the template's own
+            # min_seconds catches "not enough real content for this
+            # template" without a separate fact-count heuristic. Blocks
+            # before ever building a StoryPlan or calling vimo-ai.
+            raise ValueError(
+                f"Cluster chỉ đủ nội dung dựng khoảng {recommended_seconds}s, "
+                f"chưa đạt tối thiểu {min_seconds}s của template "
+                f'"{script_plan.get("template_id", template_id)}". Cần thêm '
+                "bài nguồn/fact hoặc chọn template ngắn hơn."
+            )
         plan = story_plan_builder.build_story_plan(self.db, cluster, script_plan)
         return self.jobs.set_draft(cluster_id, plan, script_plan)
 

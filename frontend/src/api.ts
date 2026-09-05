@@ -119,10 +119,13 @@ export function getClusterDetail(clusterId: string): Promise<ClusterDetail> {
 // ScriptPlanner auto-select as before; an empty array is a deliberate
 // "include nothing" selection, not "no selection" -- so this stays
 // undefined-by-default, never defaulted to [].
-export function previewStoryPlan(clusterId: string, selectedFactIds?: string[]): Promise<VideoJob> {
+export function previewStoryPlan(clusterId: string, selectedFactIds?: string[], templateId?: string): Promise<VideoJob> {
   return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/preview`, {
     method: 'POST',
-    body: JSON.stringify(selectedFactIds !== undefined ? { selected_fact_ids: selectedFactIds } : {}),
+    body: JSON.stringify({
+      ...(selectedFactIds !== undefined ? { selected_fact_ids: selectedFactIds } : {}),
+      ...(templateId !== undefined ? { template_id: templateId } : {}),
+    }),
   })
 }
 

@@ -29,6 +29,7 @@ def _list_templates() -> list[dict]:
             {
                 "template_id": doc.get("template_id", path.stem),
                 "name": doc.get("name", path.stem),
+                "duration": doc.get("duration"),
             }
         )
     return templates

@@ -1,0 +1,66 @@
+template_id: long-news
+name: Tin dài (3-5 phút)
+format: youtube_short
+# Vẫn dùng chung profile render với short-news (ScriptPlanner/vimo-ai chưa
+# phân biệt output_profile theo template -- xem plan "Tin dài 3-5 phút"
+# phần 2, chưa làm ở lần này). Template này chỉ nới thời lượng/số chi tiết
+# để phủ 3-5 phút, video ra vẫn theo đúng định dạng dọc hiện có.
+duration:
+  mode: content_adaptive
+  preferred_seconds: 240
+  min_seconds: 180
+  max_seconds: 300
+sections:
+  hook:
+    required: true
+    max_items: 1
+    instruction: >
+      Nêu ngay diễn biến mới hoặc đáng chú ý nhất trong một câu, tối đa
+      khoảng 15 từ. Không dùng khung mở đầu chung chung kiểu "đang được
+      nhiều báo đài quan tâm".
+  main_event:
+    required: true
+    max_items: 1
+    instruction: >
+      Làm rõ chủ thể và sự kiện chính trong một câu, tối đa khoảng 20 từ,
+      đi thẳng vào sự kiện. Giữ nguyên modality (đề xuất/đã duyệt/đang điều
+      tra...). Không dùng câu đệm hoặc chuyển ý chậm.
+  key_details:
+    required: true
+    max_items: 8
+    instruction: >
+      Trình bày các chi tiết quan trọng theo đúng trình tự diễn biến, giúp
+      người xem hiểu đầy đủ sự kiện chứ không chỉ lướt qua. Tránh lặp lại
+      main event. Mỗi câu tối đa khoảng 18-20 từ, mang thông tin mới --
+      không lặp ý giữa các chi tiết với nhau.
+  explanation:
+    required: false
+    max_items: 10
+    instruction: >
+      Trình bày lý do, mục đích, bối cảnh và tác động liên quan nếu có --
+      video dài hơn nên có thể đi sâu hơn short-news, mỗi câu tối đa
+      khoảng 20 từ, giữ nguyên attribution cho từng nhận định/phát biểu.
+  timeline:
+    required: false
+    max_items: 5
+    instruction: >
+      Chỉ sử dụng khi có ít nhất hai mốc rõ ràng -- video dài có thể trình
+      bày đầy đủ diễn tiến theo thời gian thay vì chỉ 1-2 mốc chính.
+  conflicting_information:
+    required: false
+    max_items: 2
+    instruction: >
+      Nêu rõ nội dung chưa thống nhất giữa các nguồn, không tự chọn một
+      phía. Có thể nêu quan điểm của từng nguồn nếu cần làm rõ khác biệt.
+  unknown:
+    required: false
+    max_items: 3
+    instruction: >
+      Nêu rõ đây là thông tin chưa được xác nhận, không suy diễn xa hơn.
+  closing:
+    required: false
+    max_items: 1
+    instruction: >
+      Một câu ngắn, tối đa khoảng 15 từ. Chỉ kết thúc bằng uncertainty hoặc
+      next development cụ thể -- không dùng câu chung chung kiểu "sẽ tiếp
+      tục cập nhật".

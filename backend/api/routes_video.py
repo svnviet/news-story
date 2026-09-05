@@ -36,6 +36,10 @@ class PreviewStoryPlanRequest(BaseModel):
     # real, deliberate selection (the editor unchecked everything), not
     # "no selection" -- so this must stay a plain None default, not [].
     selected_fact_ids: list[str] | None = None
+    # None means "short-news" (VideoPublishService._generate_script_plan's
+    # own default) -- editor's manual choice of template (e.g. "long-news"),
+    # never touched by the autonomous schedule worker.
+    template_id: str | None = None
 
 
 def _service_error(exc: Exception, prefix: str) -> HTTPException:
@@ -163,7 +167,13 @@ def create_video_router(pipeline, db) -> APIRouter:
         see VideoPublishService._generate_script_plan for why sentence text
         itself is never editable here)."""
         try:
-            return MongoJSONResponse(publisher.build_preview(cluster_id, selected_fact_ids=body.selected_fact_ids))
+            return MongoJSONResponse(
+                publisher.build_preview(
+                    cluster_id,
+                    selected_fact_ids=body.selected_fact_ids,
+                    template_id=body.template_id,
+                )
+            )
         except ClusterNotFound:
             raise HTTPException(404, "Cluster not found")
         except ValueError as exc:

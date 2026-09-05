@@ -1,9 +1,47 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { approveVideoScript, createVideo, getGeneratedVideoScript, getVideoFileUrl, listYoutubeChannels, previewStoryPlan, rebuildVideo, retryVideo, uploadYoutube } from '../api'
-import type { FactSheet, GeneratedVideoScript, LegacyFact, VideoJob, YoutubeChannel } from '../types'
+import { approveVideoScript, createVideo, getGeneratedVideoScript, getVideoFileUrl, listAutoPublishTemplates, listYoutubeChannels, previewStoryPlan, rebuildVideo, retryVideo, uploadYoutube } from '../api'
+import type { AvailableTemplate, FactSheet, GeneratedVideoScript, LegacyFact, VideoJob, YoutubeChannel } from '../types'
 import ActionButton from './ActionButton'
 import LayerCard from './LayerCard'
+
+// Same manual, human-reviewed flow this whole component already drives
+// (Tạo Story -> Tạo Script -> duyệt -> upload) -- picking a template here
+// never touches pipeline/auto_publish/ (the cron-driven autonomous
+// schedule), which always calls ScriptPlanner with its own schedule
+// item's template_id independently of anything chosen on this page.
+function TemplatePicker({
+  templateId,
+  onChange,
+}: {
+  templateId: string
+  onChange: (templateId: string) => void
+}) {
+  const [templates, setTemplates] = useState<AvailableTemplate[] | null>(null)
+
+  useEffect(() => {
+    listAutoPublishTemplates()
+      .then(setTemplates)
+      .catch(() => setTemplates([]))
+  }, [])
+
+  if (!templates || templates.length <= 1) return null
+
+  return (
+    <select
+      value={templateId}
+      onChange={(event) => onChange(event.target.value)}
+      className="mt-2 rounded-lg border border-gray-300 px-3 py-2 text-sm"
+    >
+      {templates.map((template) => (
+        <option key={template.template_id} value={template.template_id}>
+          {template.name}
+          {template.duration ? ` (~${template.duration.preferred_seconds}s)` : ''}
+        </option>
+      ))}
+    </select>
+  )
+}
 
 // Editor's include/exclude pick over the fact sheet before building the
 // StoryPlan -- select only, sentence text stays verbatim (see api.ts::
@@ -102,7 +140,15 @@ export default function VideoPipeline({
   const [generatedScript, setGeneratedScript] = useState<GeneratedVideoScript | null>(null)
   const [scriptError, setScriptError] = useState<string | null>(null)
   const [excludedFactIds, setExcludedFactIds] = useState<Set<string>>(new Set())
+  const [templateId, setTemplateId] = useState('short-news')
   const status = videoJob?.status
+
+  // Default to whichever template this cluster's existing draft/job
+  // already used, instead of silently resetting the dropdown to
+  // short-news every time the page loads.
+  useEffect(() => {
+    if (videoJob?.template_id) setTemplateId(videoJob.template_id)
+  }, [videoJob?.template_id])
   const hasPreview = Boolean(videoJob?.story_plan_preview)
   const videoDone = status !== undefined && VIDEO_DONE_STATUSES.includes(status)
   const videoInProgress = status === 'GENERATING'
@@ -166,6 +212,8 @@ export default function VideoPipeline({
           <div className={`rounded-lg border p-4 ${hasPreview ? 'border-green-200 bg-green-50/40' : 'border-gray-200'}`}>
             <p className="text-xs font-semibold uppercase text-gray-500">1. Vimo Input Review</p>
             <p className="mt-1 text-sm text-gray-700">Review StoryPlan, facts, sources và thời lượng trước khi gửi Vimo.</p>
+            <p className="mt-3 text-[11px] font-medium text-gray-500">Định dạng video:</p>
+            <TemplatePicker templateId={templateId} onChange={setTemplateId} />
             {factSheet && (
               <>
                 <p className="mt-3 text-[11px] font-medium text-gray-500">Chọn fact đưa vào Story (bỏ chọn để loại):</p>
@@ -176,7 +224,7 @@ export default function VideoPipeline({
               className="mt-3"
               label={hasPreview ? 'Tạo lại Story' : 'Tạo Story'}
               pendingLabel="Đang build…"
-              onRun={() => previewStoryPlan(clusterId, selectedFactIds()).then(onChanged)}
+              onRun={() => previewStoryPlan(clusterId, selectedFactIds(), templateId).then(onChanged)}
             />
             {!canCreate && <p className="mt-1 text-[11px] text-amber-600">Cần Fact Sheet trước.</p>}
             {videoJob?.story_plan_preview && (

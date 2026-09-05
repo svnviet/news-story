@@ -203,6 +203,34 @@ def test_main_event_never_picks_a_headline_echo_over_a_real_sentence():
     assert main["fact_id"] == "real"
 
 
+def test_long_news_template_allows_a_bigger_budget_than_short_news():
+    """long-news.yaml exists purely as config (bigger duration/max_items) --
+    ScriptPlanner/ScriptContextBuilder need no code changes to honor it.
+    9 confirmed facts (short, ends with ".", no headline-echo/verbosity
+    penalties in play) -- short-news would cap key_details at 4; long-news
+    at 8, so all 8 non-main_event facts should survive here."""
+    data = sheet(
+        confirmed_facts=[
+            {
+                "fact_id": f"f{i}",
+                "sentence": f"Chi tiết số {i} của sự kiện.",
+                "citation_source_item_ids": [f"i{i}"],
+                "priority": {"score": 1.0 - i * 0.05},
+            }
+            for i in range(9)
+        ]
+    )
+
+    plan = ScriptPlanner().build(data, template_id="long-news")
+
+    assert plan["duration"]["min_seconds"] == 180
+    assert plan["duration"]["max_seconds"] == 300
+    key_details = next(
+        s for s in plan["sections"] if s["section"] == "key_details"
+    )["items"]
+    assert len(key_details) == 8
+
+
 def test_explanation_certainty_splits_attributed_vs_single_source():
     data = sheet(
         single_source_facts=[
