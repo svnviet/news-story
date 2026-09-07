@@ -32,10 +32,19 @@ def find_eligible_cluster(
         query["last_activity_at"] = {"$gte": since}
     if excluded_cluster_ids:
         query["cluster_id"] = {"$nin": list(excluded_cluster_ids)}
+    # 100, not 50: the auto_publish worker's `since` now spans yesterday +
+    # today (see worker.py's _select_and_start), roughly doubling the
+    # candidate pool on a normal day. At 50, a real-but-lower-trend-score
+    # cluster with plenty of images could get pushed past the cutoff by
+    # higher-trend-score clusters that fail the image check below anyway
+    # (observed live: a 4-article/12-image cluster ranked #67 by trend
+    # score among 76 same-window candidates -- mostly high-trend but
+    # image-poor recurring content like lottery results/horoscopes -- so
+    # the slot came back with no eligible cluster despite one existing).
     candidates = list(
         db.story_clusters.find(query, {"cluster_id": 1})
         .sort([("trend.score", -1), ("last_activity_at", -1)])
-        .limit(50)
+        .limit(100)
     )
     if not candidates:
         return None
