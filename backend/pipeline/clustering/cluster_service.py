@@ -27,6 +27,11 @@ from settings.exceptions import ClusterNotFound, SourceItemNotFound
 from .candidate_finder import CandidateFinder
 from .similarity_calculator import SimilarityCalculator
 
+# _select_representative(): how far below the best average-similarity score
+# a member can be and still be treated as "equally central" for purposes of
+# picking canonical_title by recency instead of by similarity alone.
+REPRESENTATIVE_SIMILARITY_TOLERANCE = 0.05
+
 
 class ClusterService:
     def __init__(
@@ -393,10 +398,33 @@ class ClusterService:
                 scores[left["_id"]].append(score)
                 scores[right["_id"]].append(score)
                 all_scores.append(score)
+        avg_similarity = {
+            member["_id"]: sum(scores[member["_id"]]) / max(1, len(scores[member["_id"]]))
+            for member in members
+        }
+        # A developing story (predictions -> in-progress update -> final
+        # result) has every update phrased differently from the others, so
+        # the *most average-sounding* member -- an early or mid-progress
+        # update that happens to echo the others' phrasing most closely --
+        # can beat the final, most newsworthy update on pure similarity,
+        # leaving canonical_title stuck on stale information (e.g. "vào top
+        # 20" instead of the final "Top 6"). Among members that are all
+        # still close enough to the cluster centroid to genuinely belong
+        # (within REPRESENTATIVE_SIMILARITY_TOLERANCE of the best score),
+        # prefer the most recently published one instead of the most
+        # "average" one.
+        best_similarity = max(avg_similarity.values())
+        candidates = [
+            member
+            for member in members
+            if avg_similarity[member["_id"]]
+            >= best_similarity - REPRESENTATIVE_SIMILARITY_TOLERANCE
+        ]
         representative = max(
-            members,
+            candidates,
             key=lambda member: (
-                sum(scores[member["_id"]]) / max(1, len(scores[member["_id"]])),
+                member["published_at"] or datetime.min.replace(tzinfo=timezone.utc),
+                avg_similarity[member["_id"]],
                 self._representative_quality(member),
             ),
         )

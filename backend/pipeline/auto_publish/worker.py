@@ -193,10 +193,20 @@ class AutoPublishWorker:
             min_articles=slot.get("min_articles", 4),
             min_images=slot.get("min_images", 4),
             excluded_cluster_ids=excluded,
-            # Only today's news, in VN calendar time -- see selector.py's
-            # docstring for why an unbounded search can go stale on a slow
-            # news day.
-            since=now_vn.replace(hour=0, minute=0, second=0, microsecond=0),
+            # Today's news plus yesterday's, in VN calendar time -- see
+            # selector.py's docstring for why an unbounded search can go
+            # stale on a slow news day. Yesterday alone isn't enough of a
+            # bound: 00:00-08:00 VN regularly has zero clusters that have
+            # cleared today's article/image bar yet (see the 2026-09-07
+            # 07:00/08:00 missed slots), so early-morning slots need
+            # yesterday's still-unpublished clusters as a fallback pool.
+            # Already-published/already-attempted clusters are excluded
+            # regardless (has_video_job/already_publishing below), so this
+            # only ever surfaces yesterday's clusters nothing has touched
+            # yet -- never a re-publish.
+            since=(now_vn - timedelta(days=1)).replace(
+                hour=0, minute=0, second=0, microsecond=0
+            ),
             platform=slot["platform"],
         )
         if not cluster_id:
