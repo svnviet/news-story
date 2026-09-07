@@ -157,9 +157,21 @@ export default function VideoPipeline({
   // Reset the selection whenever the underlying fact sheet actually changes
   // (a new revision, e.g. re-extracted facts) -- a stale exclusion set could
   // silently drop a fact_id that no longer exists, or keep a fact excluded
-  // the editor never chose to exclude in this revision.
+  // the editor never chose to exclude in this revision. Default to only
+  // whatever facts are already in the current story_plan_preview (the last
+  // Story actually built), not "everything selected" -- a fresh revision
+  // starts with nothing pre-checked until the editor deliberately picks.
   useEffect(() => {
-    setExcludedFactIds(new Set())
+    if (!factSheet) return
+    const allIds = [...factSheet.confirmed_facts, ...factSheet.single_source_facts].map((f) => f.fact_id)
+    const preview = videoJob?.story_plan_preview as { facts?: Array<{ fact_id: string }> } | null | undefined
+    const alreadySelected = new Set((preview?.facts ?? []).map((f) => f.fact_id))
+    setExcludedFactIds(new Set(allIds.filter((id) => !alreadySelected.has(id))))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately
+    // keyed on revision only (see comment above), reading the latest
+    // videoJob at that moment rather than re-resetting every time it
+    // changes (e.g. ClusterDetail's 5s poll while GENERATING), which would
+    // wipe out in-progress checkbox edits.
   }, [factSheet?.revision])
 
   function toggleFact(factId: string) {
@@ -219,6 +231,14 @@ export default function VideoPipeline({
                 <p className="mt-3 text-[11px] font-medium text-gray-500">Chọn fact đưa vào Story (bỏ chọn để loại):</p>
                 <FactSelector factSheet={factSheet} excluded={excludedFactIds} onToggle={toggleFact} />
               </>
+            )}
+            {factSheet && (
+              <Link
+                to={`/clusters/${clusterId}/facts`}
+                className="mt-3 block w-full rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 text-center text-sm font-semibold text-blue-700 hover:bg-blue-100"
+              >
+                Tạo fact chi tiết
+              </Link>
             )}
             <ActionButton
               className="mt-3"
