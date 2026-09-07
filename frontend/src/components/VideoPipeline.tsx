@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { approveVideoScript, createVideo, getGeneratedVideoScript, getVideoFileUrl, listAutoPublishTemplates, listYoutubeChannels, previewStoryPlan, rebuildVideo, retryVideo, uploadYoutube } from '../api'
-import type { AvailableTemplate, FactSheet, GeneratedVideoScript, LegacyFact, VideoJob, YoutubeChannel } from '../types'
+import type { AvailableTemplate, FactSheet, GeneratedVideoScript, StoryPlanPreview, VideoJob, YoutubeChannel } from '../types'
 import ActionButton from './ActionButton'
 import LayerCard from './LayerCard'
 
@@ -43,47 +43,45 @@ function TemplatePicker({
   )
 }
 
-// Editor's include/exclude pick over the fact sheet before building the
-// StoryPlan -- select only, sentence text stays verbatim (see api.ts::
-// previewStoryPlan). Unchecking a fact removes it from ScriptPlanner's
-// candidate pool entirely; it never edits a fact's own text.
-function FactSelector({
-  factSheet,
-  excluded,
-  onToggle,
-}: {
-  factSheet: FactSheet
-  excluded: Set<string>
-  onToggle: (factId: string) => void
-}) {
-  const groups: { label: string; tone: string; facts: LegacyFact[] }[] = [
-    { label: 'Đã xác nhận', tone: 'text-green-700', facts: factSheet.confirmed_facts },
-    { label: 'Một nguồn', tone: 'text-amber-700', facts: factSheet.single_source_facts },
-  ]
-  if (factSheet.confirmed_facts.length === 0 && factSheet.single_source_facts.length === 0) {
-    return <p className="mt-3 text-xs text-gray-400">Fact sheet chưa có fact nào.</p>
+// Rendered view of the actual StoryPlan sent to Vimo -- what "Tạo Story chi
+// tiết" (the dedicated fact-selection page) built, shown here so this quick
+// card lets an editor verify it without leaving the page or reading raw JSON.
+function StoryPlanSummary({ plan }: { plan: StoryPlanPreview }) {
+  const CERTAINTY_TONE: Record<string, string> = {
+    confirmed: 'text-green-700',
+    probable: 'text-amber-700',
+    uncertain: 'text-red-700',
   }
   return (
-    <div className="mt-3 max-h-64 space-y-3 overflow-auto rounded-lg border border-gray-200 bg-white p-2">
-      {groups.map(
-        (group) =>
-          group.facts.length > 0 && (
-            <div key={group.label}>
-              <p className={`text-[11px] font-semibold uppercase ${group.tone}`}>{group.label}</p>
-              {group.facts.map((fact) => (
-                <label key={fact.fact_id} className="mt-1 flex items-start gap-2 rounded px-1 py-0.5 text-xs hover:bg-gray-50">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5"
-                    checked={!excluded.has(fact.fact_id)}
-                    onChange={() => onToggle(fact.fact_id)}
-                  />
-                  <span className={excluded.has(fact.fact_id) ? 'text-gray-400 line-through' : 'text-gray-700'}>{fact.sentence}</span>
-                </label>
-              ))}
-            </div>
-          ),
-      )}
+    <div className="mt-3 space-y-3 rounded-lg border border-gray-200 bg-white p-3 text-xs">
+      <div>
+        <p className="text-sm font-semibold text-gray-900">{plan.headline}</p>
+        <p className="mt-1 text-gray-500">
+          {plan.category} · {plan.event_type} · ~{Math.round(plan.target_duration_seconds)}s · {plan.editorial_profile.target_wpm} wpm
+        </p>
+        {plan.hook && <p className="mt-1 italic text-gray-500">Hook: {plan.hook.instruction}</p>}
+      </div>
+      <div>
+        <p className="font-semibold uppercase text-gray-500">Facts ({plan.facts.length})</p>
+        <div className="mt-1 max-h-48 space-y-1 overflow-auto">
+          {plan.facts.map((fact) => (
+            <p key={fact.fact_id} className="text-gray-700">
+              <span className={`mr-1 font-semibold ${CERTAINTY_TONE[fact.certainty] ?? 'text-gray-500'}`}>[{fact.certainty}]</span>
+              {fact.statement}
+            </p>
+          ))}
+        </div>
+      </div>
+      <div>
+        <p className="font-semibold uppercase text-gray-500">Sources ({plan.sources.length})</p>
+        <div className="mt-1 space-y-1">
+          {plan.sources.map((source) => (
+            <a key={source.source_id} href={source.article_url} target="_blank" rel="noreferrer" className="block truncate text-blue-700 hover:underline">
+              {source.title}
+            </a>
+          ))}
+        </div>
+      </div>
     </div>
   )
 }
@@ -139,7 +137,6 @@ export default function VideoPipeline({
 }) {
   const [generatedScript, setGeneratedScript] = useState<GeneratedVideoScript | null>(null)
   const [scriptError, setScriptError] = useState<string | null>(null)
-  const [excludedFactIds, setExcludedFactIds] = useState<Set<string>>(new Set())
   const [templateId, setTemplateId] = useState('short-news')
   const status = videoJob?.status
 
@@ -153,41 +150,6 @@ export default function VideoPipeline({
   const videoDone = status !== undefined && VIDEO_DONE_STATUSES.includes(status)
   const videoInProgress = status === 'GENERATING'
   const videoBroke = status === 'VIDEO_FAILED'
-
-  // Reset the selection whenever the underlying fact sheet actually changes
-  // (a new revision, e.g. re-extracted facts) -- a stale exclusion set could
-  // silently drop a fact_id that no longer exists, or keep a fact excluded
-  // the editor never chose to exclude in this revision. Default to only
-  // whatever facts are already in the current story_plan_preview (the last
-  // Story actually built), not "everything selected" -- a fresh revision
-  // starts with nothing pre-checked until the editor deliberately picks.
-  useEffect(() => {
-    if (!factSheet) return
-    const allIds = [...factSheet.confirmed_facts, ...factSheet.single_source_facts].map((f) => f.fact_id)
-    const preview = videoJob?.story_plan_preview as { facts?: Array<{ fact_id: string }> } | null | undefined
-    const alreadySelected = new Set((preview?.facts ?? []).map((f) => f.fact_id))
-    setExcludedFactIds(new Set(allIds.filter((id) => !alreadySelected.has(id))))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately
-    // keyed on revision only (see comment above), reading the latest
-    // videoJob at that moment rather than re-resetting every time it
-    // changes (e.g. ClusterDetail's 5s poll while GENERATING), which would
-    // wipe out in-progress checkbox edits.
-  }, [factSheet?.revision])
-
-  function toggleFact(factId: string) {
-    setExcludedFactIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(factId)) next.delete(factId)
-      else next.add(factId)
-      return next
-    })
-  }
-
-  function selectedFactIds(): string[] | undefined {
-    if (!factSheet) return undefined
-    const all = [...factSheet.confirmed_facts, ...factSheet.single_source_facts].map((f) => f.fact_id)
-    return all.filter((id) => !excludedFactIds.has(id))
-  }
 
   useEffect(() => {
     // A script exists as soon as SCRIPT_GENERATION has succeeded, which
@@ -227,12 +189,6 @@ export default function VideoPipeline({
             <p className="mt-3 text-[11px] font-medium text-gray-500">Định dạng video:</p>
             <TemplatePicker templateId={templateId} onChange={setTemplateId} />
             {factSheet && (
-              <>
-                <p className="mt-3 text-[11px] font-medium text-gray-500">Chọn fact đưa vào Story (bỏ chọn để loại):</p>
-                <FactSelector factSheet={factSheet} excluded={excludedFactIds} onToggle={toggleFact} />
-              </>
-            )}
-            {factSheet && (
               <Link
                 to={`/clusters/${clusterId}/facts`}
                 className="mt-3 block w-full rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 text-center text-sm font-semibold text-blue-700 hover:bg-blue-100"
@@ -244,15 +200,10 @@ export default function VideoPipeline({
               className="mt-3"
               label={hasPreview ? 'Tạo lại Story' : 'Tạo Story'}
               pendingLabel="Đang build…"
-              onRun={() => previewStoryPlan(clusterId, selectedFactIds(), templateId).then(onChanged)}
+              onRun={() => previewStoryPlan(clusterId, undefined, templateId).then(onChanged)}
             />
             {!canCreate && <p className="mt-1 text-[11px] text-amber-600">Cần Fact Sheet trước.</p>}
-            {videoJob?.story_plan_preview && (
-              <details className="mt-3">
-                <summary className="cursor-pointer text-xs font-medium text-blue-700">Xem StoryPlan JSON để verify</summary>
-                <pre className="mt-2 max-h-64 overflow-auto rounded-lg border bg-white p-3 text-xs text-gray-700">{JSON.stringify(videoJob.story_plan_preview, null, 2)}</pre>
-              </details>
-            )}
+            {videoJob?.story_plan_preview && <StoryPlanSummary plan={videoJob.story_plan_preview.story_plan} />}
           </div>
 
           <div className={`rounded-lg border p-4 ${status === 'SCRIPT_READY' ? 'border-amber-300 bg-amber-50' : 'border-gray-200'}`}>

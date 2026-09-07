@@ -173,6 +173,47 @@ export interface StageRun {
 
 export type VideoJobStatus = 'DRAFT' | 'GENERATING' | 'SCRIPT_READY' | 'VIDEO_READY' | 'VIDEO_FAILED' | 'UPLOADING' | 'UPLOAD_FAILED' | 'PUBLISHED'
 
+export interface StoryPlanFact {
+  fact_id: string
+  statement: string
+  source_ids: string[]
+  certainty: 'confirmed' | 'probable' | 'uncertain'
+}
+
+export interface StoryPlanSource {
+  source_id: string
+  article_url: string
+  title: string
+  image_urls: string[]
+}
+
+export interface StoryPlanPreview {
+  story_plan_id: string
+  story_plan_version: number
+  language: string
+  category: string
+  event_type: string
+  headline: string
+  target_duration_seconds: number
+  facts: StoryPlanFact[]
+  sources: StoryPlanSource[]
+  editorial_profile: {
+    tone: string
+    style: string
+    sentence_style: string
+    target_wpm: number
+  }
+  hook?: { instruction: string } | null
+}
+
+// story_plan.py::build_story_plan returns {"story_plan": {...}} -- the same
+// shape vimo-ai's CreateVideoProjectRequest expects wrapped in -- and
+// video_job_repository.py::set_draft stores that wrapper as-is, not
+// unwrapped, as story_plan_preview.
+export interface StoryPlanPreviewWrapper {
+  story_plan: StoryPlanPreview
+}
+
 export interface VideoJob {
   cluster_id: string
   status: VideoJobStatus
@@ -191,7 +232,7 @@ export interface VideoJob {
   duration_seconds?: number
   upload_status?: string
   youtube_url?: string
-  story_plan_preview?: Record<string, unknown> | null
+  story_plan_preview?: StoryPlanPreviewWrapper | null
   template_id?: string | null
 }
 
