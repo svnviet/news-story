@@ -207,6 +207,73 @@ class VideoPublishService:
         Continues polling in a new background thread."""
         return self._approve(cluster_id, continue_inline=False)
 
+    def get_image_candidates(self, cluster_id):
+        """Old vs. new candidate images per scene, for the "Tạo video chi
+        tiết" manual review page. current_image comes from the latest
+        media plan's own scene assignment -- None when that scene only has
+        a generated text-card fallback (asset.originalUrl unset; storageUri
+        is a local render-input path, never browser-servable, so it's
+        deliberately not used here). candidates come from a fresh call to
+        vimo-ai's search-only image-search endpoint, independent of
+        whatever IMAGE_ACQUISITION already picked."""
+        job = self.jobs.get(cluster_id)
+        if not job or not job.get("vimo_project_id"):
+            raise VideoNotReady("Video project not found")
+        project_id = job["vimo_project_id"]
+        script = self.vimo_client.get_script(project_id)
+        if not script:
+            raise VideoNotReady("Generated script not ready")
+        media_plan = self.vimo_client.get_media_plan(project_id)
+        current_by_scene = {}
+        for assignment in (media_plan or {}).get("assignments") or []:
+            asset = assignment.get("asset") or {}
+            scene_id = (assignment.get("scene") or {}).get("sceneId")
+            if scene_id and asset.get("originalUrl"):
+                current_by_scene[scene_id] = {
+                    "url": asset["originalUrl"],
+                    "provider": asset.get("provider"),
+                    "source_article_url": asset.get("sourceArticleUrl"),
+                    "license_status": asset.get("licenseStatus"),
+                }
+        search_result = self.vimo_client.search_scene_images(
+            [
+                {
+                    "sceneId": scene["scene_id"],
+                    "imageDescription": " ".join(
+                        [
+                            scene["visual_intent"]["subject"],
+                            *scene["visual_intent"]["keywords"],
+                        ]
+                    ),
+                }
+                for scene in script["scenes"]
+            ]
+        )
+        candidates_by_scene = {
+            entry["sceneId"]: entry["images"] for entry in search_result["scenes"]
+        }
+        return {
+            "cluster_id": cluster_id,
+            "scenes": [
+                {
+                    "scene_id": scene["scene_id"],
+                    "headline": scene["headline"],
+                    "narration": scene["narration"],
+                    "current_image": current_by_scene.get(scene["scene_id"]),
+                    "candidates": [
+                        {
+                            "url": image["url"],
+                            "provider": image.get("provider"),
+                            "source_article_url": image.get("sourceArticleUrl"),
+                            "license_status": image.get("licenseStatus"),
+                        }
+                        for image in candidates_by_scene.get(scene["scene_id"], [])
+                    ],
+                }
+                for scene in script["scenes"]
+            ],
+        }
+
     def _approve(self, cluster_id, *, continue_inline):
         job = self.jobs.get(cluster_id)
         if (

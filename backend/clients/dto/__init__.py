@@ -5,6 +5,8 @@ from .vimo import (
     CancelVideoProjectResponse,
     CreateVideoProjectRequest,
     CreateVideoProjectResponse,
+    ImageSearchRequest,
+    ImageSearchResponse,
     PipelineStage,
     RetryStageResponse,
     StructuredScript,
@@ -22,4 +24,6 @@ __all__ = [
     "CancelVideoProjectResponse",
     "VideoProjectOutput",
     "VideoProjectStatus",
+    "ImageSearchRequest",
+    "ImageSearchResponse",
 ]

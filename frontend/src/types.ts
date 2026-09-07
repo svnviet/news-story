@@ -253,6 +253,26 @@ export interface GeneratedVideoScript {
   scenes: VideoScriptScene[]
 }
 
+export interface ImageCandidate {
+  url: string
+  provider?: string | null
+  source_article_url?: string | null
+  license_status?: string | null
+}
+
+export interface SceneImageCandidates {
+  scene_id: string
+  headline: string
+  narration: string
+  current_image: ImageCandidate | null
+  candidates: ImageCandidate[]
+}
+
+export interface ImageCandidatesResponse {
+  cluster_id: string
+  scenes: SceneImageCandidates[]
+}
+
 export interface ClusterDetail {
   cluster: Cluster
   memberships: Membership[]

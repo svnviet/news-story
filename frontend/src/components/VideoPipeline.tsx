@@ -273,7 +273,15 @@ export default function VideoPipeline({
                   </div>
                 )}
                 {status === 'SCRIPT_READY' && (
-                  <ActionButton className="mt-3" label="Duyệt Script & Tạo Video" pendingLabel="Đang duyệt…" onRun={() => approveVideoScript(clusterId).then(onChanged)} />
+                  <>
+                    <Link
+                      to={`/clusters/${clusterId}/images`}
+                      className="mt-3 block w-full rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 text-center text-sm font-semibold text-blue-700 hover:bg-blue-100"
+                    >
+                      Tạo video chi tiết
+                    </Link>
+                    <ActionButton className="mt-3" label="Duyệt Script & Tạo Video" pendingLabel="Đang duyệt…" onRun={() => approveVideoScript(clusterId).then(onChanged)} />
+                  </>
                 )}
               </div>
             )}

@@ -450,6 +450,133 @@ def test_script_can_be_reviewed_and_approved_before_rendering(monkeypatch):
     )
 
 
+def test_get_image_candidates_merges_current_and_search_results(monkeypatch):
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seeded_cluster(db)
+    db.cluster_video_jobs.insert_one(
+        {
+            "cluster_id": "cluster-1",
+            "status": "SCRIPT_READY",
+            "vimo_project_id": "vimo-project-1",
+        }
+    )
+    client, pipeline = build_test_client(db)
+    script = {
+        "story_plan_id": "cluster-1",
+        "version": 1,
+        "language": "vi-VN",
+        "estimated_duration_seconds": 15,
+        "scenes": [
+            {
+                "scene_id": "scene_01",
+                "order": 1,
+                "narration": "Narration 1",
+                "headline": "Headline 1",
+                "subtitle": "Subtitle 1",
+                "fact_ids": ["fact_001"],
+                "target_duration_seconds": 5,
+                "visual_intent": {
+                    "type": "documentary_image",
+                    "subject": "Chủ thể 1",
+                    "keywords": ["keyword1", "keyword2"],
+                },
+            },
+            {
+                "scene_id": "scene_02",
+                "order": 2,
+                "narration": "Narration 2",
+                "headline": "Headline 2",
+                "subtitle": "Subtitle 2",
+                "fact_ids": ["fact_002"],
+                "target_duration_seconds": 5,
+                "visual_intent": {
+                    "type": "information_card",
+                    "subject": "Chủ thể 2",
+                    "keywords": ["keyword3"],
+                },
+            },
+        ],
+    }
+    monkeypatch.setattr(pipeline.vimo_client, "get_script", lambda project_id: script)
+    media_plan = {
+        "assignments": [
+            {
+                "scene": {"sceneId": "scene_01"},
+                "asset": {
+                    "originalUrl": "https://old.example/scene1.jpg",
+                    "provider": "google-custom-search",
+                    "sourceArticleUrl": "https://source.example/1",
+                    "licenseStatus": "unknown",
+                },
+            },
+            # scene_02 has no originalUrl -- a generated text-card fallback,
+            # so it must not appear as a current_image.
+            {
+                "scene": {"sceneId": "scene_02"},
+                "asset": {"originalUrl": None, "provider": "generated_information_card"},
+            },
+        ]
+    }
+    monkeypatch.setattr(
+        pipeline.vimo_client, "get_media_plan", lambda project_id: media_plan
+    )
+
+    search_calls = []
+
+    def fake_search(scenes):
+        search_calls.append(scenes)
+        return {
+            "scenes": [
+                {
+                    "sceneId": "scene_01",
+                    "images": [
+                        {
+                            "provider": "google-custom-search",
+                            "url": "https://new.example/scene1-a.jpg",
+                            "sourceArticleUrl": "https://source.example/a",
+                            "licenseStatus": "unknown",
+                        }
+                    ],
+                },
+                {"sceneId": "scene_02", "images": []},
+            ]
+        }
+
+    monkeypatch.setattr(pipeline.vimo_client, "search_scene_images", fake_search)
+
+    response = client.get(
+        "/story-intelligence/clusters/cluster-1/video/images/candidates"
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["cluster_id"] == "cluster-1"
+    scene1, scene2 = body["scenes"]
+    assert scene1["scene_id"] == "scene_01"
+    assert scene1["current_image"]["url"] == "https://old.example/scene1.jpg"
+    assert scene1["candidates"][0]["url"] == "https://new.example/scene1-a.jpg"
+    assert scene2["current_image"] is None
+    assert scene2["candidates"] == []
+    assert search_calls[0] == [
+        {"sceneId": "scene_01", "imageDescription": "Chủ thể 1 keyword1 keyword2"},
+        {"sceneId": "scene_02", "imageDescription": "Chủ thể 2 keyword3"},
+    ]
+
+
+def test_get_image_candidates_404_without_vimo_project():
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seeded_cluster(db)
+    client, _pipeline = build_test_client(db)
+
+    response = client.get(
+        "/story-intelligence/clusters/cluster-1/video/images/candidates"
+    )
+
+    assert response.status_code == 409
+
+
 def test_list_channels_returns_yb_client_result(monkeypatch):
     db = mongomock.MongoClient().db
     ensure_indexes(db)

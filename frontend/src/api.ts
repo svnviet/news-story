@@ -1,4 +1,4 @@
-import type { AutoPublishSlot, AvailableTemplate, ClusterDetail, DashboardResponse, GeneratedVideoScript, GoogleTrendReviewResponse, Job, JobListResponse, JobQueue, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, VerificationResult, VideoJob, YoutubeChannel } from './types'
+import type { AutoPublishSlot, AvailableTemplate, ClusterDetail, DashboardResponse, GeneratedVideoScript, GoogleTrendReviewResponse, ImageCandidatesResponse, Job, JobListResponse, JobQueue, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, VerificationResult, VideoJob, YoutubeChannel } from './types'
 
 // Calls story_intelligence's FastAPI service (CORS enabled server-side in
 // story_intelligence/api/app.py). See .env.example. window.__ENV__ (public/
@@ -147,6 +147,10 @@ export function rebuildVideo(clusterId: string): Promise<VideoJob> {
 
 export function getGeneratedVideoScript(clusterId: string): Promise<GeneratedVideoScript> {
   return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/script`)
+}
+
+export function getImageCandidates(clusterId: string): Promise<ImageCandidatesResponse> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/images/candidates`)
 }
 
 // Plain URL, not a request() call -- this is a <video> src, which can't

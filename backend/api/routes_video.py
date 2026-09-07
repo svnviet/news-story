@@ -281,6 +281,17 @@ def create_video_router(pipeline, db) -> APIRouter:
             raise HTTPException(404, "Generated script not ready")
         return MongoJSONResponse(script)
 
+    @router.get(
+        "/story-intelligence/clusters/{cluster_id}/video/images/candidates"
+    )
+    def get_image_candidates(cluster_id: str):
+        try:
+            return MongoJSONResponse(publisher.get_image_candidates(cluster_id))
+        except VideoNotReady as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except Exception as exc:
+            raise _service_error(exc, "Không lấy được danh sách ảnh") from exc
+
     @router.get("/story-intelligence/youtube-channels")
     def list_channels():
         try:

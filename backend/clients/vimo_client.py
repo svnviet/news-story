@@ -7,6 +7,8 @@ from .dto import (
     CancelVideoProjectResponse,
     CreateVideoProjectRequest,
     CreateVideoProjectResponse,
+    ImageSearchRequest,
+    ImageSearchResponse,
     PipelineStage,
     RetryStageResponse,
     StructuredScript,
@@ -137,6 +139,22 @@ class VimoClient:
             if body is not None
             else None
         )
+
+    def search_scene_images(self, scenes: list[dict]) -> dict:
+        """POST /v1/media/image-search -- every candidate image the
+        provider found per scene (IMAGE_ACQUISITION only ever keeps the
+        first automatically) for a human to pick from in the "Tạo video
+        chi tiết" manual review page. Search-only: doesn't acquire/store
+        anything, safe to call repeatedly. Not scoped to a project_id --
+        vimo-ai's endpoint takes scene queries directly, independent of
+        any video project."""
+        payload = ImageSearchRequest.model_validate({"scenes": scenes}).model_dump(
+            mode="json"
+        )
+        body = self.http.request_json(
+            "POST", "/v1/media/image-search", json=payload
+        )
+        return ImageSearchResponse.model_validate(body).model_dump(mode="json")
 
     def get_media_plan(self, project_id: str) -> dict | None:
         return self.http.request_optional_json(

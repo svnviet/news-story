@@ -169,6 +169,39 @@ class StructuredScript(StrictDto):
     scenes: list[ScriptScene] = Field(min_length=1, max_length=10)
 
 
+# POST /v1/media/image-search's own field names are camelCase (sceneId,
+# imageDescription, sourceArticleUrl, licenseStatus) unlike the rest of
+# vimo-ai's public contract (snake_case, e.g. StructuredScript above) --
+# this one endpoint returns media.controller.ts's raw zod/interface shapes
+# directly instead of going through the same domain->contract mapping the
+# script/media-plan endpoints do. Field names here match that wire format
+# as-is rather than translating it, same precedent as StageRun above.
+class ImageSearchSceneQuery(StrictDto):
+    sceneId: str
+    imageDescription: str
+
+
+class ImageSearchRequest(StrictDto):
+    scenes: list[ImageSearchSceneQuery] = Field(min_length=1)
+
+
+class ImageCandidate(StrictDto):
+    provider: str
+    url: str
+    sourceId: str | None = None
+    sourceArticleUrl: str | None = None
+    licenseStatus: str
+
+
+class ImageSearchSceneResult(StrictDto):
+    sceneId: str
+    images: list[ImageCandidate]
+
+
+class ImageSearchResponse(StrictDto):
+    scenes: list[ImageSearchSceneResult]
+
+
 PipelineStage = Literal[
     "SCRIPT_GENERATION",
     "IMAGE_MAPPING",
