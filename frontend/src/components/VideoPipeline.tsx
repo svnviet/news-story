@@ -237,7 +237,7 @@ export default function VideoPipeline({
                 to={`/clusters/${clusterId}/facts`}
                 className="mt-3 block w-full rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 text-center text-sm font-semibold text-blue-700 hover:bg-blue-100"
               >
-                Tạo fact chi tiết
+                Tạo story chi tiết
               </Link>
             )}
             <ActionButton

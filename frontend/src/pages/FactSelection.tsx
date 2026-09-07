@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ApiError, getClusterDetail, previewStoryPlan } from '../api'
-import type { ClusterDetail, FactSheet, LegacyFact } from '../types'
+import { ApiError, generateScriptPlan, getClusterDetail, listAutoPublishTemplates, previewStoryPlan } from '../api'
+import type { AvailableTemplate, ClusterDetail, FactSheet, LegacyFact, ScriptPlan } from '../types'
 import ActionButton from '../components/ActionButton'
 
 type LoadState =
@@ -13,12 +13,50 @@ function allFactIds(factSheet: FactSheet): string[] {
   return [...factSheet.confirmed_facts, ...factSheet.single_source_facts].map((f) => f.fact_id)
 }
 
-// Same default as VideoPipeline.tsx's inline selector: only facts already
-// in the current story_plan_preview start checked, not every fact.
-function defaultSelected(factSheet: FactSheet, storyPlanPreview: unknown): Set<string> {
-  const preview = storyPlanPreview as { facts?: Array<{ fact_id: string }> } | null | undefined
-  const already = new Set((preview?.facts ?? []).map((f) => f.fact_id))
-  return new Set(allFactIds(factSheet).filter((id) => already.has(id)))
+// The rule-based ScriptPlanner is the pipeline's own confirmed recommendation
+// for the given template (section limits, duration budget, main_event
+// scoring, ...) -- default to exactly what it picked, not "everything" and
+// not a stale story_plan_preview from a possibly different template.
+function planSelectedFactIds(plan: ScriptPlan): Set<string> {
+  const ids = new Set<string>()
+  for (const section of plan.sections) {
+    for (const item of section.items) {
+      if (item.fact_id) ids.add(item.fact_id)
+    }
+  }
+  return ids
+}
+
+function exclusionReasons(plan: ScriptPlan): Map<string, string> {
+  const reasons = new Map<string, string>()
+  for (const entry of plan.excluded) {
+    if (entry.fact_id && !reasons.has(entry.fact_id)) reasons.set(entry.fact_id, entry.reason)
+  }
+  return reasons
+}
+
+function TemplatePicker({ templateId, onChange }: { templateId: string; onChange: (templateId: string) => void }) {
+  const [templates, setTemplates] = useState<AvailableTemplate[] | null>(null)
+
+  useEffect(() => {
+    listAutoPublishTemplates().then(setTemplates).catch(() => setTemplates([]))
+  }, [])
+
+  if (!templates || templates.length <= 1) return null
+
+  return (
+    <select
+      className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+      value={templateId}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      {templates.map((template) => (
+        <option key={template.template_id} value={template.template_id}>
+          {template.name}
+        </option>
+      ))}
+    </select>
+  )
 }
 
 function FactGroup({
@@ -26,12 +64,14 @@ function FactGroup({
   tone,
   facts,
   selected,
+  reasons,
   onToggle,
 }: {
   label: string
   tone: string
   facts: LegacyFact[]
   selected: Set<string>
+  reasons: Map<string, string>
   onToggle: (factId: string) => void
 }) {
   if (facts.length === 0) return null
@@ -54,6 +94,11 @@ function FactGroup({
                   ({fact.independent_source_count} nguồn)
                 </span>
               )}
+              {!selected.has(fact.fact_id) && reasons.has(fact.fact_id) && (
+                <span className="ml-2 text-[11px] font-normal text-amber-600 no-underline">
+                  — pipeline loại: {reasons.get(fact.fact_id)}
+                </span>
+              )}
             </span>
           </label>
         ))}
@@ -65,6 +110,10 @@ function FactGroup({
 export default function FactSelection() {
   const { clusterId = '' } = useParams()
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
+  const [templateId, setTemplateId] = useState('short-news')
+  const [templateInitialized, setTemplateInitialized] = useState(false)
+  const [plan, setPlan] = useState<ScriptPlan | null>(null)
+  const [planError, setPlanError] = useState<string | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
 
   useEffect(() => {
@@ -74,7 +123,10 @@ export default function FactSelection() {
       .then((data) => {
         if (cancelled) return
         setState({ kind: 'ready', data })
-        if (data.fact_sheet) setSelected(defaultSelected(data.fact_sheet, data.video_job?.story_plan_preview))
+        if (!templateInitialized) {
+          setTemplateId(data.video_job?.template_id ?? 'short-news')
+          setTemplateInitialized(true)
+        }
       })
       .catch((err: unknown) => {
         if (!cancelled) setState({ kind: 'error', message: err instanceof ApiError ? err.message : 'Không tải được cluster.' })
@@ -82,9 +134,33 @@ export default function FactSelection() {
     return () => {
       cancelled = true
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- templateInitialized is a one-shot guard, not a real dependency
   }, [clusterId])
 
   const factSheet = state.kind === 'ready' ? state.data.fact_sheet : null
+
+  // Rebuild the pipeline's rule-based recommendation whenever the template
+  // changes -- different templates have different section limits/duration
+  // budgets, so which facts the rules actually keep genuinely differs.
+  useEffect(() => {
+    if (!factSheet || !templateInitialized) return
+    let cancelled = false
+    setPlanError(null)
+    generateScriptPlan(clusterId, templateId)
+      .then((generatedPlan) => {
+        if (cancelled) return
+        setPlan(generatedPlan)
+        setSelected(planSelectedFactIds(generatedPlan))
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setPlanError(err instanceof ApiError ? err.message : 'Không lấy được đề xuất từ pipeline.')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [clusterId, templateId, templateInitialized, factSheet?.revision])
+
+  const reasons = useMemo(() => (plan ? exclusionReasons(plan) : new Map<string, string>()), [plan])
   const selectedCount = selected.size
   const totalCount = useMemo(() => (factSheet ? allFactIds(factSheet).length : 0), [factSheet])
 
@@ -100,7 +176,7 @@ export default function FactSelection() {
   return (
     <main className="mx-auto max-w-4xl p-4 md:p-8">
       <Link className="text-sm text-blue-700 hover:underline" to={`/clusters/${clusterId}`}>← Cluster detail</Link>
-      <h1 className="mt-3 text-2xl font-bold">Tạo fact chi tiết</h1>
+      <h1 className="mt-3 text-2xl font-bold">Tạo story chi tiết</h1>
       <p className="mt-1 break-all text-xs text-gray-500">Cluster: {clusterId}</p>
 
       {state.kind === 'loading' && <p className="mt-6 text-sm text-gray-500">Đang tải…</p>}
@@ -113,20 +189,33 @@ export default function FactSelection() {
       {state.kind === 'ready' && factSheet && (
         <>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
-            <span>Đã chọn {selectedCount}/{totalCount} fact.</span>
+            <div className="flex items-center gap-2">
+              <span>Định dạng:</span>
+              <TemplatePicker templateId={templateId} onChange={setTemplateId} />
+            </div>
+            <span>Đã chọn {selectedCount}/{totalCount} fact — mặc định theo đúng lựa chọn của pipeline (ScriptPlanner) cho định dạng này.</span>
             <div className="flex gap-2">
               <button type="button" className="text-blue-700 hover:underline" onClick={() => setSelected(new Set(allFactIds(factSheet)))}>
                 Chọn tất cả
+              </button>
+              <button
+                type="button"
+                className="text-blue-700 hover:underline"
+                onClick={() => plan && setSelected(planSelectedFactIds(plan))}
+                disabled={!plan}
+              >
+                Về đề xuất của pipeline
               </button>
               <button type="button" className="text-blue-700 hover:underline" onClick={() => setSelected(new Set())}>
                 Bỏ chọn tất cả
               </button>
             </div>
           </div>
+          {planError && <p className="mt-2 text-xs text-red-600">{planError}</p>}
 
           <div className="mt-4 space-y-4">
-            <FactGroup label="Đã xác nhận" tone="text-green-700" facts={factSheet.confirmed_facts} selected={selected} onToggle={toggle} />
-            <FactGroup label="Một nguồn" tone="text-amber-700" facts={factSheet.single_source_facts} selected={selected} onToggle={toggle} />
+            <FactGroup label="Đã xác nhận" tone="text-green-700" facts={factSheet.confirmed_facts} selected={selected} reasons={reasons} onToggle={toggle} />
+            <FactGroup label="Một nguồn" tone="text-amber-700" facts={factSheet.single_source_facts} selected={selected} reasons={reasons} onToggle={toggle} />
           </div>
 
           <ActionButton
@@ -134,7 +223,7 @@ export default function FactSelection() {
             label={state.data.video_job?.story_plan_preview ? 'Tạo lại Story với lựa chọn này' : 'Tạo Story với lựa chọn này'}
             pendingLabel="Đang build…"
             onRun={() =>
-              previewStoryPlan(clusterId, [...selected], state.data.video_job?.template_id ?? undefined).then(() => {
+              previewStoryPlan(clusterId, [...selected], templateId).then(() => {
                 getClusterDetail(clusterId).then((data) => setState({ kind: 'ready', data }))
               })
             }

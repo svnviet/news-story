@@ -120,6 +120,19 @@ def test_generate_script_plan_endpoint_returns_plan():
     assert body["status"] in ("READY_FOR_WRITER", "NEEDS_REVIEW", "INSUFFICIENT")
 
 
+def test_generate_script_plan_uses_requested_template():
+    db, pipeline, result = _seeded_pipeline()
+    client, _ = build_test_client(db, pipeline)
+
+    response = client.post(
+        f"/story-intelligence/clusters/{result['cluster_id']}/script-plan/generate",
+        params={"template_id": "long-news"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["template_id"] == "long-news"
+
+
 def test_generate_script_plan_404_when_no_fact_sheet():
     db = mongomock.MongoClient().db
     ensure_indexes(db)

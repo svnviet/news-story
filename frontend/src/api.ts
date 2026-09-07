@@ -235,8 +235,9 @@ export function getScriptPlan(clusterId: string): Promise<ScriptPlan> {
   return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/script-plan`)
 }
 
-export function generateScriptPlan(clusterId: string): Promise<ScriptPlan> {
-  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/script-plan/generate`, { method: 'POST' })
+export function generateScriptPlan(clusterId: string, templateId?: string): Promise<ScriptPlan> {
+  const qs = templateId ? `?template_id=${encodeURIComponent(templateId)}` : ''
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/script-plan/generate${qs}`, { method: 'POST' })
 }
 
 export function listAutoPublishSchedules(): Promise<ScheduleConfig[]> {
