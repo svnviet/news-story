@@ -42,6 +42,7 @@ class DashboardService:
         date_to=None,
         added_from=None,
         added_to=None,
+        min_articles=None,
         page=1,
     ):
         page = max(1, page)
@@ -55,6 +56,8 @@ class DashboardService:
             )
             if v
         }
+        if min_articles:
+            query["article_count"] = {"$gte": min_articles}
         query["last_activity_at"] = {"$gte": start_utc, "$lte": end_utc}
         # Separate from the date_from/date_to filter above (which is about
         # each member's own published_at range) -- this one is about when a

@@ -93,6 +93,23 @@ def test_dashboard_lists_processed_cluster():
     assert body["stats"]["clusters"] == 1
 
 
+def test_dashboard_min_articles_filters_out_smaller_clusters():
+    db, pipeline, result = _seeded_pipeline()
+    client, _ = build_test_client(db, pipeline)
+
+    response = client.get("/story-intelligence/dashboard", params={"min_articles": 2})
+
+    assert response.status_code == 200
+    assert response.json()["total_clusters"] == 0
+
+    response = client.get("/story-intelligence/dashboard", params={"min_articles": 1})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total_clusters"] == 1
+    assert body["clusters"][0]["cluster_id"] == result["cluster_id"]
+
+
 def test_cluster_detail_includes_fact_sheet_and_video_job():
     db, pipeline, result = _seeded_pipeline()
     client, _ = build_test_client(db, pipeline)

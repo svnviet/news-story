@@ -90,6 +90,7 @@ export interface DashboardParams {
   // by when a member last joined the cluster (last_added_at).
   added_from?: string
   added_to?: string
+  min_articles?: number
   page?: number
 }
 

@@ -43,6 +43,7 @@ def create_dashboard_router(pipeline) -> APIRouter:
         date_to: str | None = None,
         added_from: str | None = None,
         added_to: str | None = None,
+        min_articles: int | None = None,
         page: int = 1,
     ):
         return MongoJSONResponse(
@@ -55,6 +56,7 @@ def create_dashboard_router(pipeline) -> APIRouter:
                 date_to=date_to,
                 added_from=added_from,
                 added_to=added_to,
+                min_articles=min_articles,
                 page=page,
             )
         )

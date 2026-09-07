@@ -100,6 +100,7 @@ export default function Dashboard() {
   // to a 1-day window) -- matches the backend's own default.
   const addedFrom = params.get('added_from') ?? ''
   const addedTo = params.get('added_to') ?? ''
+  const minArticles = params.get('min_articles') ?? ''
   const page = Number(params.get('page') ?? '1')
 
   useEffect(() => {
@@ -114,6 +115,7 @@ export default function Dashboard() {
       date_to: dateTo,
       added_from: addedFrom,
       added_to: addedTo,
+      min_articles: minArticles ? Number(minArticles) : undefined,
       page,
     })
       .then((data) => {
@@ -125,7 +127,7 @@ export default function Dashboard() {
     return () => {
       cancelled = true
     }
-  }, [status, trendLevel, category, scriptStatus, dateFrom, dateTo, addedFrom, addedTo, page])
+  }, [status, trendLevel, category, scriptStatus, dateFrom, dateTo, addedFrom, addedTo, minArticles, page])
 
   const sortedClusters = useMemo(() => {
     if (state.kind !== 'ready') return []
@@ -203,7 +205,7 @@ export default function Dashboard() {
         </section>
       )}
 
-      <form className="mb-6 grid gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm md:grid-cols-7 lg:grid-cols-9" onSubmit={(e) => e.preventDefault()}>
+      <form className="mb-6 grid gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm md:grid-cols-8 lg:grid-cols-10" onSubmit={(e) => e.preventDefault()}>
         <select className="rounded-lg border border-gray-300 px-3 py-2 text-sm" value={status} onChange={(e) => updateParam('status', e.target.value)}>
           <option value="">Tất cả trạng thái</option>
           <option value="developing">Developing</option>
@@ -232,6 +234,18 @@ export default function Dashboard() {
           <option value="insufficient_data">Insufficient data</option>
           <option value="not_generated">Not generated</option>
         </select>
+        <label className="flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-500" title="Chỉ hiện cluster có từ N bài trở lên">
+          Tối thiểu
+          <input
+            type="number"
+            min={1}
+            step={1}
+            placeholder="Số bài"
+            className="w-full text-gray-900 outline-none"
+            value={minArticles}
+            onChange={(e) => updateParam('min_articles', e.target.value)}
+          />
+        </label>
         <label className="flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-500" title="Lọc theo published_at của các bài trong cluster">
           Ngày đăng từ
           <input
