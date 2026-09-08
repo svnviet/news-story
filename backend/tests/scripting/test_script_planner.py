@@ -207,13 +207,26 @@ def test_long_news_template_allows_a_bigger_budget_than_short_news():
     """long-news.yaml exists purely as config (bigger duration/max_items) --
     ScriptPlanner/ScriptContextBuilder need no code changes to honor it.
     9 confirmed facts (short, ends with ".", no headline-echo/verbosity
-    penalties in play) -- short-news would cap key_details at 4; long-news
-    at 8, so all 8 non-main_event facts should survive here."""
+    penalties in play, each about a genuinely distinct detail so
+    FactRelevanceFilter's dedup doesn't merge them) -- short-news would cap
+    key_details at 4; long-news at 8, so all 8 non-main_event facts should
+    survive here."""
+    details = [
+        "Sự kiện diễn ra tại trung tâm hội nghị thành phố.",
+        "Ban tổ chức xác nhận có hơn năm trăm đại biểu tham dự.",
+        "Chương trình khai mạc lúc tám giờ sáng theo lịch công bố.",
+        "Đại diện các bộ ngành liên quan đều có mặt phát biểu.",
+        "Nội dung chính tập trung vào cải cách thủ tục hành chính.",
+        "Nhiều doanh nghiệp trong khu vực cử đại diện tham gia.",
+        "Phần thảo luận bàn tròn kéo dài suốt buổi chiều.",
+        "Kết quả cuộc họp sẽ được công bố rộng rãi tuần tới.",
+        "Ban tổ chức cảm ơn các đơn vị tài trợ chương trình.",
+    ]
     data = sheet(
         confirmed_facts=[
             {
                 "fact_id": f"f{i}",
-                "sentence": f"Chi tiết số {i} của sự kiện.",
+                "sentence": details[i],
                 "citation_source_item_ids": [f"i{i}"],
                 "priority": {"score": 1.0 - i * 0.05},
             }
@@ -564,6 +577,16 @@ def test_timeline_omits_duplicate_date_variants_of_the_same_forecast():
 
 
 def test_max_items_truncation_records_excluded_reason():
+    # Each key_detail is about a genuinely distinct sub-fact -- FactRelevanceFilter's
+    # dedup would otherwise merge near-identical boilerplate ("Chi tiết N...")
+    # sentences that only differ by a number, defeating the point of this test.
+    key_details_pool = [
+        "Nhân chứng cho biết sự việc xảy ra vào buổi tối.",
+        "Cơ quan chức năng đã có mặt để ghi nhận hiện trường.",
+        "Nhiều người dân xung quanh khu vực đã chứng kiến sự việc.",
+        "Camera an ninh gần đó đã ghi lại toàn bộ diễn biến.",
+        "Đại diện chính quyền địa phương xác nhận đang xác minh thêm.",
+    ]
     data = sheet(
         confirmed_facts=[
             {"fact_id": "f1", "sentence": "Main.", "citation_source_item_ids": ["i1"]}
@@ -571,7 +594,7 @@ def test_max_items_truncation_records_excluded_reason():
         + [
             {
                 "fact_id": f"k{i}",
-                "sentence": f"Chi tiết {i} với đủ từ để không bị rỗng.",
+                "sentence": key_details_pool[i - 1],
                 "citation_source_item_ids": ["i1"],
             }
             for i in range(1, 6)

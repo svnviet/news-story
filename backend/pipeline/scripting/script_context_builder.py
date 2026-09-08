@@ -1,6 +1,7 @@
 from pipeline.facts.fact_quality_validator import FactQualityValidator
 
 from .duration_validator import ScriptDurationValidator
+from .fact_relevance_filter import FactRelevanceFilter
 from .vietnamese_time_formatter import VietnameseTimeFormatter
 
 
@@ -61,6 +62,7 @@ class ScriptContextBuilder:
     def __init__(self):
         self.time_formatter = VietnameseTimeFormatter()
         self.quality = FactQualityValidator()
+        self.relevance_filter = FactRelevanceFilter()
 
     def build(
         self,
@@ -77,15 +79,19 @@ class ScriptContextBuilder:
         source_ids = list(
             dict.fromkeys(s["source_id"] for s in fact_sheet.get("source_summary", []))
         )
-        confirmed = fact_sheet.get("confirmed_facts", [])
-        single = fact_sheet.get("single_source_facts", [])
+        confirmed, single = self.relevance_filter.filter(
+            fact_sheet.get("confirmed_facts", []),
+            fact_sheet.get("single_source_facts", []),
+        )
         # short-news-v2 only: main_event/key_details/explanation, derived
         # purely from data already on every fact -- confirmed vs
         # single-source, and confirmed's existing independent_source_count
         # sort order from fact_sheet_service.py (most-corroborated first).
-        # Deliberately NOT a `role` classification field on the fact itself;
-        # `confirmed`/`single` below are untouched (still the full original
-        # lists) so short-news-v1 rendering is unaffected.
+        # Deliberately NOT a `role` classification field on the fact itself.
+        # `confirmed`/`single` above are FactRelevanceFilter's output, not
+        # the fact sheet's raw lists -- headline-echo/near-duplicate facts
+        # never reach candidates below at all, rather than only being
+        # scored down.
         candidates = confirmed + single
         if candidates:
             main_event = max(
