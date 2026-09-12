@@ -299,12 +299,22 @@ export interface ImageCandidate {
   provider?: string | null
   source_article_url?: string | null
   license_status?: string | null
+  // Only set when vimo-ai's IMAGE_PROVIDER_MODE=free (Pexels/Pixabay/
+  // Wikimedia Commons) -- null for google/fake candidates.
+  license_url?: string | null
+  author?: string | null
+  width?: number | null
+  height?: number | null
 }
 
 export interface SceneImageCandidates {
   scene_id: string
   headline: string
   narration: string
+  // Editable starting search text for this scene (subject + vimo-ai's
+  // LLM-generated visual_intent keywords) -- see ImageMapping.tsx's
+  // "Tìm ảnh" button / searchImageCandidates.
+  keywords: string
   current_image: ImageCandidate | null
   candidates: ImageCandidate[]
 }
@@ -312,6 +322,19 @@ export interface SceneImageCandidates {
 export interface ImageCandidatesResponse {
   cluster_id: string
   scenes: SceneImageCandidates[]
+}
+
+export interface ImageSearchResponse {
+  cluster_id: string
+  scenes: { scene_id: string; candidates: ImageCandidate[] }[]
+}
+
+// A saved "Lưu lựa chọn" from ImageMapping.tsx -- see saveImageSelection/
+// getImageSelection. Order matters (fed to vimo-ai's round-robin
+// provided-images pool in this order, see story_plan.py).
+export interface ImageSelection {
+  cluster_id: string
+  selections: { scene_id: string; image_url: string }[]
 }
 
 export interface ClusterDetail {
@@ -394,6 +417,11 @@ export interface ScheduleItemConfig {
   enabled: boolean
   min_articles: number
   min_images: number
+  // null = any category (previous, still-default behavior). Pinning a
+  // category lets several daily items spread across topics instead of
+  // every slot competing purely on trend score -- see selector.py's
+  // find_eligible_cluster.
+  category_id?: string | null
 }
 
 export interface ScheduleConfig {

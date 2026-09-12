@@ -151,6 +151,89 @@ def test_story_plan_omits_hook_when_no_instruction_is_configured():
     assert "hook" not in result
 
 
+def test_story_plan_prepends_manual_image_urls_as_an_uncited_source():
+    db = mongomock.MongoClient().db
+    db.source_items.insert_one(
+        {
+            "_id": "source-a",
+            "canonical_url": "https://example.com/a",
+            "title_raw": "Nguồn A",
+        }
+    )
+    main_item = {
+        "fact_id": "fact-1",
+        "sentence_raw": "Nội dung",
+        "certainty": "corroborated",
+        "source_ids": ["source-a"],
+    }
+    plan = {
+        "fact_sheet_revision": 1,
+        "duration": {"preferred_seconds": 30},
+        "sections": [
+            {"section": "hook", "instruction": "", "items": [dict(main_item)]},
+            {"section": "main_event", "items": [main_item]},
+        ],
+    }
+
+    result = build_story_plan(
+        db,
+        {
+            "cluster_id": "cluster-1",
+            "canonical_title": "Tiêu đề",
+            "category_id": "phap-luat",
+        },
+        plan,
+        ["https://images.pexels.com/1.jpg", "https://images.pexels.com/2.jpg"],
+    )["story_plan"]
+
+    assert result["sources"][0]["source_id"] == "manual-image-selection"
+    assert result["sources"][0]["image_urls"] == [
+        "https://images.pexels.com/1.jpg",
+        "https://images.pexels.com/2.jpg",
+    ]
+    # Real, cited sources still follow -- nothing dropped.
+    assert result["sources"][1]["source_id"] == "source-a"
+    # Not cited by any fact -- schema-valid (only fact.source_ids entries
+    # must resolve to a real source, extra uncited sources are allowed).
+    assert all(
+        "manual-image-selection" not in fact["source_ids"] for fact in result["facts"]
+    )
+
+
+def test_story_plan_omits_manual_image_source_when_none_saved():
+    db = mongomock.MongoClient().db
+    db.source_items.insert_one(
+        {
+            "_id": "source-a",
+            "canonical_url": "https://example.com/a",
+            "title_raw": "Nguồn A",
+        }
+    )
+    main_item = {
+        "fact_id": "fact-1",
+        "sentence_raw": "Nội dung",
+        "certainty": "corroborated",
+        "source_ids": ["source-a"],
+    }
+    plan = {
+        "fact_sheet_revision": 1,
+        "duration": {"preferred_seconds": 30},
+        "sections": [{"section": "main_event", "items": [main_item]}],
+    }
+
+    result = build_story_plan(
+        db,
+        {
+            "cluster_id": "cluster-1",
+            "canonical_title": "Tiêu đề",
+            "category_id": "phap-luat",
+        },
+        plan,
+    )["story_plan"]
+
+    assert [source["source_id"] for source in result["sources"]] == ["source-a"]
+
+
 def test_story_plan_rejects_missing_editorial_plan_instead_of_inventing_a_fact():
     db = mongomock.MongoClient().db
 

@@ -86,8 +86,20 @@ def _build_sources(db, source_ids, headline):
     ]
 
 
-def build_story_plan(db, cluster, plan):
-    """Convert an existing Editorial Plan without making content decisions."""
+def build_story_plan(db, cluster, plan, manual_image_urls=None):
+    """Convert an existing Editorial Plan without making content decisions.
+
+    manual_image_urls: an editor's saved per-scene picks from the "Tạo
+    video chi tiết" review page (ImageMapping.tsx), in scene order --
+    ClusterImageSelectionRepository. When given, prepended as a synthetic,
+    uncited source so vimo-ai's IMAGE_ACQUISITION stage sees them first in
+    its round-robin "provided images" pool (video-pipeline.service.ts:
+    `providedImageUrls[index % providedImageUrls.length]`) instead of
+    falling through to a fresh Google/free image search. This is a
+    best-effort nudge, not a guaranteed scene_id assignment -- vimo-ai has
+    no scene-keyed image override today, and scene identity itself isn't
+    stable across a regeneration (a fresh script can reorder/change scene
+    count), so "scene N's pick lands back on scene N" is not promised."""
     if not plan:
         raise ValueError("Editorial Plan is required before building a Vimo StoryPlan")
 
@@ -150,5 +162,21 @@ def build_story_plan(db, cluster, plan):
     hook_instruction = _hook_instruction(plan)
     if hook_instruction:
         story_plan["hook"] = {"instruction": hook_instruction}
+
+    if manual_image_urls:
+        # Not cited by any fact (source_ids never reference it) -- vimo-ai's
+        # StoryPlan schema only requires every fact.source_ids entry to
+        # resolve to a real sources[].source_id, it doesn't forbid an extra,
+        # uncited source, so this is schema-valid despite not being a real
+        # citation.
+        story_plan["sources"].insert(
+            0,
+            {
+                "source_id": "manual-image-selection",
+                "article_url": f"https://vimob.sbs/news-story/clusters/{cluster['cluster_id']}",
+                "title": "Ảnh do editor chọn thủ công",
+                "image_urls": list(manual_image_urls),
+            },
+        )
 
     return {"story_plan": story_plan}

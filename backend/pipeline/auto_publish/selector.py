@@ -8,7 +8,8 @@ def find_eligible_cluster(
     min_images,
     excluded_cluster_ids,
     since=None,
-    platform="youtube"
+    platform="youtube",
+    category_id=None
 ):
     """A cluster is eligible when it: is still an open story (not
     closed/merged), passed clustering review, clears the article/image bar
@@ -21,13 +22,20 @@ def find_eligible_cluster(
     article landed days ago just because nothing fresher clears the bar
     yet; callers that only want "today's" news (e.g. the auto-publish
     worker) pass the start of the current calendar day.
-    Not scoped by category -- YouTube doesn't need topical consistency
-    within a channel. Ranked by trend score, freshest first."""
+    category_id, when given, restricts the search to that one category --
+    lets a schedule item claim a topical slot (see worker.py's ensure_slot
+    snapshot) instead of every slot competing purely on trend score, where
+    a high-volume category (e.g. thoi-su, which sees far more source
+    coverage than most others) would otherwise win nearly every slot.
+    Omit it (as before) for a slot that should still pick from any
+    category. Ranked by trend score, freshest first within that scope."""
     query = {
         "status": {"$in": ["developing", "active"]},
         "clustering.review_required": {"$ne": True},
         "article_count": {"$gte": min_articles},
     }
+    if category_id:
+        query["category_id"] = category_id
     if since is not None:
         query["last_activity_at"] = {"$gte": since}
     if excluded_cluster_ids:

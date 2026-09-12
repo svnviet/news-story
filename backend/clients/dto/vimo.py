@@ -191,6 +191,15 @@ class ImageCandidate(StrictDto):
     sourceId: str | None = None
     sourceArticleUrl: str | None = None
     licenseStatus: str
+    # Added when vimo-ai's IMAGE_PROVIDER_MODE=free (Pexels/Pixabay/
+    # Wikimedia Commons, see stock-image-providers.ts's MultiSourceFree
+    # ImageProvider) -- absent for the google/fake providers' candidates,
+    # which is why StrictDto's default (reject unknown fields) would
+    # otherwise 500 this whole endpoint the moment vimo-ai switches modes.
+    licenseUrl: str | None = None
+    author: str | None = None
+    width: int | None = None
+    height: int | None = None
 
 
 class ImageSearchSceneResult(StrictDto):

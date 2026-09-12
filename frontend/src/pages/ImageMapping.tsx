@@ -1,7 +1,22 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ApiError, getImageCandidates } from '../api'
+import { ApiError, getImageCandidates, getImageSelection, saveImageSelection, searchImageCandidates } from '../api'
 import type { ImageCandidate, ImageCandidatesResponse, SceneImageCandidates } from '../types'
+
+// Per-scene state for the keyword edit + "Tìm ảnh" re-search action --
+// separate from `state`/`selection` below since it's UI-only, never part
+// of the loaded/selected data itself.
+type SearchState =
+  | { kind: 'idle' }
+  | { kind: 'searching' }
+  | { kind: 'error'; message: string }
+
+// "Lưu lựa chọn" button state -- page-level, not per-scene.
+type SaveState =
+  | { kind: 'idle' }
+  | { kind: 'saving' }
+  | { kind: 'saved' }
+  | { kind: 'error'; message: string }
 
 type LoadState =
   | { kind: 'loading' }
@@ -40,7 +55,7 @@ function Thumb({
       className={`group relative aspect-video w-full overflow-hidden rounded-lg border-2 text-left ${
         selected ? 'border-blue-600 ring-2 ring-blue-200' : 'border-gray-200 hover:border-gray-300'
       } ${onSelect ? 'cursor-pointer' : 'cursor-default'}`}
-      title={image.source_article_url ?? image.url}
+      title={[image.author && `Ảnh: ${image.author}`, image.source_article_url ?? image.url].filter(Boolean).join(' — ')}
     >
       <img src={image.url} alt="" className="h-full w-full object-cover" loading="lazy" />
       {selected && (
@@ -53,6 +68,11 @@ function Thumb({
           {image.provider}
         </span>
       )}
+      {image.author && (
+        <span className="absolute bottom-1 right-1 max-w-[70%] truncate rounded bg-black/60 px-1.5 py-0.5 text-[10px] text-white" title={`Ảnh: ${image.author}`}>
+          © {image.author}
+        </span>
+      )}
     </button>
   )
 }
@@ -61,16 +81,46 @@ function SceneRow({
   scene,
   selectedUrl,
   onSelect,
+  keywordDraft,
+  onKeywordChange,
+  searchState,
+  onSearch,
 }: {
   scene: SceneImageCandidates
   selectedUrl: string | undefined
   onSelect: (url: string) => void
+  keywordDraft: string
+  onKeywordChange: (value: string) => void
+  searchState: SearchState
+  onSearch: () => void
 }) {
+  const searching = searchState.kind === 'searching'
   return (
     <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
       <p className="text-xs font-semibold uppercase text-gray-500">{scene.scene_id}</p>
       <p className="mt-1 text-sm font-medium text-gray-900">{scene.headline}</p>
       <p className="mt-1 text-sm text-gray-600">{scene.narration}</p>
+
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start">
+        <input
+          type="text"
+          value={keywordDraft}
+          onChange={(event) => onKeywordChange(event.target.value)}
+          placeholder="Từ khoá tìm ảnh gửi cho Vimo AI"
+          className="flex-1 rounded-lg border border-gray-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
+        />
+        <button
+          type="button"
+          onClick={onSearch}
+          disabled={searching || !keywordDraft.trim()}
+          className="shrink-0 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300"
+        >
+          {searching ? 'Đang tìm…' : 'Tìm ảnh'}
+        </button>
+      </div>
+      {searchState.kind === 'error' && (
+        <p className="mt-1 text-xs text-red-600">{searchState.message}</p>
+      )}
 
       <div className="mt-3 grid gap-4 md:grid-cols-[220px_1fr]">
         <div>
@@ -110,21 +160,28 @@ export default function ImageMapping() {
   const { clusterId = '' } = useParams()
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const [selection, setSelection] = useState<Selection>({})
+  const [keywordDrafts, setKeywordDrafts] = useState<Record<string, string>>({})
+  const [searchStates, setSearchStates] = useState<Record<string, SearchState>>({})
+  const [saveState, setSaveState] = useState<SaveState>({ kind: 'idle' })
 
   useEffect(() => {
     let cancelled = false
     setState({ kind: 'loading' })
-    getImageCandidates(clusterId)
-      .then((data) => {
+    Promise.all([getImageCandidates(clusterId), getImageSelection(clusterId).catch(() => null)])
+      .then(([data, saved]) => {
         if (cancelled) return
         setState({ kind: 'ready', data })
         // Default every scene to its current image so "chưa chọn gì" reads
-        // as "giữ nguyên ảnh cũ", not as an empty/broken selection.
-        setSelection(
-          Object.fromEntries(
+        // as "giữ nguyên ảnh cũ", not as an empty/broken selection -- then
+        // let a prior "Lưu lựa chọn" (if any) override those defaults, so
+        // reopening this page after saving shows exactly what was saved.
+        setSelection({
+          ...Object.fromEntries(
             data.scenes.filter((scene) => scene.current_image).map((scene) => [scene.scene_id, scene.current_image!.url])
-          )
-        )
+          ),
+          ...Object.fromEntries((saved?.selections ?? []).map((item) => [item.scene_id, item.image_url])),
+        })
+        setKeywordDrafts(Object.fromEntries(data.scenes.map((scene) => [scene.scene_id, scene.keywords])))
       })
       .catch((err: unknown) => {
         if (!cancelled) setState({ kind: 'error', message: err instanceof ApiError ? err.message : 'Không tải được danh sách ảnh.' })
@@ -137,6 +194,42 @@ export default function ImageMapping() {
   const chosenCount = useMemo(() => Object.keys(selection).length, [selection])
   const totalScenes = state.kind === 'ready' ? state.data.scenes.length : 0
 
+  function handleSearch(sceneId: string) {
+    const keywords = (keywordDrafts[sceneId] ?? '').trim()
+    if (!keywords) return
+    setSearchStates((prev) => ({ ...prev, [sceneId]: { kind: 'searching' } }))
+    searchImageCandidates(clusterId, [{ scene_id: sceneId, keywords }])
+      .then((result) => {
+        const candidates = result.scenes.find((scene) => scene.scene_id === sceneId)?.candidates ?? []
+        setState((prev) =>
+          prev.kind === 'ready'
+            ? { kind: 'ready', data: { ...prev.data, scenes: prev.data.scenes.map((scene) => (scene.scene_id === sceneId ? { ...scene, candidates } : scene)) } }
+            : prev
+        )
+        setSearchStates((prev) => ({ ...prev, [sceneId]: { kind: 'idle' } }))
+      })
+      .catch((err: unknown) => {
+        setSearchStates((prev) => ({
+          ...prev,
+          [sceneId]: { kind: 'error', message: err instanceof ApiError ? err.message : 'Không tìm được ảnh mới.' },
+        }))
+      })
+  }
+
+  function handleSave() {
+    if (state.kind !== 'ready') return
+    // Scene order, not object-key order -- this is what gets handed to
+    // vimo-ai's round-robin provided-images pool on the next generation
+    // (see pipeline/video/story_plan.py), so order matters.
+    const selections = state.data.scenes
+      .filter((scene) => selection[scene.scene_id])
+      .map((scene) => ({ scene_id: scene.scene_id, image_url: selection[scene.scene_id] }))
+    setSaveState({ kind: 'saving' })
+    saveImageSelection(clusterId, selections)
+      .then(() => setSaveState({ kind: 'saved' }))
+      .catch((err: unknown) => setSaveState({ kind: 'error', message: err instanceof ApiError ? err.message : 'Không lưu được lựa chọn.' }))
+  }
+
   return (
     <main className="mx-auto max-w-5xl p-4 md:p-8">
       <Link className="text-sm text-blue-700 hover:underline" to={`/clusters/${clusterId}`}>← Cluster detail</Link>
@@ -148,8 +241,22 @@ export default function ImageMapping() {
 
       {state.kind === 'ready' && (
         <>
-          <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-            Đã chọn {chosenCount}/{totalScenes} scene. Trang này chỉ dùng để xem và chọn ảnh — bước áp dụng lựa chọn vào video render chưa được nối, sẽ làm ở bước tiếp theo.
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            <span>
+              Đã chọn {chosenCount}/{totalScenes} scene. Lưu lựa chọn để lần "Tạo lại Story"/"Tạo Script" tiếp theo ưu tiên dùng đúng các ảnh này -- vimo-ai xếp ảnh theo scene bằng round-robin, không đảm bảo khớp tuyệt đối từng scene, và scene có thể đổi khi script được sinh lại.
+            </span>
+            <div className="flex shrink-0 items-center gap-2">
+              {saveState.kind === 'saved' && <span className="text-green-700">Đã lưu ✓</span>}
+              {saveState.kind === 'error' && <span className="text-red-600">{saveState.message}</span>}
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={saveState.kind === 'saving' || chosenCount === 0}
+                className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300"
+              >
+                {saveState.kind === 'saving' ? 'Đang lưu…' : 'Lưu lựa chọn'}
+              </button>
+            </div>
           </div>
           <div className="mt-4 space-y-4">
             {state.data.scenes.map((scene) => (
@@ -157,7 +264,14 @@ export default function ImageMapping() {
                 key={scene.scene_id}
                 scene={scene}
                 selectedUrl={selection[scene.scene_id]}
-                onSelect={(url) => setSelection((prev) => ({ ...prev, [scene.scene_id]: url }))}
+                onSelect={(url) => {
+                  setSelection((prev) => ({ ...prev, [scene.scene_id]: url }))
+                  setSaveState({ kind: 'idle' })
+                }}
+                keywordDraft={keywordDrafts[scene.scene_id] ?? ''}
+                onKeywordChange={(value) => setKeywordDrafts((prev) => ({ ...prev, [scene.scene_id]: value }))}
+                searchState={searchStates[scene.scene_id] ?? { kind: 'idle' }}
+                onSearch={() => handleSearch(scene.scene_id)}
               />
             ))}
           </div>

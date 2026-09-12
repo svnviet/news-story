@@ -13,11 +13,11 @@ class AutoPublishSlotRepository:
     scheduled upload, so a restart doesn't re-pick or double-publish.
 
     Everything the pipeline needs to advance a slot (channel_id, platform,
-    template_id, min_articles, min_images) is snapshotted onto the slot
-    itself at creation time, from whatever schedule/item owned that time
-    slot at that moment -- same reasoning as cluster_id: state persists
-    here instead of being re-derived from a schedule that a user could
-    edit or delete out from under an in-flight slot."""
+    template_id, min_articles, min_images, category_id) is snapshotted onto
+    the slot itself at creation time, from whatever schedule/item owned
+    that time slot at that moment -- same reasoning as cluster_id: state
+    persists here instead of being re-derived from a schedule that a user
+    could edit or delete out from under an in-flight slot."""
 
     def __init__(self, db):
         self.collection = db.auto_publish_slots
@@ -51,7 +51,8 @@ class AutoPublishSlotRepository:
         channel_id,
         template_id,
         min_articles,
-        min_images
+        min_images,
+        category_id=None
     ):
         now = datetime.now(timezone.utc)
         self.collection.update_one(
@@ -67,6 +68,7 @@ class AutoPublishSlotRepository:
                     "template_id": template_id,
                     "min_articles": min_articles,
                     "min_images": min_images,
+                    "category_id": category_id,
                     "status": "pending_selection",
                     "cluster_id": None,
                     "tried_cluster_ids": [],

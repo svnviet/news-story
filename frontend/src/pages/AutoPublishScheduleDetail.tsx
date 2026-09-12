@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ApiError, deleteAutoPublishSchedule, getAutoPublishSchedule, getAutoPublishSlots, listAutoPublishTemplates, listYoutubeChannels, updateAutoPublishSchedule } from '../api'
+import { ApiError, deleteAutoPublishSchedule, getAutoPublishSchedule, getAutoPublishSlots, listAutoPublishCategories, listAutoPublishTemplates, listYoutubeChannels, updateAutoPublishSchedule } from '../api'
 import type { AutoPublishSlot, AutoPublishSlotStatus, AvailableTemplate, ScheduleConfig, YoutubeChannel } from '../types'
 import ScheduleItemsEditor from '../components/ScheduleItemsEditor'
 import StatusBadge from '../components/StatusBadge'
@@ -26,6 +26,7 @@ export default function AutoPublishScheduleDetail() {
   const navigate = useNavigate()
 
   const [templates, setTemplates] = useState<AvailableTemplate[]>([])
+  const [categories, setCategories] = useState<string[]>([])
   const [channels, setChannels] = useState<YoutubeChannel[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [notFound, setNotFound] = useState(false)
@@ -48,6 +49,7 @@ export default function AutoPublishScheduleDetail() {
         else setLoadError(err instanceof ApiError ? err.message : 'Không tải được schedule.')
       })
     listAutoPublishTemplates().then(setTemplates).catch(() => setTemplates([]))
+    listAutoPublishCategories().then(setCategories).catch(() => setCategories([]))
     listYoutubeChannels().then(setChannels).catch(() => setChannels([]))
     // Not schedule-scoped server-side -- filtered to this schedule_id below,
     // once loaded.
@@ -142,7 +144,7 @@ export default function AutoPublishScheduleDetail() {
 
           <div className="mt-4">
             <p className="mb-2 text-xs font-semibold text-gray-700">Schedule items</p>
-            <ScheduleItemsEditor items={form.items} templates={templates} onChange={(items) => setForm({ ...form, items })} />
+            <ScheduleItemsEditor items={form.items} templates={templates} categories={categories} onChange={(items) => setForm({ ...form, items })} />
           </div>
 
           <div className="mt-4 flex items-center gap-2">

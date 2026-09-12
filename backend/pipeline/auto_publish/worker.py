@@ -3,8 +3,10 @@
 Any number of independent schedules (auto_publish_schedules, created/edited
 from the settings UI) drive auto-publish uploads concurrently -- each
 schedule owns one destination channel and has its own items (clock time +
-script template + article/image eligibility bar), not scoped per category
-since a channel doesn't need topical consistency within itself. run()
+script template + article/image eligibility bar + an optional category_id
+that pins the slot to one topical category, e.g. so a high-volume category
+like thoi-su doesn't win every slot on trend score alone -- see
+selector.py's find_eligible_cluster). run()
 expands every enabled schedule's enabled items into today's slots and
 advances each by at most one step: start generation, check generation
 progress, start upload, check upload progress. Invoked on an interval by
@@ -98,6 +100,7 @@ class AutoPublishWorker:
                         template_id=item.get("template_id") or "short-news",
                         min_articles=item.get("min_articles", 4),
                         min_images=item.get("min_images", 4),
+                        category_id=item.get("category_id"),
                     )
                 )
                 counters["slots_ensured"] += 1
@@ -208,6 +211,7 @@ class AutoPublishWorker:
                 hour=0, minute=0, second=0, microsecond=0
             ),
             platform=slot["platform"],
+            category_id=slot.get("category_id"),
         )
         if not cluster_id:
             revert()

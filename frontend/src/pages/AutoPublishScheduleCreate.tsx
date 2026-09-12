@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ApiError, createAutoPublishSchedule, listAutoPublishTemplates, listYoutubeChannels } from '../api'
+import { ApiError, createAutoPublishSchedule, listAutoPublishCategories, listAutoPublishTemplates, listYoutubeChannels } from '../api'
 import type { AvailableTemplate, ScheduleItemConfig, YoutubeChannel } from '../types'
 import ScheduleItemsEditor from '../components/ScheduleItemsEditor'
 
 export default function AutoPublishScheduleCreate() {
   const navigate = useNavigate()
   const [templates, setTemplates] = useState<AvailableTemplate[]>([])
+  const [categories, setCategories] = useState<string[]>([])
   const [channels, setChannels] = useState<YoutubeChannel[]>([])
 
   const [enabled, setEnabled] = useState(true)
@@ -18,6 +19,7 @@ export default function AutoPublishScheduleCreate() {
 
   useEffect(() => {
     listAutoPublishTemplates().then(setTemplates).catch(() => setTemplates([]))
+    listAutoPublishCategories().then(setCategories).catch(() => setCategories([]))
     listYoutubeChannels().then(setChannels).catch(() => setChannels([]))
   }, [])
 
@@ -83,7 +85,7 @@ export default function AutoPublishScheduleCreate() {
 
         <div className="mt-4">
           <p className="mb-2 text-xs font-semibold text-gray-700">Schedule items</p>
-          <ScheduleItemsEditor items={items} templates={templates} onChange={setItems} />
+          <ScheduleItemsEditor items={items} templates={templates} categories={categories} onChange={setItems} />
         </div>
 
         {error && <p className="mt-3 text-xs text-red-600">{error}</p>}

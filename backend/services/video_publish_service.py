@@ -8,12 +8,17 @@ which passes auto_approve=True to skip the human script-review pause)."""
 
 import hashlib
 import json
+import logging
 import threading
 import uuid
 
 from pipeline.video import story_plan as story_plan_builder
 from pipeline.video.youtube_metadata import build_youtube_metadata
-from repositories import ClusterPublicationRepository
+from repositories import (
+    ClusterImageCandidatesRepository,
+    ClusterImageSelectionRepository,
+    ClusterPublicationRepository,
+)
 from settings import Config
 from settings.exceptions import ClusterNotFound
 
@@ -29,6 +34,8 @@ from settings.exceptions import ClusterNotFound
 # long-form template (e.g. "long-news", min_seconds=180) from silently
 # generating a far-too-short video.
 LONG_FORM_MIN_SECONDS_THRESHOLD = 60
+
+log = logging.getLogger("story_api.video_publish")
 
 
 class VideoNotReady(Exception):
@@ -48,6 +55,10 @@ class VideoPublishService:
         self.youtube_client = pipeline.youtube_client
         self.publications = ClusterPublicationRepository(db)
         self.publications.ensure_indexes()
+        self.image_selections = ClusterImageSelectionRepository(db)
+        self.image_selections.ensure_indexes()
+        self.image_candidates = ClusterImageCandidatesRepository(db)
+        self.image_candidates.ensure_indexes()
 
     def _generate_script_plan(self, cluster_id, *, selected_fact_ids=None, template_id=None):
         fact_sheet = self.pipeline.facts.repository.get_latest(cluster_id)
@@ -113,7 +124,15 @@ class VideoPublishService:
                 f'"{script_plan.get("template_id", template_id)}". Cần thêm '
                 "bài nguồn/fact hoặc chọn template ngắn hơn."
             )
-        plan = story_plan_builder.build_story_plan(self.db, cluster, script_plan)
+        saved_selection = self.image_selections.get(cluster_id)
+        manual_image_urls = (
+            [item["image_url"] for item in saved_selection["selections"]]
+            if saved_selection
+            else None
+        )
+        plan = story_plan_builder.build_story_plan(
+            self.db, cluster, script_plan, manual_image_urls
+        )
         return self.jobs.set_draft(cluster_id, plan, script_plan)
 
     def submit(self, cluster_id, *, auto_approve=False):
@@ -207,19 +226,67 @@ class VideoPublishService:
         Continues polling in a new background thread."""
         return self._approve(cluster_id, continue_inline=False)
 
+    @staticmethod
+    def _default_scene_keywords(scene):
+        """The image-search query vimo-ai's own script generation already
+        computed for this scene (subject + LLM visual_intent keywords) --
+        the starting point shown to the editor in get_image_candidates,
+        before they optionally override it via search_images."""
+        return " ".join(
+            [scene["visual_intent"]["subject"], *scene["visual_intent"]["keywords"]]
+        )
+
+    @staticmethod
+    def _serialize_candidate(image):
+        # author/license_url/width/height are only present when vimo-ai's
+        # IMAGE_PROVIDER_MODE=free (Pexels/Pixabay/Wikimedia Commons) --
+        # None for google/fake candidates. Surfaced so the reviewer can see
+        # who to credit before picking a real stock photo.
+        return {
+            "url": image["url"],
+            "provider": image.get("provider"),
+            "source_article_url": image.get("sourceArticleUrl"),
+            "license_status": image.get("licenseStatus"),
+            "license_url": image.get("licenseUrl"),
+            "author": image.get("author"),
+            "width": image.get("width"),
+            "height": image.get("height"),
+        }
+
+    def _require_vimo_project(self, cluster_id):
+        job = self.jobs.get(cluster_id)
+        if not job or not job.get("vimo_project_id"):
+            raise VideoNotReady("Video project not found")
+        return job["vimo_project_id"]
+
     def get_image_candidates(self, cluster_id):
         """Old vs. new candidate images per scene, for the "Tạo video chi
         tiết" manual review page. current_image comes from the latest
         media plan's own scene assignment -- None when that scene only has
         a generated text-card fallback (asset.originalUrl unset; storageUri
         is a local render-input path, never browser-servable, so it's
-        deliberately not used here). candidates come from a fresh call to
-        vimo-ai's search-only image-search endpoint, independent of
-        whatever IMAGE_ACQUISITION already picked."""
-        job = self.jobs.get(cluster_id)
-        if not job or not job.get("vimo_project_id"):
-            raise VideoNotReady("Video project not found")
-        project_id = job["vimo_project_id"]
+        deliberately not used here). candidates come from vimo-ai's
+        search-only image-search endpoint, independent of whatever
+        IMAGE_ACQUISITION already picked -- cached in image_candidates
+        after the first call per vimo_project_id so reopening/reloading
+        this page doesn't re-run (and re-cost) the same search every time;
+        only search_images ("Tìm ảnh", an explicit re-search) hits vimo-ai
+        again after that. keywords is the editable starting query the
+        editor can tweak and resend via search_images."""
+        project_id = self._require_vimo_project(cluster_id)
+        cached = self.image_candidates.get(cluster_id, project_id)
+        if cached:
+            log.info(
+                "image_candidates[cluster=%s project=%s]: served from cache "
+                "(cached_at=%s), no vimo-ai call",
+                cluster_id, project_id, cached.get("updated_at"),
+            )
+            return {"cluster_id": cluster_id, "scenes": cached["scenes"]}
+        log.info(
+            "image_candidates[cluster=%s project=%s]: no cache -- calling "
+            "vimo-ai search_scene_images",
+            cluster_id, project_id,
+        )
         script = self.vimo_client.get_script(project_id)
         if not script:
             raise VideoNotReady("Generated script not ready")
@@ -239,12 +306,7 @@ class VideoPublishService:
             [
                 {
                     "sceneId": scene["scene_id"],
-                    "imageDescription": " ".join(
-                        [
-                            scene["visual_intent"]["subject"],
-                            *scene["visual_intent"]["keywords"],
-                        ]
-                    ),
+                    "imageDescription": self._default_scene_keywords(scene),
                 }
                 for scene in script["scenes"]
             ]
@@ -252,27 +314,83 @@ class VideoPublishService:
         candidates_by_scene = {
             entry["sceneId"]: entry["images"] for entry in search_result["scenes"]
         }
-        return {
+        result = {
             "cluster_id": cluster_id,
             "scenes": [
                 {
                     "scene_id": scene["scene_id"],
                     "headline": scene["headline"],
                     "narration": scene["narration"],
+                    "keywords": self._default_scene_keywords(scene),
                     "current_image": current_by_scene.get(scene["scene_id"]),
                     "candidates": [
-                        {
-                            "url": image["url"],
-                            "provider": image.get("provider"),
-                            "source_article_url": image.get("sourceArticleUrl"),
-                            "license_status": image.get("licenseStatus"),
-                        }
+                        self._serialize_candidate(image)
                         for image in candidates_by_scene.get(scene["scene_id"], [])
                     ],
                 }
                 for scene in script["scenes"]
             ],
         }
+        self.image_candidates.save(cluster_id, project_id, result["scenes"])
+        log.info(
+            "image_candidates[cluster=%s project=%s]: fetched %d scene(s) from "
+            "vimo-ai and cached",
+            cluster_id, project_id, len(result["scenes"]),
+        )
+        return result
+
+    def search_images(self, cluster_id, keywords_by_scene: dict[str, str]):
+        """Re-runs vimo-ai's search-only image-search endpoint with the
+        editor's own edited keywords instead of the script's default
+        visual_intent query (see get_image_candidates/_default_scene_keywords)
+        -- the "Tìm ảnh" button on the "Tạo video chi tiết" manual review
+        page. Doesn't touch current_image/media plan/script -- callers
+        already have those from get_image_candidates and only need fresh
+        candidates for the scenes they edited. Also updates image_candidates'
+        cache for just these scenes, so the next get_image_candidates reload
+        reflects the re-search instead of serving the original stale ones."""
+        project_id = self._require_vimo_project(cluster_id)
+        scenes = [
+            {"sceneId": scene_id, "imageDescription": keywords.strip()}
+            for scene_id, keywords in keywords_by_scene.items()
+            if keywords.strip()
+        ]
+        if not scenes:
+            raise ValueError("No scenes with non-empty keywords to search")
+        log.info(
+            "search_images[cluster=%s project=%s]: forced vimo-ai call for "
+            "scene(s) %s (editor-provided keywords, bypasses cache)",
+            cluster_id, project_id, [s["sceneId"] for s in scenes],
+        )
+        search_result = self.vimo_client.search_scene_images(scenes)
+        candidates_by_scene = {
+            entry["sceneId"]: [
+                self._serialize_candidate(image) for image in entry["images"]
+            ]
+            for entry in search_result["scenes"]
+        }
+        self.image_candidates.update_scenes(cluster_id, project_id, candidates_by_scene)
+        return {
+            "cluster_id": cluster_id,
+            "scenes": [
+                {"scene_id": scene_id, "candidates": candidates}
+                for scene_id, candidates in candidates_by_scene.items()
+            ],
+        }
+
+    def save_image_selection(self, cluster_id, selections: list[dict]):
+        """Persists the editor's per-scene image picks from the "Tạo video
+        chi tiết" review page (ImageMapping.tsx's "Lưu lựa chọn" button).
+        Doesn't touch vimo-ai or the current job at all -- just a durable
+        record read back by build_preview() the next time this cluster's
+        StoryPlan is (re)built, and by get_image_selection() so the page
+        can restore a prior save on reload."""
+        if not self.pipeline.clusters.get(cluster_id):
+            raise ClusterNotFound(cluster_id)
+        return self.image_selections.save(cluster_id, selections)
+
+    def get_image_selection(self, cluster_id):
+        return self.image_selections.get(cluster_id)
 
     def _approve(self, cluster_id, *, continue_inline):
         job = self.jobs.get(cluster_id)

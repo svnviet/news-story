@@ -1,4 +1,4 @@
-import type { AutoPublishSlot, AvailableTemplate, ClusterDetail, DashboardResponse, GeneratedVideoScript, GoogleTrendReviewResponse, ImageCandidatesResponse, Job, JobListResponse, JobQueue, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, VerificationResult, VideoJob, YoutubeChannel } from './types'
+import type { AutoPublishSlot, AvailableTemplate, ClusterDetail, DashboardResponse, GeneratedVideoScript, GoogleTrendReviewResponse, ImageCandidatesResponse, ImageSearchResponse, ImageSelection, Job, JobListResponse, JobQueue, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, VerificationResult, VideoJob, YoutubeChannel } from './types'
 
 // Calls story_intelligence's FastAPI service (CORS enabled server-side in
 // story_intelligence/api/app.py). See .env.example. window.__ENV__ (public/
@@ -153,6 +153,32 @@ export function getImageCandidates(clusterId: string): Promise<ImageCandidatesRe
   return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/images/candidates`)
 }
 
+// Re-searches vimo-ai for just the given scenes, using the editor's own
+// edited keywords instead of the script's visual_intent default -- the
+// "Tìm ảnh" button in ImageMapping.tsx. Blank keywords are dropped
+// server-side, not sent upstream.
+export function searchImageCandidates(clusterId: string, scenes: { scene_id: string; keywords: string }[]): Promise<ImageSearchResponse> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/images/search`, {
+    method: 'POST',
+    body: JSON.stringify({ scenes }),
+  })
+}
+
+// "Lưu lựa chọn" -- persists the editor's per-scene image picks so they
+// survive a reload and get fed into the next StoryPlan build (see
+// pipeline/video/story_plan.py's manual_image_urls). Order matters: it's
+// what vimo-ai's round-robin provided-images pool uses.
+export function saveImageSelection(clusterId: string, selections: { scene_id: string; image_url: string }[]): Promise<ImageSelection> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/images/selection`, {
+    method: 'PUT',
+    body: JSON.stringify({ selections }),
+  })
+}
+
+export function getImageSelection(clusterId: string): Promise<ImageSelection | null> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/images/selection`)
+}
+
 // Plain URL, not a request() call -- this is a <video> src, which can't
 // carry the STORY_API_TOKEN header request() attaches. Fine as long as
 // that token stays unset (see settings/__init__.py's docstring); once it's
@@ -276,6 +302,13 @@ export function getAutoPublishSlots(params: { date?: string; days?: number } = {
 
 export function listAutoPublishTemplates(): Promise<AvailableTemplate[]> {
   return request('/story-intelligence/auto-publish/templates')
+}
+
+// Every category_id ScriptTemplateLoader has a style overlay for -- the
+// choices for a schedule item's optional category pin (see
+// ScheduleItemConfig.category_id / ScheduleItemsEditor.tsx).
+export function listAutoPublishCategories(): Promise<string[]> {
+  return request('/story-intelligence/auto-publish/categories')
 }
 
 export interface JobListParams {

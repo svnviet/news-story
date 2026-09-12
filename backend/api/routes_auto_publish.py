@@ -1,8 +1,10 @@
 """Schedule CRUD + read-only status for the autonomous video publisher
 (pipeline/auto_publish/). The worker itself runs in-process on an interval
 (see services/auto_publish_worker_loop.py) -- this only manages schedules
-and lets the settings page show what it's done today. Not scoped per
-category -- YouTube doesn't need topical consistency within a channel."""
+and lets the settings page show what it's done today. Each item may
+optionally pin a category_id (see list_categories()/selector.py), so a
+schedule with several daily slots can spread them across topics instead of
+every slot competing purely on trend score."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -35,6 +37,18 @@ def _list_templates() -> list[dict]:
     return templates
 
 
+def _list_category_ids() -> list[str]:
+    """Every category with a style overlay (pipeline/scripting/templates/
+    categories/*.yaml) -- the same set ScriptTemplateLoader.load() accepts
+    as category_id, and what story_clusters.category_id is populated from
+    upstream. Used both to validate a schedule item's category_id and to
+    list choices for the settings UI's per-item dropdown."""
+    return sorted(
+        path.stem
+        for path in (ScriptTemplateLoader().directory / "categories").glob("*.yaml")
+    )
+
+
 class ScheduleItemRequest(BaseModel):
     schedule_item_id: str | None = None
     schedule_time_id: str | None = None
@@ -43,6 +57,9 @@ class ScheduleItemRequest(BaseModel):
     enabled: bool = True
     min_articles: int = Field(default=4, ge=1)
     min_images: int = Field(default=4, ge=0)
+    # None means "any category" (previous, still-default behavior) -- see
+    # selector.py's find_eligible_cluster.
+    category_id: str | None = None
 
 
 class ScheduleRequest(BaseModel):
@@ -84,6 +101,10 @@ class ScheduleRequest(BaseModel):
             seen.add(value)
             if item.template_id:
                 ScriptTemplateLoader().load(item.template_id)
+            if item.category_id and item.category_id not in _list_category_ids():
+                raise HTTPException(
+                    422, f"Unknown category {item.category_id!r}"
+                )
 
 
 def create_auto_publish_router(db) -> APIRouter:
@@ -146,5 +167,9 @@ def create_auto_publish_router(db) -> APIRouter:
     @router.get("/story-intelligence/auto-publish/templates")
     def list_templates():
         return MongoJSONResponse(_list_templates())
+
+    @router.get("/story-intelligence/auto-publish/categories")
+    def list_categories():
+        return MongoJSONResponse(_list_category_ids())
 
     return router

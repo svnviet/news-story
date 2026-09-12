@@ -96,6 +96,7 @@ def _enable_publisher(
     platform="youtube",
     min_articles=4,
     min_images=4,
+    category_id=None,
 ):
     return AutoPublishScheduleRepository(db).create(
         {
@@ -109,6 +110,7 @@ def _enable_publisher(
                     "enabled": True,
                     "min_articles": min_articles,
                     "min_images": min_images,
+                    "category_id": category_id,
                 }
             ],
         }
@@ -307,6 +309,36 @@ def test_no_eligible_cluster_leaves_slot_pending_for_retry(monkeypatch):
 
     assert counters["generation_started"] == 0
     assert db.auto_publish_slots.find_one({})["status"] == "pending_selection"
+
+
+def test_slot_pinned_to_a_category_ignores_a_cluster_of_a_different_category(
+    monkeypatch,
+):
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seed_eligible_cluster(db)  # category_id="thoi-su"
+    _enable_publisher(db, category_id="giai-tri")
+    worker, _pipeline = _build_worker(db, monkeypatch)
+
+    counters = worker.run(now_vn=_NOW)
+
+    assert counters["generation_started"] == 0
+    assert db.auto_publish_slots.find_one({})["status"] == "pending_selection"
+
+
+def test_slot_pinned_to_a_category_picks_a_matching_cluster(monkeypatch):
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seed_eligible_cluster(db)  # category_id="thoi-su"
+    _enable_publisher(db, category_id="thoi-su")
+    worker, _pipeline = _build_worker(db, monkeypatch)
+
+    counters = worker.run(now_vn=_NOW)
+
+    assert counters["generation_started"] == 1
+    slot = db.auto_publish_slots.find_one({})
+    assert slot["category_id"] == "thoi-su"
+    assert slot["cluster_id"] == "cluster-1"
 
 
 def test_generation_is_skipped_for_a_slot_time_already_passed_today(monkeypatch):

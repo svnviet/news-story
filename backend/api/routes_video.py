@@ -30,6 +30,30 @@ class UploadYoutubeRequest(BaseModel):
     channel_id: str | None = None
 
 
+class ImageKeywordSearchScene(BaseModel):
+    scene_id: str
+    # Editor's edited search text for this scene, replacing the script's
+    # own visual_intent-derived default (see VideoPublishService.
+    # _default_scene_keywords) for this one search only -- not persisted.
+    keywords: str
+
+
+class ImageKeywordSearchRequest(BaseModel):
+    scenes: list[ImageKeywordSearchScene]
+
+
+class ImageSelectionScene(BaseModel):
+    scene_id: str
+    image_url: str
+
+
+class ImageSelectionRequest(BaseModel):
+    # Ordered -- persisted in this order and later handed to vimo-ai's
+    # round-robin provided-images pool in the same order (see
+    # pipeline/video/story_plan.py's manual_image_urls).
+    selections: list[ImageSelectionScene]
+
+
 class PreviewStoryPlanRequest(BaseModel):
     # None (the default/omitted body) means "let ScriptPlanner pick
     # automatically", same as before this existed. An empty list is a
@@ -291,6 +315,48 @@ def create_video_router(pipeline, db) -> APIRouter:
             raise HTTPException(409, str(exc)) from exc
         except Exception as exc:
             raise _service_error(exc, "Không lấy được danh sách ảnh") from exc
+
+    @router.post(
+        "/story-intelligence/clusters/{cluster_id}/video/images/search"
+    )
+    def search_image_candidates(cluster_id: str, body: ImageKeywordSearchRequest):
+        try:
+            return MongoJSONResponse(
+                publisher.search_images(
+                    cluster_id,
+                    {scene.scene_id: scene.keywords for scene in body.scenes},
+                )
+            )
+        except VideoNotReady as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except Exception as exc:
+            raise _service_error(exc, "Không tìm được ảnh mới") from exc
+
+    @router.put(
+        "/story-intelligence/clusters/{cluster_id}/video/images/selection"
+    )
+    def save_image_selection(cluster_id: str, body: ImageSelectionRequest):
+        """"Lưu lựa chọn" -- persists the editor's per-scene picks. Doesn't
+        touch the current job/vimo-ai; read back by build_preview() the
+        next time this cluster's StoryPlan is (re)built (see
+        VideoPublishService.save_image_selection)."""
+        try:
+            return MongoJSONResponse(
+                publisher.save_image_selection(
+                    cluster_id,
+                    [scene.model_dump() for scene in body.selections],
+                )
+            )
+        except ClusterNotFound:
+            raise HTTPException(404, "Cluster not found")
+
+    @router.get(
+        "/story-intelligence/clusters/{cluster_id}/video/images/selection"
+    )
+    def get_image_selection(cluster_id: str):
+        return MongoJSONResponse(publisher.get_image_selection(cluster_id))
 
     @router.get("/story-intelligence/youtube-channels")
     def list_channels():

@@ -7,15 +7,18 @@ const emptyItem = (): ScheduleItemConfig => ({
   enabled: true,
   min_articles: 4,
   min_images: 4,
+  category_id: null,
 })
 
 export default function ScheduleItemsEditor({
   items,
   templates,
+  categories,
   onChange,
 }: {
   items: ScheduleItemConfig[]
   templates: AvailableTemplate[]
+  categories: string[]
   onChange: (items: ScheduleItemConfig[]) => void
 }) {
   function update(index: number, changes: Partial<ScheduleItemConfig>) {
@@ -41,6 +44,15 @@ export default function ScheduleItemsEditor({
           >
             <option value="">Mặc định (short-news)</option>
             {templates.map((tpl) => <option key={tpl.template_id} value={tpl.template_id}>{tpl.name}</option>)}
+          </select>
+          <select
+            title="Category -- ghim slot này vào 1 category cụ thể, tránh mọi slot đều chọn theo trend score chung (dễ lệch hẳn về 1 category)"
+            value={item.category_id ?? ''}
+            onChange={(e) => update(index, { category_id: e.target.value || null })}
+            className="min-w-[7rem] flex-1 rounded border border-gray-300 px-1.5 py-1 text-xs"
+          >
+            <option value="">Mọi category</option>
+            {categories.map((category) => <option key={category} value={category}>{category}</option>)}
           </select>
           <input
             type="number"

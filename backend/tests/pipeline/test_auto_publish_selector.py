@@ -19,6 +19,7 @@ def _cluster(
     review_required=False,
     trend_score=1.0,
     last_activity_at=None,
+    category_id=None,
 ):
     db.story_clusters.insert_one(
         {
@@ -28,6 +29,7 @@ def _cluster(
             "clustering": {"review_required": review_required},
             "trend": {"score": trend_score},
             "last_activity_at": last_activity_at,
+            "category_id": category_id,
         }
     )
 
@@ -274,3 +276,35 @@ def test_since_includes_a_cluster_active_on_or_after_the_cutoff():
     )
 
     assert picked == "fresh"
+
+
+def test_category_id_restricts_selection_to_that_category():
+    db = _db()
+    _cluster(db, "thoi-su-one", category_id="thoi-su", trend_score=9.0)
+    _images(db, "thoi-su-one", 5)
+    _cluster(db, "giai-tri-one", category_id="giai-tri", trend_score=1.0)
+    _images(db, "giai-tri-one", 5)
+
+    picked = find_eligible_cluster(
+        db,
+        min_articles=4,
+        min_images=4,
+        excluded_cluster_ids=set(),
+        category_id="giai-tri",
+    )
+
+    # Ignores the much-higher-trend thoi-su cluster -- category_id scopes
+    # the search before trend score ever gets a say.
+    assert picked == "giai-tri-one"
+
+
+def test_category_id_none_matches_any_category():
+    db = _db()
+    _cluster(db, "uncategorized", category_id=None)
+    _images(db, "uncategorized", 5)
+
+    picked = find_eligible_cluster(
+        db, min_articles=4, min_images=4, excluded_cluster_ids=set()
+    )
+
+    assert picked == "uncategorized"

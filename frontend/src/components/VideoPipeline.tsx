@@ -243,16 +243,24 @@ export default function VideoPipeline({
                     ))}
                   </div>
                 )}
+                {/* Read/pick-only tool (get_image_candidates only needs
+                    vimo_project_id + a generated script, see
+                    video_publish_service.py) -- shown whenever a script
+                    exists, not just at SCRIPT_READY, so it's still reachable
+                    after approval or even a later VIDEO_FAILED (e.g. to
+                    review/re-search images before retrying render). Used to
+                    be gated to status === 'SCRIPT_READY' only, which hid it
+                    the moment the job moved past that one pause window. */}
+                {generatedScript && (
+                  <Link
+                    to={`/clusters/${clusterId}/images`}
+                    className="mt-3 block w-full rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 text-center text-sm font-semibold text-blue-700 hover:bg-blue-100"
+                  >
+                    Tạo video chi tiết
+                  </Link>
+                )}
                 {status === 'SCRIPT_READY' && (
-                  <>
-                    <Link
-                      to={`/clusters/${clusterId}/images`}
-                      className="mt-3 block w-full rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 text-center text-sm font-semibold text-blue-700 hover:bg-blue-100"
-                    >
-                      Tạo video chi tiết
-                    </Link>
-                    <ActionButton className="mt-3" label="Duyệt Script & Tạo Video" pendingLabel="Đang duyệt…" onRun={() => approveVideoScript(clusterId).then(onChanged)} />
-                  </>
+                  <ActionButton className="mt-3" label="Duyệt Script & Tạo Video" pendingLabel="Đang duyệt…" onRun={() => approveVideoScript(clusterId).then(onChanged)} />
                 )}
               </div>
             )}

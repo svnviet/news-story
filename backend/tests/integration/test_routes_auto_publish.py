@@ -1,0 +1,90 @@
+"""Smoke tests for api/routes_auto_publish.py's category_id support: a
+schedule item can pin a category, an unknown category_id is rejected, and
+GET /categories lists the same set ScriptTemplateLoader's overlays cover."""
+
+import mongomock
+from api.routes_auto_publish import create_auto_publish_router
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from repositories import ensure_indexes
+
+
+def _client():
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    api = FastAPI()
+    api.include_router(create_auto_publish_router(db))
+    return TestClient(api), db
+
+
+def test_list_categories_returns_every_overlay_category():
+    client, _db = _client()
+
+    response = client.get("/story-intelligence/auto-publish/categories")
+
+    assert response.status_code == 200
+    categories = response.json()
+    assert "thoi-su" in categories
+    assert "giai-tri" in categories
+    assert categories == sorted(categories)
+
+
+def test_create_schedule_item_with_category_id_round_trips():
+    client, _db = _client()
+
+    response = client.post(
+        "/story-intelligence/auto-publish/schedules",
+        json={
+            "enabled": True,
+            "platform": "youtube",
+            "channel_id": "channel-1",
+            "items": [
+                {
+                    "time": "08:00",
+                    "template_id": "short-news",
+                    "min_articles": 3,
+                    "min_images": 4,
+                    "category_id": "giai-tri",
+                }
+            ],
+        },
+    )
+
+    assert response.status_code == 200
+    item = response.json()["items"][0]
+    assert item["category_id"] == "giai-tri"
+
+
+def test_create_schedule_item_rejects_unknown_category_id():
+    client, _db = _client()
+
+    response = client.post(
+        "/story-intelligence/auto-publish/schedules",
+        json={
+            "enabled": True,
+            "platform": "youtube",
+            "channel_id": "channel-1",
+            "items": [
+                {"time": "08:00", "category_id": "not-a-real-category"}
+            ],
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_schedule_item_category_id_defaults_to_none():
+    client, _db = _client()
+
+    response = client.post(
+        "/story-intelligence/auto-publish/schedules",
+        json={
+            "enabled": True,
+            "platform": "youtube",
+            "channel_id": "channel-1",
+            "items": [{"time": "08:00"}],
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["items"][0]["category_id"] is None
