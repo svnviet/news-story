@@ -93,6 +93,42 @@ def test_dashboard_lists_processed_cluster():
     assert body["stats"]["clusters"] == 1
 
 
+def test_dashboard_total_clusters_is_not_capped_at_the_500_fetch_limit():
+    """Regression: DashboardService.list_clusters used to derive
+    total_clusters from len(clusters) on a list already fetched with
+    limit=500, so any filter matching >= 500 clusters always reported
+    exactly 500 -- reproduced live on date_from=2026-01-09&category=
+    kinh-doanh (real total in the thousands, UI showed 500)."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    now = datetime.now(timezone.utc)
+    db.story_clusters.insert_many(
+        [
+            {
+                "cluster_id": f"cluster-{i}",
+                "status": "developing",
+                "category_id": "kinh-doanh",
+                "article_count": 5,
+                "trend": {"score": float(i)},
+                "last_activity_at": now,
+            }
+            for i in range(510)
+        ]
+    )
+    pipeline = StoryApiServices(db)
+    client, _ = build_test_client(db, pipeline)
+
+    response = client.get(
+        "/story-intelligence/dashboard", params={"category": "kinh-doanh"}
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total_clusters"] == 510
+    assert body["stats"]["clusters"] == 510
+    assert body["total_pages"] == 26
+
+
 def test_dashboard_min_articles_filters_out_smaller_clusters():
     db, pipeline, result = _seeded_pipeline()
     client, _ = build_test_client(db, pipeline)

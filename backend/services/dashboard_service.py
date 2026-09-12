@@ -145,7 +145,26 @@ class DashboardService:
                 for cluster in clusters
                 if cluster["script_status"] == script_status
             ]
-        total_clusters = len(clusters)
+            # script_status is a joined/computed field (fact_sheets +
+            # script_plans), not stored on the cluster document itself, so
+            # an exact global total for this filter would need to join
+            # every matching cluster, not just the up-to-500 fetched above
+            # -- out of scope for now, same 500-cap caveat as before this
+            # fix. Falls back to counting within the already-fetched pool.
+            total_clusters = len(clusters)
+        else:
+            # A real count independent of the `list(..., limit=500)` fetch
+            # above -- that fetch exists to build this page's join data
+            # cheaply, not to define "how many clusters exist". Using
+            # len(clusters) here used to silently cap the displayed total
+            # (and total_pages) at exactly 500 whenever the real count was
+            # >= 500, e.g. reporting 500 total clusters for a filter that
+            # actually matches 10,000+ -- confirmed live on
+            # date_from=2026-01-09&category=kinh-doanh (developing count
+            # alone was 10,103). Pages beyond the top 500 (by trend score)
+            # are still unreachable until the fetch/pagination itself is
+            # redesigned off the 500 cap -- this only fixes the count.
+            total_clusters = self.db.story_clusters.count_documents(query)
         total_pages = max(1, -(-total_clusters // DASHBOARD_PAGE_SIZE))
         page = min(page, total_pages)
         clusters = clusters[
