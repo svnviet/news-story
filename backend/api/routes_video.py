@@ -338,10 +338,9 @@ def create_video_router(pipeline, db) -> APIRouter:
         "/story-intelligence/clusters/{cluster_id}/video/images/selection"
     )
     def save_image_selection(cluster_id: str, body: ImageSelectionRequest):
-        """"Lưu lựa chọn" -- persists the editor's per-scene picks. Doesn't
-        touch the current job/vimo-ai; read back by build_preview() the
-        next time this cluster's StoryPlan is (re)built (see
-        VideoPublishService.save_image_selection)."""
+        """"Lưu lựa chọn" -- persists reusable cluster picks and a separate,
+        project-scoped script-scene image mapping for the script currently
+        being reviewed. It does not yet mutate Vimo's media plan."""
         try:
             return MongoJSONResponse(
                 publisher.save_image_selection(
@@ -351,6 +350,10 @@ def create_video_router(pipeline, db) -> APIRouter:
             )
         except ClusterNotFound:
             raise HTTPException(404, "Cluster not found")
+        except VideoNotReady as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
 
     @router.get(
         "/story-intelligence/clusters/{cluster_id}/video/images/selection"

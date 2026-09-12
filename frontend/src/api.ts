@@ -164,10 +164,9 @@ export function searchImageCandidates(clusterId: string, scenes: { scene_id: str
   })
 }
 
-// "Lưu lựa chọn" -- persists the editor's per-scene image picks so they
-// survive a reload and get fed into the next StoryPlan build (see
-// pipeline/video/story_plan.py's manual_image_urls). Order matters: it's
-// what vimo-ai's round-robin provided-images pool uses.
+// "Lưu lựa chọn" -- persists reusable cluster-level picks and also creates
+// project-scoped script-scene mappings for the Vimo script under review.
+// The reusable list is still fed to a future StoryPlan as a round-robin pool.
 export function saveImageSelection(clusterId: string, selections: { scene_id: string; image_url: string }[]): Promise<ImageSelection> {
   return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/images/selection`, {
     method: 'PUT',

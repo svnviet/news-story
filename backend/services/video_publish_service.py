@@ -18,6 +18,7 @@ from repositories import (
     ClusterImageCandidatesRepository,
     ClusterImageSelectionRepository,
     ClusterPublicationRepository,
+    ScriptImageMappingRepository,
 )
 from settings import Config
 from settings.exceptions import ClusterNotFound
@@ -57,6 +58,8 @@ class VideoPublishService:
         self.publications.ensure_indexes()
         self.image_selections = ClusterImageSelectionRepository(db)
         self.image_selections.ensure_indexes()
+        self.script_image_mappings = ScriptImageMappingRepository(db)
+        self.script_image_mappings.ensure_indexes()
         self.image_candidates = ClusterImageCandidatesRepository(db)
         self.image_candidates.ensure_indexes()
 
@@ -381,13 +384,40 @@ class VideoPublishService:
     def save_image_selection(self, cluster_id, selections: list[dict]):
         """Persists the editor's per-scene image picks from the "Tạo video
         chi tiết" review page (ImageMapping.tsx's "Lưu lựa chọn" button).
-        Doesn't touch vimo-ai or the current job at all -- just a durable
-        record read back by build_preview() the next time this cluster's
-        StoryPlan is (re)built, and by get_image_selection() so the page
-        can restore a prior save on reload."""
+
+        The cluster-level record remains a reusable input hint for a future
+        StoryPlan. This action additionally writes a project-scoped mapping
+        row for every selected script scene, so the exact manual review can
+        be recovered without confusing it with a later regenerated script.
+        It deliberately does not yet mutate Vimo's media plan."""
         if not self.pipeline.clusters.get(cluster_id):
             raise ClusterNotFound(cluster_id)
-        return self.image_selections.save(cluster_id, selections)
+        job = self.jobs.get(cluster_id)
+        if not job or not job.get("vimo_project_id"):
+            raise VideoNotReady("Video project not found")
+        script = job.get("script_snapshot")
+        if not script:
+            raise VideoNotReady("Generated script not ready")
+
+        scene_ids = [selection["scene_id"] for selection in selections]
+        if len(scene_ids) != len(set(scene_ids)):
+            raise ValueError("Only one image can be selected for each script scene")
+        valid_scene_ids = {scene["scene_id"] for scene in script.get("scenes", [])}
+        unknown_scene_ids = set(scene_ids) - valid_scene_ids
+        if unknown_scene_ids:
+            raise ValueError(
+                f"Unknown scene_id for the current script: {', '.join(sorted(unknown_scene_ids))}"
+            )
+
+        mappings = self.script_image_mappings.replace_for_script(
+            cluster_id=cluster_id,
+            vimo_project_id=job["vimo_project_id"],
+            video_generation_id=job.get("video_generation_id"),
+            script=script,
+            selections=selections,
+        )
+        saved = self.image_selections.save(cluster_id, selections)
+        return {**saved, "script_image_mapping_count": len(mappings)}
 
     def get_image_selection(self, cluster_id):
         return self.image_selections.get(cluster_id)

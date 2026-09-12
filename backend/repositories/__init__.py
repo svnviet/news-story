@@ -9,6 +9,7 @@ from .google_trend_repository import GoogleTrendRepository
 from .image_candidates_repository import ClusterImageCandidatesRepository
 from .image_repository import ClusterImageRepository
 from .image_selection_repository import ClusterImageSelectionRepository
+from .script_image_mapping_repository import ScriptImageMappingRepository
 from .membership_repository import MembershipRepository
 from .script_plan_repository import ScriptPlanRepository
 from .shortlink_repository import ShortlinkRepository
@@ -25,6 +26,7 @@ def ensure_indexes(db):
         ScriptPlanRepository(db),
         ClusterImageRepository(db),
         ClusterImageSelectionRepository(db),
+        ScriptImageMappingRepository(db),
         ClusterImageCandidatesRepository(db),
         VideoJobRepository(db),
         AutoPublishScheduleRepository(db),

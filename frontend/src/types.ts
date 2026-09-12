@@ -335,6 +335,7 @@ export interface ImageSearchResponse {
 export interface ImageSelection {
   cluster_id: string
   selections: { scene_id: string; image_url: string }[]
+  script_image_mapping_count?: number
 }
 
 export interface ClusterDetail {
