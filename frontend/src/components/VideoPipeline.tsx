@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { approveVideoScript, createVideo, getGeneratedVideoScript, getVideoFileUrl, listAutoPublishTemplates, listYoutubeChannels, previewStoryPlan, rebuildVideo, retryVideo, uploadYoutube } from '../api'
-import type { AvailableTemplate, FactSheet, GeneratedVideoScript, StoryPlanPreview, VideoJob, YoutubeChannel } from '../types'
+import type { AvailableTemplate, GeneratedVideoScript, StoryPlanPreview, VideoJob, YoutubeChannel } from '../types'
 import ActionButton from './ActionButton'
 import LayerCard from './LayerCard'
 
@@ -10,7 +10,7 @@ import LayerCard from './LayerCard'
 // never touches pipeline/auto_publish/ (the cron-driven autonomous
 // schedule), which always calls ScriptPlanner with its own schedule
 // item's template_id independently of anything chosen on this page.
-function TemplatePicker({
+export function TemplatePicker({
   templateId,
   onChange,
 }: {
@@ -126,13 +126,11 @@ export default function VideoPipeline({
   clusterId,
   videoJob,
   canCreate,
-  factSheet,
   onChanged,
 }: {
   clusterId: string
   videoJob: VideoJob | null
   canCreate: boolean
-  factSheet: FactSheet | null
   onChanged: () => void
 }) {
   const [generatedScript, setGeneratedScript] = useState<GeneratedVideoScript | null>(null)
@@ -182,29 +180,7 @@ export default function VideoPipeline({
           {videoJob?.video_started_at && <> · Video mới nhất {new Date(videoJob.video_started_at).toLocaleString('vi-VN')}</>}
           {' · '}<Link className="font-semibold text-blue-700 hover:underline" to={`/clusters/${clusterId}/history`}>Xem lịch sử</Link>
         </div>
-        <div className="grid gap-3 lg:grid-cols-3">
-          <div className={`rounded-lg border p-4 ${hasPreview ? 'border-green-200 bg-green-50/40' : 'border-gray-200'}`}>
-            <p className="text-xs font-semibold uppercase text-gray-500">1. Vimo Input Review</p>
-            <p className="mt-1 text-sm text-gray-700">Review StoryPlan, facts, sources và thời lượng trước khi gửi Vimo.</p>
-            <p className="mt-3 text-[11px] font-medium text-gray-500">Định dạng video:</p>
-            <TemplatePicker templateId={templateId} onChange={setTemplateId} />
-            {factSheet && (
-              <Link
-                to={`/clusters/${clusterId}/facts`}
-                className="mt-3 block w-full rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 text-center text-sm font-semibold text-blue-700 hover:bg-blue-100"
-              >
-                Tạo story chi tiết
-              </Link>
-            )}
-            <ActionButton
-              className="mt-3"
-              label={hasPreview ? 'Tạo lại Story' : 'Tạo Story'}
-              pendingLabel="Đang build…"
-              onRun={() => previewStoryPlan(clusterId, undefined, templateId).then(onChanged)}
-            />
-            {!canCreate && <p className="mt-1 text-[11px] text-amber-600">Cần Fact Sheet trước.</p>}
-            {videoJob?.story_plan_preview && <StoryPlanSummary plan={videoJob.story_plan_preview.story_plan} />}
-          </div>
+        <div className="grid gap-2 lg:grid-cols-2">
 
           <div className={`rounded-lg border p-4 ${status === 'SCRIPT_READY' ? 'border-amber-300 bg-amber-50' : 'border-gray-200'}`}>
             <p className="text-xs font-semibold uppercase text-gray-500">2. Script Generation & Review</p>

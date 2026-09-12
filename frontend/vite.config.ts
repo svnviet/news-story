@@ -12,9 +12,14 @@ export default defineConfig({
   base: process.env.VITE_BASE_PATH || '/',
   plugins: [react(), tailwindcss()],
   server: {
-    port: 5174,
+    port: 5173,
     // Allow access through Cloudflare quick tunnels (random *.trycloudflare.com
     // hostname each run) -- Vite blocks unrecognized Host headers by default.
     allowedHosts: [".trycloudflare.com"],
+    hmr: {
+      protocol: 'ws',
+      host: 'localhost',
+      port: 5173,
+    }
   },
 })

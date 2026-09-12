@@ -159,10 +159,19 @@ export default function ClusterDetail() {
         >
           <p className="text-[11px] text-gray-400">Thu thập tự động, chưa có nút trigger.</p>
         </LayerCard>
+
+        <LayerCard
+          step={6}
+          title="Định dạng Video & Story"
+          badgeLabel="NOT SELECTED"
+          badgeTone="gray"
+          code="scripting/story_builder.py · StoryBuilder"
+          to={fact_sheet ? `/clusters/${cluster.cluster_id}/facts` : undefined}
+        />
       </section>
 
       <section className="mt-4 flex flex-col gap-3">
-        <VideoPipeline clusterId={cluster.cluster_id} videoJob={video_job} canCreate={canCreateVideo} factSheet={fact_sheet} onChanged={() => load(true)} />
+        <VideoPipeline clusterId={cluster.cluster_id} videoJob={video_job} canCreate={canCreateVideo} onChanged={() => load(true)} />
       </section>
 
       <section className="mt-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">

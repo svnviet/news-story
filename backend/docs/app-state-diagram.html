@@ -245,7 +245,7 @@
 
   <figure class="diagram">
     <div class="scroll">
-<svg viewBox="0 0 1700 1000" role="img" aria-label="Sơ đồ luồng tạo video: luồng tạo tay ở trên có nút Tạo lại cho Fact Sheet và Editorial Plan, sau đó đi qua build_preview và trang chỉnh sửa ảnh; luồng lịch tự động ở dưới đi qua find_eligible_cluster có lọc theo category. Cả hai hội tụ vào pipeline Vimo AI dùng chung.">
+<svg viewBox="0 -90 1700 1090" role="img" aria-label="Sơ đồ luồng tạo video: mọi cluster phải qua cổng Verification (cohesion gate) trước. Luồng tạo tay ở trên có nút Tạo lại cho Fact Sheet và Editorial Plan, vào Vimo Input Review từ nút Tạo Story nhanh hoặc từ thẻ Định dạng Video &amp; Story, sau đó đi qua build_preview và trang chỉnh sửa ảnh; luồng lịch tự động ở dưới đi qua find_eligible_cluster có lọc theo category, cũng bị Verification lọc trước. Cả hai hội tụ vào pipeline Vimo AI dùng chung.">
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="currentColor"></path>
@@ -253,9 +253,17 @@
   </defs>
 
   <!-- ===================== LANE LABELS ===================== -->
-  <text x="50" y="34" class="lane-tag" font-size="13" fill="var(--manual)">LUỒNG TẠO TAY</text>
+  <text x="50" y="-50" class="lane-tag" font-size="13" fill="var(--manual)">LUỒNG TẠO TAY</text>
   <text x="50" y="770" class="lane-tag" font-size="13" fill="var(--auto)">LUỒNG LỊCH TỰ ĐỘNG (auto_publish)</text>
   <text x="1170" y="410" class="lane-tag" font-size="13" fill="var(--shared)">PIPELINE VIMO AI (DÙNG CHUNG)</text>
+
+  <!-- ===================== VERIFICATION GATE (prerequisite for both lanes) ===================== -->
+  <g>
+    <rect x="50" y="-50" width="230" height="75" rx="10" fill="var(--shared-soft)" stroke="var(--shared)"></rect>
+    <text x="165" y="-20" text-anchor="middle" font-size="17" font-weight="600">Verification</text>
+  </g>
+  <line x1="165" y1="0" x2="165" y2="50" stroke="var(--shared)" stroke-width="2" marker-end="url(#arrow)"></line>
+  <text class="arrow-label" x="185" y="28" font-size="10.5">(lọc cả cluster cho auto lane)</text>
 
   <!-- ===================== MANUAL LANE (top) ===================== -->
   <g>
@@ -273,9 +281,9 @@
   <g>
     <rect x="590" y="50" width="230" height="90" rx="10" fill="var(--manual-soft)" stroke="var(--manual)"></rect>
     <text class="step-keyword" x="602" y="67" font-size="9.5">manual.vimo_input_review</text>
-    <text x="705" y="83" text-anchor="middle" font-size="16" font-weight="600">6.1 Vimo Input Review</text>
-    <text class="detail" x="705" y="104" text-anchor="middle" font-size="12.5">"Tạo Story" / "Tạo lại Story"</text>
-    <text class="detail" x="705" y="123" text-anchor="middle" font-size="12.5">build_preview() → DRAFT</text>
+    <text x="705" y="83" text-anchor="middle" font-size="16" font-weight="600">Vimo Input Review</text>
+    <text class="detail" x="705" y="104" text-anchor="middle" font-size="12">"Tạo Story" nhanh, hoặc mở từ thẻ</text>
+    <text class="detail" x="705" y="119" text-anchor="middle" font-size="12">"Định dạng Video &amp; Story" → build_preview() → DRAFT</text>
   </g>
   <line x1="280" y1="95" x2="320" y2="95" stroke="currentColor" stroke-width="2" marker-end="url(#arrow)"></line>
   <line x1="550" y1="95" x2="590" y2="95" stroke="currentColor" stroke-width="2" marker-end="url(#arrow)"></line>
@@ -291,10 +299,18 @@
 
   <!-- Manual -> shared SCRIPT_GENERATION (straight down, same column) -->
   <line x1="705" y1="140" x2="705" y2="430" stroke="var(--manual)" stroke-width="2" marker-end="url(#arrow)"></line>
-  <rect x="640" y="255" width="240" height="24" fill="var(--bg)"></rect>
-  <text class="arrow-label" x="760" y="272" text-anchor="middle" font-size="13.5">submit() · create_video_project</text>
 
   <!-- ===================== IMAGE REVIEW BRANCH (manual only) ===================== -->
+  <!-- "Tìm ảnh" is a live, repeatable call into vimo-ai's search-only endpoint --
+       distinct from IMAGE_ACQUISITION further down, which only ever auto-keeps
+       the first candidate per scene during render. -->
+<g>
+    <rect x="890" y="100" width="240" height="34" rx="6" fill="var(--shared-soft)" stroke="var(--shared)" stroke-dasharray="4 3"></rect>
+    <text class="step-keyword" x="902" y="107" font-size="8">vimo.image_search</text>
+    <text x="1010" y="119" text-anchor="middle" font-size="11.5" font-weight="600">POST /v1/media/image-search</text>
+</g>
+  <line x1="1010" y1="135" x2="1010" y2="205" stroke="var(--shared)" stroke-width="2" marker-end="url(#arrow)"></line>
+  <text class="arrow-label" x="1020" y="155" font-size="9.5">candidates</text>
   <g>
     <rect x="890" y="205" width="240" height="95" rx="10" fill="var(--manual-soft)" stroke="var(--manual)" stroke-dasharray="4 3"></rect>
     <text class="step-keyword" x="902" y="222" font-size="9.5">manual.image_review</text>
@@ -313,19 +329,9 @@
 
   <!-- SCRIPT_READY (in shared row) up to Image review -->
   <polyline points="1000,430 1000,340 1010,340 1010,300" fill="none" stroke="var(--manual)" stroke-width="2" marker-end="url(#arrow)"></polyline>
-  <rect x="905" y="345" width="190" height="22" fill="var(--bg)"></rect>
-  <text class="arrow-label" x="1000" y="361" text-anchor="middle" font-size="12.5">trong lúc SCRIPT_READY tạm dừng</text>
 
   <!-- The manual button renders this exact project through the Vimo DTO boundary. -->
   <polyline points="1280,300 1280,365 1510,365 1510,430" fill="none" stroke="var(--manual)" stroke-width="2" marker-end="url(#arrow)"></polyline>
-  <rect x="1270" y="329" width="290" height="36" fill="var(--bg)"></rect>
-  <text class="arrow-label" x="1415" y="345" text-anchor="middle" font-size="12.5">"Tạo video với ảnh đã chọn"</text>
-  <text class="arrow-label" x="1415" y="360" text-anchor="middle" font-size="12.5">→ render_assemble(scene_id → image_url)</text>
-
-  <!-- Saved choices also remain available to a future StoryPlan build. -->
-  <polyline points="1245,205 1245,165 705,165 705,140" fill="none" stroke="var(--manual)" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrow)"></polyline>
-  <rect x="770" y="152" width="430" height="22" fill="var(--bg)"></rect>
-  <text class="arrow-label" x="985" y="168" text-anchor="middle" font-size="12.5">cũng làm input ở build_preview() kế tiếp (pool / round-robin)</text>
 
   <!-- ===================== SHARED VIMO-AI PIPELINE ===================== -->
   <g>
@@ -342,9 +348,6 @@
     <text class="detail" x="990" y="490" text-anchor="middle" font-size="13.5">điểm tạm dừng</text>
   </g>
   <line x1="1090" y1="475" x2="1150" y2="475" stroke="var(--shared)" stroke-width="2" marker-end="url(#arrow)"></line>
-  <rect x="1085" y="503" width="230" height="36" fill="var(--bg)"></rect>
-  <text class="arrow-label" x="1200" y="516" text-anchor="middle" font-size="12">người duyệt (tay) hoặc</text>
-  <text class="arrow-label" x="1200" y="531" text-anchor="middle" font-size="12">auto_approve=True (tức thì)</text>
 
   <g>
     <rect x="1150" y="430" width="270" height="90" rx="10" fill="var(--shared-soft)" stroke="var(--shared)"></rect>
@@ -424,53 +427,57 @@
 
   <!-- Auto lane -> shared SCRIPT_GENERATION -->
   <polyline points="935,780 935,555 705,555 705,520" fill="none" stroke="var(--auto)" stroke-width="2" marker-end="url(#arrow)"></polyline>
-  <rect x="770" y="562" width="330" height="22" fill="var(--bg)"></rect>
-  <text class="arrow-label" x="935" y="578" text-anchor="middle" font-size="12.5">create_video_project · auto_approve=True</text>
 </svg>
     </div>
-    <figcaption>Cả hai luồng dùng chung một StoryPlan schema và cùng đi qua pipeline Vimo AI (viền teal) -- khác nhau ở cách chọn cluster và có dừng chờ người duyệt hay không. Luồng tay lưu mapping ảnh theo script; mapping đó có thể đi thẳng vào render_assemble hoặc còn được dùng làm pool ảnh ở lần build kế tiếp.</figcaption>
+    <figcaption>Verification (viền teal, trên cùng) là cổng chung cho cả hai luồng trước khi bất kỳ cluster nào được build. Sau đó, cả hai luồng dùng chung một StoryPlan schema và cùng đi qua pipeline Vimo AI (viền teal) -- khác nhau ở cách chọn cluster và có dừng chờ người duyệt hay không. Luồng tay lưu mapping ảnh theo script; mapping đó có thể đi thẳng vào render_assemble hoặc còn được dùng làm pool ảnh ở lần build kế tiếp.</figcaption>
   </figure>
 
   <h2>Luồng tạo tay: người biên tập làm gì, theo thứ tự nào?</h2>
   <section class="manual-steps" aria-label="Các bước tạo video thủ công">
     <article class="manual-step">
       <span class="step-number">1</span>
+      <h3>Kiểm tra Verification</h3>
+      <p>Cluster phải qua cổng cohesion trước khi vào bất kỳ bước tay nào. Nếu <strong>review_required=True</strong>, thẻ Verification báo "CẦN REVIEW" và cluster bị chặn khỏi cả build tay lẫn auto-publish.</p>
+      <p class="state"><strong>Layer 2</strong><br>Cohesion gate</p>
+    </article>
+    <article class="manual-step">
+      <span class="step-number">2</span>
       <h3>Kiểm tra Fact Sheet</h3>
       <p>Mở cluster, kiểm tra tiêu đề, bài nguồn và các facts đã được xác nhận. Nếu dữ liệu cluster đã đổi hoặc cần chạy lại trích xuất, bấm <strong>“Tạo lại”</strong> trên thẻ Fact Sheet.</p>
       <p class="state"><strong>Layer 3</strong><br>Fact Sheet revision mới</p>
     </article>
     <article class="manual-step">
-      <span class="step-number">2</span>
+      <span class="step-number">3</span>
       <h3>Kiểm tra Editorial Plan</h3>
       <p>Xem kế hoạch biên tập do ScriptPlanner tạo từ Fact Sheet. Khi cần tính lại lựa chọn/nội dung của plan, bấm <strong>“Tạo lại”</strong> trên thẻ Editorial Plan trước khi dựng StoryPlan.</p>
       <p class="state"><strong>Layer 4</strong><br>Editorial Plan mới</p>
     </article>
     <article class="manual-step">
-      <span class="step-number">3</span>
+      <span class="step-number">4</span>
       <h3>Chọn nội dung và xem StoryPlan nháp</h3>
-      <p>Chọn/bỏ chọn facts và, nếu cần, chọn template. <code>build_preview()</code> tạo StoryPlan và lưu nháp. Nếu template dài nhưng facts không đủ thời lượng, hệ thống chặn ở đây để đổi template hoặc bổ sung nguồn.</p>
+      <p>Từ thẻ <strong>“Định dạng Video &amp; Story”</strong>, mở trang facts chi tiết để chọn/bỏ chọn facts và, nếu cần, chọn template -- hoặc dùng luôn nút "Tạo Story" nhanh trong Vimo Input Review. <code>build_preview()</code> tạo StoryPlan và lưu nháp. Nếu template dài nhưng facts không đủ thời lượng, hệ thống chặn ở đây để đổi template hoặc bổ sung nguồn.</p>
       <p class="state"><strong>Job</strong><br><strong>DRAFT</strong> — chưa gọi Vimo AI</p>
     </article>
     <article class="manual-step">
-      <span class="step-number">4</span>
+      <span class="step-number">5</span>
       <h3>Tạo video</h3>
       <p>Gửi chính xác StoryPlan nháp sang Vimo AI. Hệ thống tạo project và bắt đầu poll nền để lấy tiến trình/script.</p>
       <p class="state"><strong>Vimo AI</strong><br><strong>SCRIPT_GENERATION</strong></p>
     </article>
     <article class="manual-step">
-      <span class="step-number">5</span>
+      <span class="step-number">6</span>
       <h3>Duyệt script và ảnh</h3>
-      <p>Khi script sẵn sàng, đọc script; có thể mở trang ảnh, sửa keyword, bấm “Tìm ảnh” và chọn ảnh theo từng scene. “Lưu lựa chọn” ghi mapping theo đúng Vimo project và script scene vào Mongo.</p>
+      <p>Khi script sẵn sàng, đọc script; có thể mở trang ảnh, sửa keyword, bấm “Tìm ảnh” (gọi <code>POST /v1/media/image-search</code> của Vimo, search-only) và chọn ảnh theo từng scene. “Lưu lựa chọn” ghi mapping theo đúng Vimo project và script scene vào Mongo.</p>
       <p class="state"><strong>Điểm dừng</strong><br><strong>SCRIPT_READY / MEDIA_READY</strong><br>chờ người duyệt</p>
     </article>
     <article class="manual-step">
-      <span class="step-number">6</span>
+      <span class="step-number">7</span>
       <h3>Render với ảnh đã chọn (nếu có)</h3>
       <p>Bấm “Tạo video với ảnh đã chọn”. App gọi <code>render_assemble</code> với mapping <code>scene_id → image_url</code>, rồi poll đúng Vimo project hiện tại đến <strong>VIDEO_READY</strong>. Các lựa chọn này vẫn có thể được dùng làm pool ảnh ở lần <code>build_preview()</code> sau.</p>
       <p class="state"><strong>Vimo AI</strong><br><strong>MEDIA_PROCESSING → RENDERING</strong></p>
     </article>
     <article class="manual-step">
-      <span class="step-number">7</span>
+      <span class="step-number">8</span>
       <h3>Duyệt và xuất bản</h3>
       <p>Bấm “Duyệt Script &amp; Tạo Video”; Vimo thu thập ảnh, render và trả video. Khi <strong>VIDEO_READY</strong>, chọn channel rồi upload YouTube.</p>
       <p class="state"><strong>Kết quả</strong><br><strong>VIDEO_READY → PUBLISHED</strong></p>
@@ -479,6 +486,14 @@
 
   <h2>Những điểm khác biệt đáng chú ý</h2>
   <div class="notes-grid">
+    <div class="note shared">
+      <h3>Verification: điều kiện tiên quyết cho cả hai luồng</h3>
+      <p>Layer 2, chạy trước Fact Sheet. Nếu review_required=True (cohesion thấp), cluster bị loại khỏi find_eligible_cluster() (auto) và không nên build tay -- editor thấy badge "CẦN REVIEW" ngay trên thẻ Verification.</p>
+    </div>
+    <div class="note manual">
+      <h3>Hai lối vào Vimo Input Review</h3>
+      <p>Thẻ "Định dạng Video &amp; Story" mở trang facts chi tiết để chọn nội dung/template trước khi build -- hoặc bấm thẳng "Tạo Story" trong Vimo Input Review để build_preview() nhanh với lựa chọn mặc định. Cả hai cùng ra DRAFT.</p>
+    </div>
     <div class="note manual">
       <h3>Điểm dừng người duyệt</h3>
       <p>Chỉ luồng tạo tay dừng ở SCRIPT_READY chờ người bấm "Duyệt Script &amp; Tạo Video" -- luồng lịch tự động luôn auto_approve=True, đi thẳng, không có bước dừng nào.</p>
@@ -486,6 +501,10 @@
     <div class="note manual">
       <h3>Ảnh chọn tay -- best-effort, không đảm bảo</h3>
       <p>"Lưu lựa chọn" ghi vào Mongo và được đưa vào StoryPlan ở lần build kế tiếp, nhưng Vimo AI chỉ có 1 pool ảnh xoay vòng theo scene index -- chưa có cách gán "ảnh X cho đúng scene Y".</p>
+    </div>
+    <div class="note shared">
+      <h3>"Tìm ảnh" là một lệnh gọi Vimo riêng, không phải IMAGE_ACQUISITION</h3>
+      <p><code>search_scene_images</code> gọi <code>POST /v1/media/image-search</code> -- search-only, không project_id, gọi lại bao nhiêu lần cũng an toàn. Trả về mọi candidate mỗi scene để người chọn, khác với IMAGE_ACQUISITION lúc render (chỉ tự giữ candidate đầu tiên).</p>
     </div>
     <div class="note auto">
       <h3>category_id thu hẹp phạm vi chọn cluster</h3>
@@ -497,6 +516,6 @@
     </div>
   </div>
 
-  <footer class="meta">Trạng thái ghi nhận 2026-09-12 · nguồn: news-story (backend/pipeline/auto_publish, backend/services/video_publish_service.py) + Vimo-ai (server/src/video)</footer>
+  <footer class="meta">Trạng thái ghi nhận 2026-09-12 · cập nhật theo UI ClusterDetail (Verification gate + thẻ "Định dạng Video &amp; Story") · nguồn: news-story (backend/pipeline/auto_publish, backend/services/video_publish_service.py, frontend/src/pages/ClusterDetail.tsx) + Vimo-ai (server/src/video)</footer>
 
 </div>
