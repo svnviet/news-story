@@ -297,7 +297,7 @@
   <text x="435" y="169" text-anchor="middle" font-size="11.5" fill="var(--manual)">tạo lại /</text>
   <text x="435" y="183" text-anchor="middle" font-size="11.5" fill="var(--manual)">Editorial Plan</text>
 
-  <!-- Manual -> shared SCRIPT_GENERATION (straight down, same column) -->
+  <!-- Manual -> shared GENERATING (straight down, same column) -->
   <line x1="705" y1="140" x2="705" y2="430" stroke="var(--manual)" stroke-width="2" marker-end="url(#arrow)"></line>
 
   <!-- ===================== IMAGE REVIEW BRANCH (manual only) ===================== -->
@@ -336,9 +336,9 @@
   <!-- ===================== SHARED VIMO-AI PIPELINE ===================== -->
   <g>
     <rect x="590" y="430" width="230" height="90" rx="10" fill="var(--shared-soft)" stroke="var(--shared)"></rect>
-    <text class="step-keyword" x="602" y="447" font-size="9.5">vimo.script_generation</text>
-    <text x="705" y="468" text-anchor="middle" font-size="17.5" font-weight="600">SCRIPT_GENERATION</text>
-    <text class="detail" x="705" y="490" text-anchor="middle" font-size="13.5">Gemini, script có grounding</text>
+    <text class="step-keyword" x="602" y="447" font-size="9.5">job.generating</text>
+    <text x="705" y="468" text-anchor="middle" font-size="17.5" font-weight="600">GENERATING</text>
+    <text class="detail" x="705" y="490" text-anchor="middle" font-size="13.5">Vimo: Gemini soạn script có grounding</text>
   </g>
   <line x1="820" y1="475" x2="890" y2="475" stroke="var(--shared)" stroke-width="2" marker-end="url(#arrow)"></line>
   <g>
@@ -425,7 +425,7 @@
     <text class="detail" x="935" y="850" text-anchor="middle" font-size="12">không có ảnh chọn tay</text>
   </g>
 
-  <!-- Auto lane -> shared SCRIPT_GENERATION -->
+  <!-- Auto lane -> shared GENERATING -->
   <polyline points="935,780 935,555 705,555 705,520" fill="none" stroke="var(--auto)" stroke-width="2" marker-end="url(#arrow)"></polyline>
 </svg>
     </div>
@@ -437,7 +437,7 @@
     <article class="manual-step">
       <span class="step-number">1</span>
       <h3>Kiểm tra Verification</h3>
-      <p>Cluster phải qua cổng cohesion trước khi vào bất kỳ bước tay nào. Nếu <strong>review_required=True</strong>, thẻ Verification báo "CẦN REVIEW" và cluster bị chặn khỏi cả build tay lẫn auto-publish.</p>
+      <p>Nếu <strong>review_required=True</strong> (cohesion thấp), <code>find_eligible_cluster()</code> loại cluster này khỏi auto-publish -- chặn cứng trong code. Ở luồng tay, đây chỉ là badge "CẦN REVIEW" cảnh báo editor; không có code nào chặn Tạo Fact Sheet hay build_preview().</p>
       <p class="state"><strong>Layer 2</strong><br>Cohesion gate</p>
     </article>
     <article class="manual-step">
@@ -462,19 +462,19 @@
       <span class="step-number">5</span>
       <h3>Tạo video</h3>
       <p>Gửi chính xác StoryPlan nháp sang Vimo AI. Hệ thống tạo project và bắt đầu poll nền để lấy tiến trình/script.</p>
-      <p class="state"><strong>Vimo AI</strong><br><strong>SCRIPT_GENERATION</strong></p>
+      <p class="state"><strong>Job</strong><br><strong>GENERATING</strong> (Vimo soạn script)</p>
     </article>
     <article class="manual-step">
       <span class="step-number">6</span>
       <h3>Duyệt script và ảnh</h3>
       <p>Khi script sẵn sàng, đọc script; có thể mở trang ảnh, sửa keyword, bấm “Tìm ảnh” (gọi <code>POST /v1/media/image-search</code> của Vimo, search-only) và chọn ảnh theo từng scene. “Lưu lựa chọn” ghi mapping theo đúng Vimo project và script scene vào Mongo.</p>
-      <p class="state"><strong>Điểm dừng</strong><br><strong>SCRIPT_READY / MEDIA_READY</strong><br>chờ người duyệt</p>
+      <p class="state"><strong>Điểm dừng</strong><br><strong>SCRIPT_READY</strong><br>chờ người duyệt</p>
     </article>
     <article class="manual-step">
       <span class="step-number">7</span>
       <h3>Render với ảnh đã chọn (nếu có)</h3>
       <p>Bấm “Tạo video với ảnh đã chọn”. App gọi <code>render_assemble</code> với mapping <code>scene_id → image_url</code>, rồi poll đúng Vimo project hiện tại đến <strong>VIDEO_READY</strong>. Các lựa chọn này vẫn có thể được dùng làm pool ảnh ở lần <code>build_preview()</code> sau.</p>
-      <p class="state"><strong>Vimo AI</strong><br><strong>MEDIA_PROCESSING → RENDERING</strong></p>
+      <p class="state"><strong>Job</strong><br><strong>GENERATING</strong> (render)</p>
     </article>
     <article class="manual-step">
       <span class="step-number">8</span>
@@ -488,7 +488,7 @@
   <div class="notes-grid">
     <div class="note shared">
       <h3>Verification: điều kiện tiên quyết cho cả hai luồng</h3>
-      <p>Layer 2, chạy trước Fact Sheet. Nếu review_required=True (cohesion thấp), cluster bị loại khỏi find_eligible_cluster() (auto) và không nên build tay -- editor thấy badge "CẦN REVIEW" ngay trên thẻ Verification.</p>
+      <p>Layer 2, chạy trước Fact Sheet. review_required=True chặn cứng ở auto lane (loại khỏi find_eligible_cluster()) -- nhưng ở luồng tay chỉ là badge "CẦN REVIEW" cảnh báo, editor vẫn bấm Tạo Fact Sheet/build_preview() được bình thường, không có gì ngăn.</p>
     </div>
     <div class="note manual">
       <h3>Hai lối vào Vimo Input Review</h3>
