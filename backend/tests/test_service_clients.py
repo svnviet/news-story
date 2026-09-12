@@ -148,6 +148,40 @@ def test_vimo_client_approves_script_with_required_idempotency_key():
     )
 
 
+def test_vimo_client_render_assemble_uses_the_mockable_scene_image_dto():
+    http = Mock(spec=HttpServiceClient)
+    http.request_json.return_value = {
+        "video_project_id": "project-1",
+        "status": "MEDIA_PROCESSING",
+        "script_approved": True,
+    }
+    client = VimoClient("https://vimo.test", http=http)
+
+    result = client.render_assemble(
+        "project-1",
+        {
+            "script_version": 3,
+            "scene_images": [
+                {"scene_id": "scene_01", "image_url": "https://images.test/a.jpg"}
+            ],
+        },
+        idempotency_key="render-1",
+    )
+
+    assert result["status"] == "MEDIA_PROCESSING"
+    http.request_json.assert_called_once_with(
+        "POST",
+        "/v1/video-projects/project-1/render-assemble",
+        json={
+            "script_version": 3,
+            "scene_images": [
+                {"scene_id": "scene_01", "image_url": "https://images.test/a.jpg"}
+            ],
+        },
+        headers={"Idempotency-Key": "render-1"},
+    )
+
+
 def test_vimo_poll_returns_when_script_is_waiting_for_human_approval():
     client = VimoClient("https://vimo.test")
     client.get_video_project = Mock(

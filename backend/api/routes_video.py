@@ -361,6 +361,23 @@ def create_video_router(pipeline, db) -> APIRouter:
     def get_image_selection(cluster_id: str):
         return MongoJSONResponse(publisher.get_image_selection(cluster_id))
 
+    @router.post(
+        "/story-intelligence/clusters/{cluster_id}/video/render-assemble"
+    )
+    def render_assemble_from_saved_image_selections(cluster_id: str):
+        """Render the current SCRIPT_READY project using mappings saved by
+        the manual image-review page. Uses Vimo's DTO-backed render-assemble
+        integration boundary rather than the normal auto-image approval path.
+        """
+        try:
+            return MongoJSONResponse(
+                publisher.render_assemble_from_saved_image_selections(cluster_id)
+            )
+        except VideoNotReady as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except Exception as exc:
+            raise _service_error(exc, "Không thể render với ảnh đã chọn") from exc
+
     @router.get("/story-intelligence/youtube-channels")
     def list_channels():
         try:

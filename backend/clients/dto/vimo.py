@@ -228,6 +228,33 @@ class ApproveScriptResponse(StrictDto):
     script_approved: Literal[True]
 
 
+# Proposed vimo-ai contract for the manual image-review hand-off.  It is
+# deliberately DTO-backed even before the upstream endpoint is deployed, so
+# news-story can exercise this integration against a mock with the exact same
+# wire shape.
+class SceneImageMapping(StrictDto):
+    scene_id: str = Field(pattern=r"^scene_\d{2}$")
+    image_url: str = Field(min_length=1)
+
+
+class RenderAssembleRequest(StrictDto):
+    script_version: int = Field(gt=0)
+    scene_images: list[SceneImageMapping] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_unique_scene_images(self):
+        scene_ids = [mapping.scene_id for mapping in self.scene_images]
+        if len(scene_ids) != len(set(scene_ids)):
+            raise ValueError("scene_images[].scene_id must be unique")
+        return self
+
+
+class RenderAssembleResponse(StrictDto):
+    video_project_id: str
+    status: Literal["MEDIA_PROCESSING", "RENDERING"]
+    script_approved: Literal[True]
+
+
 class RetryStageResponse(StrictDto):
     video_project_id: str
     status: Literal["RECEIVED"]

@@ -10,6 +10,8 @@ from .dto import (
     ImageSearchRequest,
     ImageSearchResponse,
     PipelineStage,
+    RenderAssembleRequest,
+    RenderAssembleResponse,
     RetryStageResponse,
     StructuredScript,
     VideoProjectOutput,
@@ -178,6 +180,27 @@ class VimoClient:
             headers=self._idempotency_headers(idempotency_key),
         )
         return ApproveScriptResponse.model_validate(body).model_dump(mode="json")
+
+    def render_assemble(
+        self, project_id: str, request: dict, *, idempotency_key: str
+    ) -> dict:
+        """Start Vimo's media/render pipeline from editor-approved scene images.
+
+        This is a DTO-validated integration boundary for the planned Vimo AI
+        endpoint. Its request is intentionally project-scoped: script scene
+        IDs and their chosen URLs come from ``video_script_image_mappings``,
+        never from an unrelated regenerated script.
+        """
+        payload = RenderAssembleRequest.model_validate(request).model_dump(
+            mode="json"
+        )
+        body = self.http.request_json(
+            "POST",
+            f"/v1/video-projects/{project_id}/render-assemble",
+            json=payload,
+            headers=self._idempotency_headers(idempotency_key),
+        )
+        return RenderAssembleResponse.model_validate(body).model_dump(mode="json")
 
     def cancel_video_project(self, project_id: str, *, idempotency_key: str) -> dict:
         body = self.http.request_json(

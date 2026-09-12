@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ApiError, getImageCandidates, getImageSelection, saveImageSelection, searchImageCandidates } from '../api'
+import { ApiError, getImageCandidates, getImageSelection, renderAssembleFromSavedImageSelections, saveImageSelection, searchImageCandidates } from '../api'
 import type { ImageCandidate, ImageCandidatesResponse, SceneImageCandidates } from '../types'
 
 // Per-scene state for the keyword edit + "Tìm ảnh" re-search action --
@@ -16,6 +16,12 @@ type SaveState =
   | { kind: 'idle' }
   | { kind: 'saving' }
   | { kind: 'saved' }
+  | { kind: 'error'; message: string }
+
+type RenderState =
+  | { kind: 'idle' }
+  | { kind: 'rendering' }
+  | { kind: 'started' }
   | { kind: 'error'; message: string }
 
 type LoadState =
@@ -163,6 +169,7 @@ export default function ImageMapping() {
   const [keywordDrafts, setKeywordDrafts] = useState<Record<string, string>>({})
   const [searchStates, setSearchStates] = useState<Record<string, SearchState>>({})
   const [saveState, setSaveState] = useState<SaveState>({ kind: 'idle' })
+  const [renderState, setRenderState] = useState<RenderState>({ kind: 'idle' })
 
   useEffect(() => {
     let cancelled = false
@@ -194,6 +201,13 @@ export default function ImageMapping() {
   const chosenCount = useMemo(() => Object.keys(selection).length, [selection])
   const totalScenes = state.kind === 'ready' ? state.data.scenes.length : 0
 
+  function currentSelections() {
+    if (state.kind !== 'ready') return []
+    return state.data.scenes
+      .filter((scene) => selection[scene.scene_id])
+      .map((scene) => ({ scene_id: scene.scene_id, image_url: selection[scene.scene_id] }))
+  }
+
   function handleSearch(sceneId: string) {
     const keywords = (keywordDrafts[sceneId] ?? '').trim()
     if (!keywords) return
@@ -218,16 +232,26 @@ export default function ImageMapping() {
 
   function handleSave() {
     if (state.kind !== 'ready') return
-    // Scene order, not object-key order -- this is what gets handed to
-    // vimo-ai's round-robin provided-images pool on the next generation
-    // (see pipeline/video/story_plan.py), so order matters.
-    const selections = state.data.scenes
-      .filter((scene) => selection[scene.scene_id])
-      .map((scene) => ({ scene_id: scene.scene_id, image_url: selection[scene.scene_id] }))
     setSaveState({ kind: 'saving' })
-    saveImageSelection(clusterId, selections)
+    saveImageSelection(clusterId, currentSelections())
       .then(() => setSaveState({ kind: 'saved' }))
       .catch((err: unknown) => setSaveState({ kind: 'error', message: err instanceof ApiError ? err.message : 'Không lưu được lựa chọn.' }))
+  }
+
+  function handleRender() {
+    if (state.kind !== 'ready') return
+    // Save first so render-assemble always receives the exact choices
+    // currently visible in the editor, not a stale prior save.
+    setRenderState({ kind: 'rendering' })
+    saveImageSelection(clusterId, currentSelections())
+      .then(() => renderAssembleFromSavedImageSelections(clusterId))
+      .then(() => {
+        setSaveState({ kind: 'saved' })
+        setRenderState({ kind: 'started' })
+      })
+      .catch((err: unknown) => {
+        setRenderState({ kind: 'error', message: err instanceof ApiError ? err.message : 'Không thể bắt đầu tạo video.' })
+      })
   }
 
   return (
@@ -243,18 +267,28 @@ export default function ImageMapping() {
         <>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
             <span>
-              Đã chọn {chosenCount}/{totalScenes} scene. Lưu lựa chọn để lần "Tạo lại Story"/"Tạo Script" tiếp theo ưu tiên dùng đúng các ảnh này -- vimo-ai xếp ảnh theo scene bằng round-robin, không đảm bảo khớp tuyệt đối từng scene, và scene có thể đổi khi script được sinh lại.
+              Đã chọn {chosenCount}/{totalScenes} scene. “Tạo video với ảnh đã chọn” sẽ lưu mapping theo script hiện tại rồi gửi sang Vimo AI để render. Lưu lựa chọn riêng vẫn giữ ảnh làm pool cho lần build Story tiếp theo.
             </span>
             <div className="flex shrink-0 items-center gap-2">
               {saveState.kind === 'saved' && <span className="text-green-700">Đã lưu ✓</span>}
               {saveState.kind === 'error' && <span className="text-red-600">{saveState.message}</span>}
+              {renderState.kind === 'started' && <span className="text-green-700">Đã gửi tạo video ✓</span>}
+              {renderState.kind === 'error' && <span className="text-red-600">{renderState.message}</span>}
               <button
                 type="button"
                 onClick={handleSave}
-                disabled={saveState.kind === 'saving' || chosenCount === 0}
+                disabled={saveState.kind === 'saving' || renderState.kind === 'rendering' || chosenCount === 0}
                 className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300"
               >
                 {saveState.kind === 'saving' ? 'Đang lưu…' : 'Lưu lựa chọn'}
+              </button>
+              <button
+                type="button"
+                onClick={handleRender}
+                disabled={saveState.kind === 'saving' || renderState.kind === 'rendering' || chosenCount === 0}
+                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-gray-300"
+              >
+                {renderState.kind === 'rendering' ? 'Đang gửi Vimo…' : 'Tạo video với ảnh đã chọn'}
               </button>
             </div>
           </div>
@@ -267,6 +301,7 @@ export default function ImageMapping() {
                 onSelect={(url) => {
                   setSelection((prev) => ({ ...prev, [scene.scene_id]: url }))
                   setSaveState({ kind: 'idle' })
+                  setRenderState({ kind: 'idle' })
                 }}
                 keywordDraft={keywordDrafts[scene.scene_id] ?? ''}
                 onKeywordChange={(value) => setKeywordDrafts((prev) => ({ ...prev, [scene.scene_id]: value }))}

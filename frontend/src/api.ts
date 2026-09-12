@@ -178,6 +178,12 @@ export function getImageSelection(clusterId: string): Promise<ImageSelection | n
   return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/images/selection`)
 }
 
+// Starts Vimo's render-assemble flow with the project-scoped mappings saved
+// by the manual image-review page.
+export function renderAssembleFromSavedImageSelections(clusterId: string): Promise<{ job: VideoJob; vimo: unknown }> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/render-assemble`, { method: 'POST' })
+}
+
 // Plain URL, not a request() call -- this is a <video> src, which can't
 // carry the STORY_API_TOKEN header request() attaches. Fine as long as
 // that token stays unset (see settings/__init__.py's docstring); once it's

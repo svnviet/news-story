@@ -8,6 +8,8 @@ from .vimo import (
     ImageSearchRequest,
     ImageSearchResponse,
     PipelineStage,
+    RenderAssembleRequest,
+    RenderAssembleResponse,
     RetryStageResponse,
     StructuredScript,
     VideoProjectOutput,
@@ -26,4 +28,6 @@ __all__ = [
     "VideoProjectStatus",
     "ImageSearchRequest",
     "ImageSearchResponse",
+    "RenderAssembleRequest",
+    "RenderAssembleResponse",
 ]

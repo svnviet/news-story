@@ -422,6 +422,53 @@ class VideoPublishService:
     def get_image_selection(self, cluster_id):
         return self.image_selections.get(cluster_id)
 
+    def render_assemble_from_saved_image_selections(self, cluster_id):
+        """Ask Vimo to render the current reviewed script with its saved,
+        project-scoped image mappings.
+
+        The upstream ``render-assemble`` call is intentionally separate from
+        ``save_image_selection``: saving remains reversible, while this call
+        approves the script and starts the costly media/render stages.
+        """
+        job = self.jobs.get(cluster_id)
+        if (
+            not job
+            or job.get("status") != "SCRIPT_READY"
+            or not job.get("vimo_project_id")
+            or not job.get("script_snapshot")
+        ):
+            raise VideoNotReady("Script is not ready for render assembly")
+        mappings = self.script_image_mappings.list_for_project(job["vimo_project_id"])
+        if not mappings:
+            raise VideoNotReady("No saved image selections for the current script")
+
+        response = self.vimo_client.render_assemble(
+            job["vimo_project_id"],
+            {
+                "script_version": job["script_snapshot"]["version"],
+                "scene_images": [
+                    {"scene_id": mapping["scene_id"], "image_url": mapping["image_url"]}
+                    for mapping in mappings
+                ],
+            },
+            idempotency_key=(
+                "story-intelligence:render-assemble:"
+                f"{job['vimo_project_id']}:{uuid.uuid4()}"
+            ),
+        )
+        self.jobs.mark_retrying(cluster_id)
+        threading.Thread(
+            target=self._run_poll,
+            args=(
+                cluster_id,
+                job["vimo_project_id"],
+                job.get("video_generation_id"),
+                False,
+            ),
+            daemon=True,
+        ).start()
+        return {"job": self.jobs.get(cluster_id), "vimo": response}
+
     def _approve(self, cluster_id, *, continue_inline):
         job = self.jobs.get(cluster_id)
         if (
