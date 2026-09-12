@@ -38,6 +38,31 @@ ATTRIBUTION_PREDICATES = {
     "xác nhận",
 }
 
+# Fallback signals for when predicate/subject come back blank -- a known
+# upstream fact-extraction gap (see facts/local_fact_extractor.py), not a
+# script_planner.py bug -- but leaving a fact like that unattributed lets a
+# personal opinion/assessment ("Chuyên gia: 'chưa thể nói...'") read as
+# Tin360's own objective conclusion instead of someone's quoted view. Any
+# quote punctuation, or a marker phrase for a personal
+# assessment/first-person opinion, is treated as still needing "Theo..."
+# framing even without a matched predicate.
+_ATTRIBUTION_QUOTE_CHARS = ('"', "“", "”", "‘", "’")
+_ATTRIBUTION_TEXT_MARKERS = (
+    "chuyên gia",
+    "tôi cho rằng",
+    "tôi nghĩ",
+    "theo tôi",
+    "quan điểm của",
+)
+
+
+def _has_attribution_text_signal(sentence):
+    text = sentence or ""
+    if any(ch in text for ch in _ATTRIBUTION_QUOTE_CHARS):
+        return True
+    lowered = text.casefold()
+    return any(marker in lowered for marker in _ATTRIBUTION_TEXT_MARKERS)
+
 DEFAULT_CONSTRAINTS = [
     "Không thêm thông tin ngoài selected facts",
     "Giữ nguyên tên và số liệu",
@@ -87,7 +112,12 @@ def _item_from_fact(fact, certainty):
 
 def _explanation_certainty(fact):
     predicate = str(fact.get("predicate") or "").strip().casefold()
-    return "attributed" if predicate in ATTRIBUTION_PREDICATES else "single_source"
+    if predicate in ATTRIBUTION_PREDICATES:
+        return "attributed"
+    subject = str(fact.get("subject") or "").strip()
+    if not predicate and not subject and _has_attribution_text_signal(fact.get("sentence")):
+        return "attributed"
+    return "single_source"
 
 
 def _fact_certainty(fact):

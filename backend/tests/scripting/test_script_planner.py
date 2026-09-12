@@ -273,6 +273,72 @@ def test_explanation_certainty_splits_attributed_vs_single_source():
     assert "attribution" not in by_id["f3"]
 
 
+def test_explanation_certainty_falls_back_to_quote_punctuation_when_predicate_is_blank():
+    """Regression for the "Theo nguồn tin" investigation (cluster
+    5af9249a, fact_109/fact_120): LocalFactExtractor sometimes leaves
+    predicate/subject blank for an opinion/quote sentence, which used to
+    make it read as flat unattributed reporting instead of someone's quoted
+    view."""
+    data = sheet(
+        single_source_facts=[
+            {
+                "fact_id": "f_quote",
+                "subject": "",
+                "predicate": "",
+                "sentence": '"Chưa thể nói bóng đá Việt Nam đã vượt qua Thái Lan", chuyên gia nhận định.',
+                "citation_source_item_ids": ["i2"],
+            },
+        ]
+    )
+    plan = ScriptPlanner().build(data)
+    explanation = next(s for s in plan["sections"] if s["section"] == "explanation")
+    item = next(i for i in explanation["items"] if i["fact_id"] == "f_quote")
+
+    assert item["certainty"] == "attributed"
+
+
+def test_explanation_certainty_falls_back_to_first_person_opinion_marker():
+    data = sheet(
+        single_source_facts=[
+            {
+                "fact_id": "f_opinion",
+                "subject": "",
+                "predicate": "",
+                "sentence": "Tôi cho rằng đây chỉ là bước khởi đầu.",
+                "citation_source_item_ids": ["i2"],
+            },
+        ]
+    )
+    plan = ScriptPlanner().build(data)
+    explanation = next(s for s in plan["sections"] if s["section"] == "explanation")
+    item = next(i for i in explanation["items"] if i["fact_id"] == "f_opinion")
+
+    assert item["certainty"] == "attributed"
+
+
+def test_explanation_certainty_stays_single_source_when_blank_and_no_text_signal():
+    """The fallback only fires on an actual opinion/quote signal -- a plain
+    blank-predicate factual sentence must not be swept into "attributed"
+    just because subject/predicate happen to be missing."""
+    data = sheet(
+        single_source_facts=[
+            {
+                "fact_id": "f_plain",
+                "subject": "",
+                "predicate": "",
+                "sentence": "Tuyến đường sẽ mở cửa trở lại vào ngày mai.",
+                "citation_source_item_ids": ["i2"],
+            },
+        ]
+    )
+    plan = ScriptPlanner().build(data)
+    explanation = next(s for s in plan["sections"] if s["section"] == "explanation")
+    item = next(i for i in explanation["items"] if i["fact_id"] == "f_plain")
+
+    assert item["certainty"] == "single_source"
+    assert "attribution" not in item
+
+
 def test_key_details_promotes_single_source_facts_when_nothing_is_confirmed():
     """Regression for cluster 3707aa2f: 4 independent publishers paraphrased
     the same government directive differently, so LocalFactExtractor's
