@@ -28,6 +28,12 @@ from .responses import MongoJSONResponse
 
 class UploadYoutubeRequest(BaseModel):
     channel_id: str | None = None
+    # UI groundwork for multi-platform upload -- only "youtube" is actually
+    # wired to a working integration today (yb-integration is YouTube-only
+    # end to end). Any other value is accepted here so the frontend can
+    # offer the option, but VideoPublishService.upload() rejects it with a
+    # clear "not available yet" error instead of a broken/unhandled call.
+    platform: str = "youtube"
 
 
 class ImageKeywordSearchScene(BaseModel):
@@ -392,7 +398,7 @@ def create_video_router(pipeline, db) -> APIRouter:
         cluster_id: str, body: UploadYoutubeRequest = UploadYoutubeRequest()
     ):
         try:
-            publisher.upload(cluster_id, channel_id=body.channel_id)
+            publisher.upload(cluster_id, channel_id=body.channel_id, platform=body.platform)
         except VideoNotReady as exc:
             raise HTTPException(409, str(exc)) from exc
         return MongoJSONResponse({"status": "UPLOADING"})

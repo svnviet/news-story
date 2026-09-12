@@ -192,6 +192,17 @@ class VideoJobRepository:
             "SCRIPT_READY",
         )
 
+    def record_rendered_image_mapping(self, cluster_id, mapping_signature, video_generation_id=None):
+        """Remembers which scene->image mapping the last successful
+        render-assemble call actually submitted, so a later call with an
+        unchanged mapping can be recognized as a no-op instead of paying for
+        another render (see VideoPublishService.render_assemble_from_saved_image_selections)."""
+        return self._set_video(
+            cluster_id,
+            {"rendered_image_mapping_signature": mapping_signature},
+            video_generation_id,
+        )
+
     def mark_video_failed(self, cluster_id, error_message, video_generation_id=None):
         return self._set_video(
             cluster_id,

@@ -422,22 +422,39 @@ class VideoPublishService:
     def get_image_selection(self, cluster_id):
         return self.image_selections.get(cluster_id)
 
+    @staticmethod
+    def _image_mapping_signature(mappings):
+        """Stable fingerprint of the current scene_id -> image_url mapping,
+        so a later render-assemble call can tell whether the editor actually
+        changed anything since the last one that was submitted to Vimo."""
+        payload = sorted((mapping["scene_id"], mapping["image_url"]) for mapping in mappings)
+        return hashlib.sha256(
+            json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        ).hexdigest()
+
     def render_assemble_from_saved_image_selections(self, cluster_id):
         """Ask Vimo to render the current reviewed script with its saved,
         project-scoped image mappings.
 
-        The upstream ``render-assemble`` call is intentionally separate from
-        ``save_image_selection``: saving remains reversible, while this call
-        approves the script and starts the costly media/render stages.
+        Safe to call again even after a video already exists for this
+        cluster (status VIDEO_READY/PUBLISHED/etc.) -- editors come back to
+        this page to swap out images on an already-completed video, not
+        just once right after script generation. If the saved mapping is
+        byte-for-byte the same one already submitted for the last render,
+        this is a no-op (nothing changed, no reason to pay for another
+        render). Only an actual image change triggers a fresh render, which
+        reuses the same vimo_project_id/video_generation_id, so once it
+        completes it becomes the cluster's current video and its existing
+        entry in the generation history (see get_generation_history) is what
+        gets updated -- not a separate new entry.
         """
         job = self.jobs.get(cluster_id)
-        if (
-            not job
-            or job.get("status") != "SCRIPT_READY"
-            or not job.get("vimo_project_id")
-            or not job.get("script_snapshot")
-        ):
-            raise VideoNotReady("Script is not ready for render assembly")
+        if not job or not job.get("vimo_project_id"):
+            raise VideoNotReady("Video project not found")
+        if not job.get("script_snapshot"):
+            raise VideoNotReady("Generated script not ready")
+        if job.get("status") in ("GENERATING", "UPLOADING"):
+            raise VideoNotReady("A generation or upload is already in progress")
         mappings = self.script_image_mappings.list_for_project(job["vimo_project_id"])
         if not mappings:
             raise VideoNotReady("No saved image selections for the current script")
@@ -459,6 +476,10 @@ class VideoPublishService:
                 f"{', '.join(sorted(missing_scene_ids))}"
             )
 
+        mapping_signature = self._image_mapping_signature(mappings)
+        if job.get("rendered_image_mapping_signature") == mapping_signature:
+            return {"job": job, "rendered": False}
+
         response = self.vimo_client.render_assemble(
             job["vimo_project_id"],
             {
@@ -474,6 +495,9 @@ class VideoPublishService:
             ),
         )
         self.jobs.mark_retrying(cluster_id)
+        self.jobs.record_rendered_image_mapping(
+            cluster_id, mapping_signature, job.get("video_generation_id")
+        )
         threading.Thread(
             target=self._run_poll,
             args=(
@@ -484,7 +508,7 @@ class VideoPublishService:
             ),
             daemon=True,
         ).start()
-        return {"job": self.jobs.get(cluster_id), "vimo": response}
+        return {"job": self.jobs.get(cluster_id), "vimo": response, "rendered": True}
 
     def _approve(self, cluster_id, *, continue_inline):
         job = self.jobs.get(cluster_id)
@@ -515,8 +539,22 @@ class VideoPublishService:
             ).start()
         return job
 
-    def upload(self, cluster_id, *, channel_id=None):
+    # Platforms with an actual working upload integration. yb-integration
+    # (self.youtube_client) is YouTube-only end to end -- its whole data
+    # model is OAuth accounts/channels/YouTube category codes -- so
+    # Facebook/TikTok need their own client + credentials + (most likely)
+    # their own service before a value can be added here.
+    SUPPORTED_UPLOAD_PLATFORMS = {"youtube"}
+
+    def upload(self, cluster_id, *, channel_id=None, platform="youtube"):
         """Mirrors routes_video.py::upload_youtube."""
+        platform = (platform or "youtube").strip().lower()
+        if platform not in self.SUPPORTED_UPLOAD_PLATFORMS:
+            raise VideoNotReady(
+                f"Upload to '{platform}' isn't available yet -- it needs its "
+                "own API integration and credentials, not just a UI option. "
+                f"Only {sorted(self.SUPPORTED_UPLOAD_PLATFORMS)} works today."
+            )
         job = self.jobs.get(cluster_id)
         if not job or job.get("status") not in ("VIDEO_READY", "UPLOAD_FAILED"):
             raise VideoNotReady("Video not ready to upload")
@@ -551,11 +589,11 @@ class VideoPublishService:
         )
 
         publication = self.publications.reserve(
-            cluster_id, "youtube", destination_id=channel_id
+            cluster_id, platform, destination_id=channel_id
         )
         if not publication:
             raise PublicationAlreadyExists(
-                f"Cluster {cluster_id!r} already has a YouTube publication"
+                f"Cluster {cluster_id!r} already has a {platform} publication"
             )
 
         self.jobs.mark_uploading(cluster_id)

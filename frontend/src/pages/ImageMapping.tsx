@@ -22,6 +22,7 @@ type RenderState =
   | { kind: 'idle' }
   | { kind: 'rendering' }
   | { kind: 'started' }
+  | { kind: 'unchanged' }
   | { kind: 'error'; message: string }
 
 type LoadState =
@@ -245,9 +246,9 @@ export default function ImageMapping() {
     setRenderState({ kind: 'rendering' })
     saveImageSelection(clusterId, currentSelections())
       .then(() => renderAssembleFromSavedImageSelections(clusterId))
-      .then(() => {
+      .then((result) => {
         setSaveState({ kind: 'saved' })
-        setRenderState({ kind: 'started' })
+        setRenderState({ kind: result.rendered ? 'started' : 'unchanged' })
       })
       .catch((err: unknown) => {
         setRenderState({ kind: 'error', message: err instanceof ApiError ? err.message : 'Không thể bắt đầu tạo video.' })
@@ -273,6 +274,7 @@ export default function ImageMapping() {
               {saveState.kind === 'saved' && <span className="text-green-700">Đã lưu ✓</span>}
               {saveState.kind === 'error' && <span className="text-red-600">{saveState.message}</span>}
               {renderState.kind === 'started' && <span className="text-green-700">Đã gửi tạo video ✓</span>}
+              {renderState.kind === 'unchanged' && <span className="text-gray-500">Ảnh không đổi so với lần render trước — không cần tạo lại.</span>}
               {renderState.kind === 'error' && <span className="text-red-600">{renderState.message}</span>}
               <button
                 type="button"

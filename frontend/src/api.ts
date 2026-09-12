@@ -180,7 +180,7 @@ export function getImageSelection(clusterId: string): Promise<ImageSelection | n
 
 // Starts Vimo's render-assemble flow with the project-scoped mappings saved
 // by the manual image-review page.
-export function renderAssembleFromSavedImageSelections(clusterId: string): Promise<{ job: VideoJob; vimo: unknown }> {
+export function renderAssembleFromSavedImageSelections(clusterId: string): Promise<{ job: VideoJob; vimo?: unknown; rendered: boolean }> {
   return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/render-assemble`, { method: 'POST' })
 }
 
@@ -214,10 +214,16 @@ export function listYoutubeChannels(): Promise<YoutubeChannel[]> {
   return request('/story-intelligence/youtube-channels')
 }
 
-export function uploadYoutube(clusterId: string, channelId?: string): Promise<unknown> {
+// Only 'youtube' actually works today -- see VideoPublishService.upload's
+// SUPPORTED_UPLOAD_PLATFORMS. 'facebook'/'tiktok' exist here so the UI can
+// show them as upcoming options; calling with one of those gets a clear
+// 409 back, not a broken/silent request.
+export type UploadPlatform = 'youtube' | 'facebook' | 'tiktok'
+
+export function uploadVideo(clusterId: string, platform: UploadPlatform, channelId?: string): Promise<unknown> {
   return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/upload-youtube`, {
     method: 'POST',
-    body: JSON.stringify({ channel_id: channelId || null }),
+    body: JSON.stringify({ channel_id: channelId || null, platform }),
   })
 }
 

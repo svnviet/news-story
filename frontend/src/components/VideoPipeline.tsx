@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { approveVideoScript, createVideo, getGeneratedVideoScript, getVideoFileUrl, listAutoPublishTemplates, listYoutubeChannels, previewStoryPlan, rebuildVideo, retryVideo, uploadYoutube } from '../api'
-import type { AvailableTemplate, GeneratedVideoScript, StoryPlanPreview, VideoJob, YoutubeChannel } from '../types'
+import { approveVideoScript, createVideo, getGeneratedVideoScript, getVideoFileUrl, listAutoPublishTemplates, listYoutubeChannels, rebuildVideo, retryVideo, uploadVideo } from '../api'
+import type { UploadPlatform } from '../api'
+import type { AvailableTemplate, GeneratedVideoScript, VideoJob, YoutubeChannel } from '../types'
 import ActionButton from './ActionButton'
 import LayerCard from './LayerCard'
 
@@ -43,79 +44,78 @@ export function TemplatePicker({
   )
 }
 
-// Rendered view of the actual StoryPlan sent to Vimo -- what "Tạo Story chi
-// tiết" (the dedicated fact-selection page) built, shown here so this quick
-// card lets an editor verify it without leaving the page or reading raw JSON.
-function StoryPlanSummary({ plan }: { plan: StoryPlanPreview }) {
-  const CERTAINTY_TONE: Record<string, string> = {
-    confirmed: 'text-green-700',
-    probable: 'text-amber-700',
-    uncertain: 'text-red-700',
-  }
-  return (
-    <div className="mt-3 space-y-3 rounded-lg border border-gray-200 bg-white p-3 text-xs">
-      <div>
-        <p className="text-sm font-semibold text-gray-900">{plan.headline}</p>
-        <p className="mt-1 text-gray-500">
-          {plan.category} · {plan.event_type} · ~{Math.round(plan.target_duration_seconds)}s · {plan.editorial_profile.target_wpm} wpm
-        </p>
-        {plan.hook && <p className="mt-1 italic text-gray-500">Hook: {plan.hook.instruction}</p>}
-      </div>
-      <div>
-        <p className="font-semibold uppercase text-gray-500">Facts ({plan.facts.length})</p>
-        <div className="mt-1 max-h-48 space-y-1 overflow-auto">
-          {plan.facts.map((fact) => (
-            <p key={fact.fact_id} className="text-gray-700">
-              <span className={`mr-1 font-semibold ${CERTAINTY_TONE[fact.certainty] ?? 'text-gray-500'}`}>[{fact.certainty}]</span>
-              {fact.statement}
-            </p>
-          ))}
-        </div>
-      </div>
-      <div>
-        <p className="font-semibold uppercase text-gray-500">Sources ({plan.sources.length})</p>
-        <div className="mt-1 space-y-1">
-          {plan.sources.map((source) => (
-            <a key={source.source_id} href={source.article_url} target="_blank" rel="noreferrer" className="block truncate text-blue-700 hover:underline">
-              {source.title}
-            </a>
-          ))}
-        </div>
-      </div>
-    </div>
-  )
-}
+// UI groundwork only -- 'facebook'/'tiktok' have no working upload
+// integration yet (yb-integration, the only thing actually wired up, is
+// YouTube-only end to end). Shown disabled here so the option is visible
+// without pretending it works; VideoPublishService.upload() would also
+// reject either with a clear error if this guard were ever bypassed.
+const UPLOAD_PLATFORMS: { id: UploadPlatform; label: string; available: boolean }[] = [
+  { id: 'youtube', label: 'YouTube', available: true },
+  { id: 'facebook', label: 'Facebook', available: false },
+  { id: 'tiktok', label: 'TikTok', available: false },
+]
 
-function ChannelPicker({ onUpload, label }: { onUpload: (channelId?: string) => Promise<unknown>; label: string }) {
+function ChannelPicker({
+  onUpload,
+  label,
+}: {
+  onUpload: (platform: UploadPlatform, channelId?: string) => Promise<unknown>
+  label: string
+}) {
+  const [platform, setPlatform] = useState<UploadPlatform>('youtube')
   const [channels, setChannels] = useState<YoutubeChannel[] | null>(null)
   const [selected, setSelected] = useState('')
   const [loadError, setLoadError] = useState<string | null>(null)
 
   useEffect(() => {
+    if (platform !== 'youtube') return
     listYoutubeChannels()
       .then((list) => {
         setChannels(list)
         if (list.length > 0) setSelected(list[0].channel_id)
       })
       .catch((err: unknown) => setLoadError(err instanceof Error ? err.message : 'Không lấy được danh sách kênh.'))
-  }, [])
+  }, [platform])
 
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-2">
-      {channels === null ? (
-        <span className="text-xs text-gray-400">{loadError ?? 'Đang tải danh sách kênh…'}</span>
-      ) : channels.length === 0 ? (
-        <span className="text-xs text-amber-600">Không có kênh YouTube nào active -- sẽ báo lỗi khi upload.</span>
+    <div className="mt-3 space-y-2">
+      <div className="flex flex-wrap gap-1.5">
+        {UPLOAD_PLATFORMS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            disabled={!item.available}
+            onClick={() => setPlatform(item.id)}
+            title={item.available ? undefined : 'Chưa có tích hợp -- sắp hỗ trợ'}
+            className={`rounded-full border px-3 py-1 text-xs font-medium ${
+              platform === item.id ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-gray-300 text-gray-500'
+            } ${item.available ? 'cursor-pointer hover:border-blue-400' : 'cursor-not-allowed opacity-50'}`}
+          >
+            {item.label}
+            {!item.available && ' (sắp có)'}
+          </button>
+        ))}
+      </div>
+      {platform === 'youtube' ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {channels === null ? (
+            <span className="text-xs text-gray-400">{loadError ?? 'Đang tải danh sách kênh…'}</span>
+          ) : channels.length === 0 ? (
+            <span className="text-xs text-amber-600">Không có kênh YouTube nào active -- sẽ báo lỗi khi upload.</span>
+          ) : (
+            <select value={selected} onChange={(event) => setSelected(event.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
+              {channels.map((channel) => (
+                <option key={channel.channel_id} value={channel.channel_id}>
+                  {channel.title} ({channel.channel_id})
+                </option>
+              ))}
+            </select>
+          )}
+          <ActionButton label={label} pendingLabel="Đang upload…" onRun={() => onUpload('youtube', selected || undefined)} />
+        </div>
       ) : (
-        <select value={selected} onChange={(event) => setSelected(event.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
-          {channels.map((channel) => (
-            <option key={channel.channel_id} value={channel.channel_id}>
-              {channel.title} ({channel.channel_id})
-            </option>
-          ))}
-        </select>
+        <p className="text-xs text-gray-400">Chưa có tích hợp upload cho nền tảng này.</p>
       )}
-      <ActionButton label={label} pendingLabel="Đang upload…" onRun={() => onUpload(selected || undefined)} />
     </div>
   )
 }
@@ -125,7 +125,6 @@ const VIDEO_DONE_STATUSES: VideoJob['status'][] = ['VIDEO_READY', 'UPLOADING', '
 export default function VideoPipeline({
   clusterId,
   videoJob,
-  canCreate,
   onChanged,
 }: {
   clusterId: string
@@ -135,7 +134,7 @@ export default function VideoPipeline({
 }) {
   const [generatedScript, setGeneratedScript] = useState<GeneratedVideoScript | null>(null)
   const [scriptError, setScriptError] = useState<string | null>(null)
-  const [templateId, setTemplateId] = useState('short-news')
+  const [, setTemplateId] = useState('short-news')
   const status = videoJob?.status
 
   // Default to whichever template this cluster's existing draft/job
@@ -279,12 +278,12 @@ export default function VideoPipeline({
 
       <LayerCard
         step={7}
-        title="YouTube Upload"
+        title="Upload"
         badgeLabel={status === 'PUBLISHED' ? 'PUBLISHED' : status === 'UPLOADING' ? 'UPLOADING' : status === 'UPLOAD_FAILED' ? 'FAILED' : 'PENDING'}
         badgeTone={status === 'PUBLISHED' ? 'green' : status === 'UPLOADING' ? 'blue' : status === 'UPLOAD_FAILED' ? 'red' : 'gray'}
       >
         {status === 'VIDEO_READY' ? (
-          <ChannelPicker label="Upload YouTube" onUpload={(channelId) => uploadYoutube(clusterId, channelId).then(onChanged)} />
+          <ChannelPicker label="Upload" onUpload={(platform, channelId) => uploadVideo(clusterId, platform, channelId).then(onChanged)} />
         ) : status === 'UPLOADING' ? (
           <p className="text-sm text-gray-600">
             Đang upload lên YouTube… trạng thái: <strong>{videoJob?.upload_status ?? '...'}</strong>
@@ -292,7 +291,7 @@ export default function VideoPipeline({
         ) : status === 'UPLOAD_FAILED' ? (
           <div>
             <p className="text-sm text-red-600">Upload YouTube thất bại: {videoJob?.error_message}</p>
-            <ChannelPicker label="Thử lại" onUpload={(channelId) => uploadYoutube(clusterId, channelId).then(onChanged)} />
+            <ChannelPicker label="Thử lại" onUpload={(platform, channelId) => uploadVideo(clusterId, platform, channelId).then(onChanged)} />
           </div>
         ) : status === 'PUBLISHED' ? (
           <p className="text-sm text-green-700">
