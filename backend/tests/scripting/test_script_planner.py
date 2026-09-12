@@ -211,16 +211,19 @@ def test_long_news_template_allows_a_bigger_budget_than_short_news():
     FactRelevanceFilter's dedup doesn't merge them) -- short-news would cap
     key_details at 4; long-news at 8, so all 8 non-main_event facts should
     survive here."""
+    # Each detail deliberately repeats "hội nghị" (the event itself) so it
+    # shares a topical token with main_event -- key_details must now be
+    # relevant to the selected main_event, not merely survive filtering.
     details = [
-        "Sự kiện diễn ra tại trung tâm hội nghị thành phố.",
-        "Ban tổ chức xác nhận có hơn năm trăm đại biểu tham dự.",
-        "Chương trình khai mạc lúc tám giờ sáng theo lịch công bố.",
-        "Đại diện các bộ ngành liên quan đều có mặt phát biểu.",
-        "Nội dung chính tập trung vào cải cách thủ tục hành chính.",
-        "Nhiều doanh nghiệp trong khu vực cử đại diện tham gia.",
-        "Phần thảo luận bàn tròn kéo dài suốt buổi chiều.",
-        "Kết quả cuộc họp sẽ được công bố rộng rãi tuần tới.",
-        "Ban tổ chức cảm ơn các đơn vị tài trợ chương trình.",
+        "Hội nghị khai mạc tại trung tâm thành phố hôm nay.",
+        "Ban tổ chức hội nghị xác nhận có hơn năm trăm đại biểu tham dự.",
+        "Chương trình hội nghị bắt đầu lúc tám giờ sáng theo lịch công bố.",
+        "Đại diện các bộ ngành tham dự hội nghị đều có phát biểu.",
+        "Nội dung hội nghị tập trung vào cải cách thủ tục hành chính.",
+        "Nhiều doanh nghiệp trong khu vực cử đại diện dự hội nghị.",
+        "Phần thảo luận bàn tròn của hội nghị kéo dài suốt buổi chiều.",
+        "Kết quả hội nghị sẽ được công bố rộng rãi trong tuần tới.",
+        "Ban tổ chức hội nghị cảm ơn các đơn vị tài trợ chương trình.",
     ]
     data = sheet(
         confirmed_facts=[
@@ -251,14 +254,14 @@ def test_explanation_certainty_splits_attributed_vs_single_source():
                 "fact_id": "f2",
                 "subject": "một quan chức Mỹ",
                 "predicate": "cho biết",
-                "sentence": "Quan chức cho biết thông tin X.",
+                "sentence": "Quan chức cho biết tuyến đường này thường có nhiều phương tiện qua lại.",
                 "citation_source_item_ids": ["i2"],
             },
             {
                 "fact_id": "f3",
                 "subject": "Báo Y",
                 "predicate": "đưa tin",
-                "sentence": "Báo Y đưa tin về sự việc.",
+                "sentence": "Báo Y đưa tin thêm về lưu lượng phương tiện qua tuyến đường trong giờ cao điểm.",
                 "citation_source_item_ids": ["i3"],
             },
         ]
@@ -285,7 +288,7 @@ def test_explanation_certainty_falls_back_to_quote_punctuation_when_predicate_is
                 "fact_id": "f_quote",
                 "subject": "",
                 "predicate": "",
-                "sentence": '"Chưa thể nói bóng đá Việt Nam đã vượt qua Thái Lan", chuyên gia nhận định.',
+                "sentence": '"Tuyến đường này chưa thể thông xe hoàn toàn trở lại", chuyên gia giao thông nhận định.',
                 "citation_source_item_ids": ["i2"],
             },
         ]
@@ -304,7 +307,7 @@ def test_explanation_certainty_falls_back_to_first_person_opinion_marker():
                 "fact_id": "f_opinion",
                 "subject": "",
                 "predicate": "",
-                "sentence": "Tôi cho rằng đây chỉ là bước khởi đầu.",
+                "sentence": "Tôi cho rằng việc điều chỉnh giao thông trên tuyến này chỉ là bước khởi đầu.",
                 "citation_source_item_ids": ["i2"],
             },
         ]
@@ -345,15 +348,20 @@ def test_key_details_promotes_single_source_facts_when_nothing_is_confirmed():
     verbatim-only citation merge produced zero confirmed_facts despite
     genuine multi-source coverage -- key_details must not sit empty just
     because nothing happened to match verbatim."""
+    # Each candidate shares at least one topical token with main_event
+    # ("an toàn" / "giao thông") -- relevant to it, not just topically
+    # clustered around the same directive -- while staying short enough
+    # (and distinct enough from each other) to not trip the duration budget
+    # or FactRelevanceFilter's own near-duplicate dedup.
     data = sheet(
         confirmed_facts=[],
         single_source_facts=[
-            {"fact_id": "main", "status": "single_source", "sentence": "Chính phủ yêu cầu rà soát quy định khoảng cách an toàn.", "priority": {"score": 0.9}, "citation_source_item_ids": ["i1"]},
-            {"fact_id": "k1", "status": "single_source", "sentence": "Bộ Công an phối hợp rà soát mức phạt.", "priority": {"score": 0.7}, "citation_source_item_ids": ["i2"]},
-            {"fact_id": "k2", "status": "single_source", "sentence": "Cục CSGT ghi nhận tình hình vi phạm.", "priority": {"score": 0.6}, "citation_source_item_ids": ["i3"]},
-            {"fact_id": "k3", "status": "single_source", "sentence": "Sở Giao thông vận tải Hà Nội nêu ý kiến.", "priority": {"score": 0.5}, "citation_source_item_ids": ["i5"]},
-            {"fact_id": "k4", "status": "single_source", "sentence": "Đại diện doanh nghiệp vận tải phản hồi đề xuất.", "priority": {"score": 0.4}, "citation_source_item_ids": ["i6"]},
-            {"fact_id": "e1", "status": "single_source", "sentence": "Một cán bộ địa phương nêu thêm bối cảnh.", "priority": {"score": 0.1}, "citation_source_item_ids": ["i4"]},
+            {"fact_id": "main", "status": "single_source", "sentence": "Chính phủ yêu cầu siết chặt an toàn giao thông.", "priority": {"score": 0.9}, "citation_source_item_ids": ["i1"]},
+            {"fact_id": "k1", "status": "single_source", "sentence": "Bộ Công an kiểm tra thiết bị bảo đảm an toàn.", "priority": {"score": 0.7}, "citation_source_item_ids": ["i2"]},
+            {"fact_id": "k2", "status": "single_source", "sentence": "Cảnh sát giao thông tăng cường tuần tra ban đêm.", "priority": {"score": 0.6}, "citation_source_item_ids": ["i3"]},
+            {"fact_id": "k3", "status": "single_source", "sentence": "Sở Giao thông đề xuất tăng mức xử phạt vi phạm.", "priority": {"score": 0.5}, "citation_source_item_ids": ["i5"]},
+            {"fact_id": "k4", "status": "single_source", "sentence": "Doanh nghiệp vận tải phản hồi về quy định an toàn.", "priority": {"score": 0.4}, "citation_source_item_ids": ["i6"]},
+            {"fact_id": "e1", "status": "single_source", "sentence": "Cán bộ địa phương nêu bối cảnh về an toàn.", "priority": {"score": 0.1}, "citation_source_item_ids": ["i4"]},
         ],
     )
     plan = ScriptPlanner().build(data)
@@ -375,7 +383,7 @@ def test_key_details_stays_empty_when_the_only_confirmed_fact_is_main_event():
     in the weaker explanation role, not promoted into key_details."""
     data = sheet(
         single_source_facts=[
-            {"fact_id": "f2", "sentence": "Chi tiết phụ.", "citation_source_item_ids": ["i2"]},
+            {"fact_id": "f2", "sentence": "Tuyến này còn một số chi tiết phụ cần làm rõ thêm.", "citation_source_item_ids": ["i2"]},
         ]
     )
     plan = ScriptPlanner().build(data)
@@ -646,16 +654,18 @@ def test_max_items_truncation_records_excluded_reason():
     # Each key_detail is about a genuinely distinct sub-fact -- FactRelevanceFilter's
     # dedup would otherwise merge near-identical boilerplate ("Chi tiết N...")
     # sentences that only differ by a number, defeating the point of this test.
+    # Each also repeats "va chạm" -- the main_event's anchor phrase -- so it's
+    # relevant to it, not excluded before max_items truncation even applies.
     key_details_pool = [
-        "Nhân chứng cho biết sự việc xảy ra vào buổi tối.",
-        "Cơ quan chức năng đã có mặt để ghi nhận hiện trường.",
-        "Nhiều người dân xung quanh khu vực đã chứng kiến sự việc.",
-        "Camera an ninh gần đó đã ghi lại toàn bộ diễn biến.",
-        "Đại diện chính quyền địa phương xác nhận đang xác minh thêm.",
+        "Nhân chứng cho biết vụ va chạm xảy ra vào buổi tối.",
+        "Cơ quan chức năng đã có mặt để ghi nhận vụ va chạm.",
+        "Nhiều người dân xung quanh đã chứng kiến vụ va chạm.",
+        "Camera an ninh gần đó đã ghi lại toàn bộ vụ va chạm.",
+        "Lực lượng cứu hộ đã tiếp cận hiện trường vụ va chạm trong đêm.",
     ]
     data = sheet(
         confirmed_facts=[
-            {"fact_id": "f1", "sentence": "Main.", "citation_source_item_ids": ["i1"]}
+            {"fact_id": "f1", "sentence": "Va chạm giao thông xảy ra tại ngã tư.", "citation_source_item_ids": ["i1"]}
         ]
         + [
             {
@@ -800,3 +810,224 @@ def test_repository_get_latest_for_cluster():
     latest = repository.get_latest_for_cluster("cluster-1")
 
     assert latest["script_plan_id"] == plan["script_plan_id"]
+
+
+# ===================== Content-value eligibility gate =====================
+# A fact being confirmed, recent, on-topic, or short must not automatically
+# qualify it as main_event -- it must also clear a minimum content-value bar
+# (a real decision/change/consequence, not a bare scheduling notice, a
+# generic "still monitoring" line, or a sentence that only restates a date).
+# See ScriptContextBuilder._has_content_value().
+
+
+def test_status_insufficient_when_no_candidate_has_content_value():
+    """All three candidates are hollow -- a scheduling notice, a generic
+    monitoring statement, and a bare date restatement. Even though one of
+    them necessarily scores "highest" relative to the others, none carries
+    real content value, so the plan must come back INSUFFICIENT instead of
+    forcing one of them into main_event."""
+    data = sheet(
+        confirmed_facts=[
+            {
+                "fact_id": "schedule",
+                "sentence": "Cuộc họp sẽ diễn ra vào ngày mai.",
+                "priority": {"score": 0.9},
+                "citation_source_item_ids": ["i1", "i2"],
+            },
+        ],
+        single_source_facts=[
+            {
+                "fact_id": "monitoring",
+                "sentence": "Bộ cho biết đang tiếp tục theo dõi tình hình.",
+                "priority": {"score": 0.8},
+                "citation_source_item_ids": ["i3"],
+            },
+            {
+                "fact_id": "bare_date",
+                "sentence": "Sự kiện diễn ra vào ngày 5/9.",
+                "priority": {"score": 0.7},
+                "citation_source_item_ids": ["i4"],
+            },
+        ],
+    )
+    plan = ScriptPlanner().build(data)
+
+    assert plan["status"] == "INSUFFICIENT"
+    assert plan["sections"] == []
+    excluded_ids = {e["fact_id"] for e in plan["excluded"] if e["reason"] == "low_content_value"}
+    assert excluded_ids == {"schedule", "monitoring", "bare_date"}
+
+
+def test_trivial_high_title_match_candidate_cannot_become_main_event():
+    """A scheduling notice that echoes the cluster title almost word-for-word
+    (and so would previously have won on title-overlap + corroboration
+    alone) is still hollow -- it must not become main_event just because
+    it's the only/highest-scoring candidate."""
+    data = sheet(
+        event={
+            "title": "Hội nghị thượng đỉnh khí hậu tổ chức tại Hà Nội",
+            "started_at": "10/10",
+            "category_id": None,
+        },
+        confirmed_facts=[
+            {
+                "fact_id": "trivial",
+                "sentence": "Hội nghị thượng đỉnh khí hậu sẽ diễn ra tại Hà Nội.",
+                "priority": {"score": 0.9},
+                "citation_source_item_ids": ["i1", "i2", "i3"],
+            },
+        ],
+        single_source_facts=[],
+    )
+    plan = ScriptPlanner().build(data)
+
+    assert plan["status"] == "INSUFFICIENT"
+    assert not any(s["section"] == "main_event" for s in plan["sections"])
+
+
+def test_meaningful_long_fact_beats_trivial_short_fact():
+    """Length/brevity is a ranking signal only after content-value
+    eligibility -- a materially important but longer fact must beat a
+    short, hollow one, not lose to it for being quicker to read."""
+    data = sheet(
+        confirmed_facts=[
+            {
+                "fact_id": "trivial_short",
+                "sentence": "Sự kiện sẽ tiếp tục được cập nhật.",
+                "priority": {"score": 0.5},
+                "citation_source_item_ids": ["i1"],
+            },
+            {
+                "fact_id": "meaningful_long",
+                "sentence": (
+                    "Ủy ban điều tra kết luận sự cố khiến 12 người bị thương "
+                    "và thiệt hại ước tính hơn 5 tỷ đồng."
+                ),
+                "priority": {"score": 0.5},
+                "citation_source_item_ids": ["i2"],
+            },
+        ],
+    )
+    plan = ScriptPlanner().build(data)
+    main = next(s for s in plan["sections"] if s["section"] == "main_event")["items"][0]
+
+    assert main["fact_id"] == "meaningful_long"
+
+
+def test_single_source_meaningful_fact_can_become_main_event():
+    """No confirmed facts at all -- the only candidate is single-source, but
+    it carries real content value, so it must still be selected as
+    main_event with its certainty left untouched (single_source, not
+    upgraded to corroborated)."""
+    data = sheet(
+        confirmed_facts=[],
+        single_source_facts=[
+            {
+                "fact_id": "single_meaningful",
+                "status": "single_source",
+                "sentence": "Cơ quan chức năng quyết định thu hồi giấy phép của công ty X.",
+                "priority": {"score": 0.6},
+                "citation_source_item_ids": ["i1"],
+            },
+        ],
+    )
+    plan = ScriptPlanner().build(data)
+    main = next(s for s in plan["sections"] if s["section"] == "main_event")["items"][0]
+
+    assert main["fact_id"] == "single_meaningful"
+    assert main["certainty"] == "single_source"
+
+
+def test_corroborated_but_low_value_fact_is_still_rejected():
+    """Corroboration is evidence quality, not content value -- a fact
+    confirmed by several sources but carrying no real content must still
+    fail the eligibility gate."""
+    data = sheet(
+        confirmed_facts=[
+            {
+                "fact_id": "corroborated_trivial",
+                "sentence": "Buổi lễ dự kiến tổ chức vào tuần tới.",
+                "priority": {"score": 0.85},
+                "citation_source_item_ids": ["i1", "i2", "i3", "i4"],
+            },
+        ],
+        single_source_facts=[],
+    )
+    plan = ScriptPlanner().build(data)
+
+    assert plan["status"] == "INSUFFICIENT"
+    assert not any(s["section"] == "main_event" for s in plan["sections"])
+
+
+def test_multiple_meaningful_candidates_still_rank_by_existing_score():
+    """With several genuinely content-worthy candidates, ranking among them
+    still uses the existing signals (here: a CURRENT directive outranks a
+    generic corroborated detail) -- the eligibility gate changes *which
+    pool* gets ranked, not how ranking within that pool works."""
+    data = sheet(
+        event={
+            "title": "Thủ tướng yêu cầu chủ động ứng phó mưa lớn, lũ quét",
+            "started_at": "17/8",
+            "category_id": None,
+        },
+        confirmed_facts=[
+            {
+                "fact_id": "supporting",
+                "status": "confirmed",
+                "sentence": "Đài Truyền hình Việt Nam tăng cường phổ biến kỹ năng ứng phó mưa lớn, lũ quét.",
+                "priority": {"score": 0.7},
+                "citation_source_item_ids": ["a", "b", "c"],
+            }
+        ],
+        single_source_facts=[
+            {
+                "fact_id": "directive",
+                "status": "single_source",
+                "sentence": "Ngày 17/8, Thủ tướng ban hành công điện yêu cầu chủ động ứng phó mưa lớn, lũ quét.",
+                "priority": {"score": 0.6},
+                "temporal_status": "CURRENT",
+                "citation_source_item_ids": ["d"],
+            }
+        ],
+    )
+    plan = ScriptPlanner().build(data)
+    main = next(s for s in plan["sections"] if s["section"] == "main_event")["items"][0]
+
+    assert main["fact_id"] == "directive"
+
+
+def test_supporting_facts_excluded_when_they_lack_content_value():
+    """key_details/explanation must not simply absorb whatever survives
+    filtering -- a candidate that fails the same content-value gate as
+    main_event is excluded from supporting sections too, not used to pad
+    them out."""
+    data = sheet(
+        confirmed_facts=[
+            {
+                "fact_id": "main",
+                "sentence": "Ủy ban điều tra kết luận sự cố khiến 12 người bị thương.",
+                "priority": {"score": 0.6},
+                "citation_source_item_ids": ["i1"],
+            },
+            {
+                "fact_id": "real_detail",
+                "sentence": "Nhà chức trách phong tỏa khu vực để phục vụ điều tra.",
+                "priority": {"score": 0.5},
+                "citation_source_item_ids": ["i2"],
+            },
+            {
+                "fact_id": "hollow_detail",
+                "sentence": "Cơ quan chức năng đang tiếp tục theo dõi tình hình.",
+                "priority": {"score": 0.5},
+                "citation_source_item_ids": ["i3"],
+            },
+        ],
+    )
+    plan = ScriptPlanner().build(data)
+    key_details = next(s for s in plan["sections"] if s["section"] == "key_details")
+    key_detail_ids = {item["fact_id"] for item in key_details["items"]}
+
+    assert key_detail_ids == {"real_detail"}
+    assert "hollow_detail" not in key_detail_ids
+    excluded_ids = {e["fact_id"] for e in plan["excluded"] if e["reason"] == "low_content_value"}
+    assert "hollow_detail" in excluded_ids

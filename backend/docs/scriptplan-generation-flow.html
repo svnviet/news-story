@@ -17,6 +17,8 @@
     --fail: #b23b3b;
     --fail-soft: #f7e6e6;
     --neutral-soft: #efece5;
+    --new: #8b3fa0;
+    --new-soft: #f1e5f5;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
@@ -36,6 +38,8 @@
       --fail: #e59090;
       --fail-soft: #331d1d;
       --neutral-soft: #2a2820;
+      --new: #d497e0;
+      --new-soft: #2e1f33;
     }
   }
   :root[data-theme="dark"] {
@@ -55,6 +59,8 @@
     --fail: #e59090;
     --fail-soft: #331d1d;
     --neutral-soft: #2a2820;
+    --new: #d497e0;
+    --new-soft: #2e1f33;
   }
 
   * { box-sizing: border-box; }
@@ -74,7 +80,7 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    margin-bottom: 36px;
+    margin-bottom: 24px;
     padding-bottom: 24px;
     border-bottom: 1px solid var(--border);
   }
@@ -113,6 +119,100 @@
     color: var(--ink-muted);
   }
   .swatch { width: 11px; height: 11px; border-radius: 3px; flex: none; }
+
+  .spec-banner {
+    margin: 0 0 28px;
+    padding: 14px 18px;
+    border-radius: 10px;
+    background: var(--filter-soft);
+    border: 1px solid var(--filter);
+    font-size: 13.5px;
+    color: var(--ink);
+  }
+  .spec-banner strong { color: var(--filter); }
+
+  .changelog {
+    margin: 0 0 28px;
+    padding: 16px 18px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .changelog h2 { margin: 0 0 10px; font-size: 13.5px; }
+  .changelog h2.removed { color: var(--fail); }
+  .changelog h2.added { color: var(--new); }
+  .changelog h2.changed { color: var(--filter); }
+  .changelog ul { margin: 0 0 18px; padding-left: 20px; font-size: 13.5px; }
+  .changelog ul:last-child { margin-bottom: 0; }
+  .changelog li { margin-bottom: 5px; }
+
+  .deleted { text-decoration: line-through; color: var(--fail); opacity: 0.8; }
+  .added-text { color: var(--new); font-weight: 600; }
+  .changed-mark { background: var(--filter-soft); padding: 0 4px; border-radius: 3px; }
+
+  .badge-new, .badge-removed, .badge-changed {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    border-radius: 999px;
+    padding: 1px 8px;
+    border: 1px solid;
+  }
+  .badge-new { color: var(--new); background: var(--new-soft); border-color: var(--new); }
+  .badge-removed { color: var(--fail); background: var(--fail-soft); border-color: var(--fail); }
+  .badge-changed { color: var(--filter); background: var(--filter-soft); border-color: var(--filter); }
+
+  .key-note {
+    margin: 0 0 36px;
+    padding: 20px 22px;
+    border-radius: 12px;
+    background: var(--new-soft);
+    border: 2px solid var(--new);
+  }
+  .key-note .en {
+    margin: 0;
+    font-size: 16px;
+    font-style: italic;
+    font-weight: 600;
+    color: var(--new);
+  }
+  .key-note .vi { margin: 8px 0 0; font-size: 13.5px; color: var(--ink-muted); }
+
+  .rollout-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  .rollout-col {
+    border-radius: 12px;
+    padding: 16px 18px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .rollout-col.production { border-color: var(--assemble); background: var(--assemble-soft); }
+  .rollout-col.shadow { border-color: var(--new); background: var(--new-soft); }
+  .rollout-col h3 {
+    margin: 0 0 4px;
+    font: 600 14px 'IBM Plex Mono', monospace;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .rollout-col.production h3 { color: var(--assemble); }
+  .rollout-col.shadow h3 { color: var(--new); }
+  .rollout-col .tag { font-size: 11.5px; color: var(--ink-muted); margin: 0 0 10px; }
+  .rollout-col ol { margin: 0 0 10px; padding-left: 20px; font-size: 13px; }
+  .rollout-col li { margin-bottom: 4px; }
+  .rollout-col p.foot { margin: 0; font-size: 12.5px; color: var(--ink-muted); }
+  .review-page-note {
+    margin: 0 0 36px;
+    padding: 14px 18px;
+    border-radius: 10px;
+    border: 1px dashed var(--new);
+    background: var(--surface);
+    font-size: 13.5px;
+  }
+  .review-page-note code { color: var(--new); font-weight: 600; }
 
   figure.diagram {
     margin: 0 0 44px;
@@ -167,6 +267,7 @@
   .note.filter { --accent: var(--filter); }
   .note.select { --accent: var(--select); }
   .note.assemble { --accent: var(--assemble); }
+  .note.new { --accent: var(--new); }
 
   .steps {
     margin: 0 0 40px;
@@ -194,10 +295,16 @@
     background: var(--select-soft);
     font: 600 13px 'IBM Plex Mono', monospace;
   }
-  .step h3 { margin: 3px 0 0; font: 600 13.5px 'IBM Plex Mono', monospace; }
+  .step.is-new .step-number { color: var(--new); background: var(--new-soft); }
+  .step.is-removed .step-number { color: var(--fail); background: var(--fail-soft); }
+  .step.is-changed .step-number { color: var(--filter); background: var(--filter-soft); }
+  .step h3 { margin: 3px 0 0; font: 600 13.5px 'IBM Plex Mono', monospace; display: flex; align-items: center; gap: 8px; }
   .step p, .step .state { margin: 0; font-size: 13px; color: var(--ink-muted); }
   .step code { color: var(--ink); font: 500 12px 'IBM Plex Mono', monospace; }
   .step .state { padding-left: 12px; border-left: 2px solid var(--select); }
+  .step.is-new .state { border-left-color: var(--new); }
+  .step.is-removed .state { border-left-color: var(--fail); }
+  .step.is-changed .state { border-left-color: var(--filter); }
   .step .state strong { color: var(--ink); font-family: 'IBM Plex Mono', monospace; font-size: 12px; }
   @media (max-width: 760px) {
     .step { grid-template-columns: 36px 1fr; gap: 10px; }
@@ -214,6 +321,7 @@
   svg .detail { font-family: 'IBM Plex Sans', sans-serif; fill: var(--ink-muted); }
   svg .arrow-label { font-family: 'IBM Plex Sans', sans-serif; fill: var(--ink-muted); }
   svg .step-keyword { font-family: 'IBM Plex Mono', monospace; fill: var(--ink-muted); letter-spacing: 0.02em; }
+  svg .del { text-decoration: line-through; }
 </style>
 
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
@@ -221,20 +329,81 @@
 <div class="page">
 
   <header class="top">
-    <span class="eyebrow">news-story · scripting pipeline</span>
-    <h1>Từ Fact Sheet ra ScriptPlan (Editorial Plan)</h1>
-    <p>Fact Sheet đã xác nhận (Layer 3) đi qua lọc/dedupe, chấm điểm chọn main_event, lắp ráp theo template và cắt theo ngân sách thời lượng để ra ScriptPlan (Layer 4) — input cho StoryPlan/Vimo AI. Không viết câu văn mới: mọi câu đều lấy verbatim từ <code>sentence</code> gốc của fact.</p>
+    <span class="eyebrow">news-story · scripting pipeline · REDESIGN PROPOSAL</span>
+    <h1>Từ Fact Sheet ra ScriptPlan — đề xuất thiết kế lại Editorial Plan</h1>
+    <p>Đây là <strong>spec thiết kế đề xuất</strong>, mô tả kiến trúc mới cho bước chọn nội dung của Editorial Plan. Trang này chỉ là tài liệu — <strong>chưa có dòng code backend nào bị thay đổi</strong>. Phần bị gạch ngang màu đỏ là logic cũ được <em>thay thế trong thiết kế mới</em>; phần chữ tím/xanh có nhãn <span class="badge-new">MỚI</span> là thiết kế mới đề xuất; phần có nền vàng nhạt là câu chữ/hành vi bị thay đổi. <strong>Quan trọng:</strong> khi implement, pipeline hiện tại vẫn tiếp tục chạy production không đổi — pipeline mới chạy song song ở chế độ shadow, chỉ xem được qua 1 trang review riêng (xem mục "Chiến lược triển khai" bên dưới), chưa thay thế ScriptPlan thật.</p>
     <div class="lane-key">
-      <span><i class="swatch" style="background:var(--filter)"></i>Lọc &amp; khử trùng lặp</span>
-      <span><i class="swatch" style="background:var(--select)"></i>Chọn lọc &amp; xếp hạng</span>
-      <span><i class="swatch" style="background:var(--assemble)"></i>Lắp ráp theo template &amp; cắt ngân sách</span>
-      <span><i class="swatch" style="background:var(--success)"></i>Kết quả sẵn sàng</span>
+      <span><i class="swatch" style="background:var(--filter)"></i>Không đổi (lọc/dedupe)</span>
+      <span><i class="swatch" style="background:var(--fail)"></i>Bị loại bỏ</span>
+      <span><i class="swatch" style="background:var(--new)"></i>Mới thêm</span>
+      <span><i class="swatch" style="background:var(--select)"></i>Thay đổi cách hoạt động</span>
+      <span><i class="swatch" style="background:var(--success)"></i>Kết quả</span>
     </div>
   </header>
 
+  <div class="spec-banner">
+    <strong>Trạng thái:</strong> đề xuất thiết kế (design spec) — chưa implement. Mục tiêu của trang này là làm rõ <em>cái gì đổi</em> trước khi viết code, không phải tài liệu mô tả hệ thống đang chạy. <strong>Rollout an toàn:</strong> pipeline cũ không bị đụng tới; pipeline mới build thêm bên cạnh, review qua trang riêng trước khi bàn chuyện cutover.
+  </div>
+
+  <div class="changelog">
+    <p style="margin:0 0 14px;font-size:12.5px;color:var(--ink-muted);">So sánh <em>logic</em> cũ vs mới trong thiết kế. Pipeline cũ <strong>không bị xóa hay tắt</strong> — vẫn tiếp tục chạy production nguyên trạng cho tới khi có quyết định cutover riêng (xem "Chiến lược triển khai" bên dưới).</p>
+    <h2 class="removed">✕ THAY THẾ TRONG PIPELINE MỚI</h2>
+    <ul>
+      <li><span class="deleted">"promote up to 4 single-source facts" khi không có confirmed_facts nào</span> — quy tắc lấp đầy cố định, không xét nội dung có đáng hay không.</li>
+      <li><span class="deleted">key_details cap ở 6 "supporting" facts như một mục tiêu cần đạt</span> — số lượng không còn là mục tiêu.</li>
+      <li><span class="deleted">Mọi logic "còn slot thì lấp cho đầy section"</span> — kể cả khi fact không thực sự đáng xuất hiện.</li>
+      <li><span class="deleted">Cắt thời lượng chỉ theo thứ tự ưu tiên section cố định (timeline → unknown → conflicting_information → explanation → key_details)</span> — không xét fact đó có giá trị/liên quan hay không trong nội bộ section.</li>
+      <li><span class="deleted">main_event = fact điểm cao nhất thắng cuộc, rồi key_details/explanation nhận phần còn lại</span> — toàn bộ cách tiếp cận "chọn 1 fact thắng rồi lấp xung quanh nó".</li>
+    </ul>
+    <h2 class="added">+ THÊM MỚI</h2>
+    <ul>
+      <li><span class="added-text">Content Analysis</span> <span class="badge-new">MỚI</span> — phân tích các "khối nội dung" đang có trong fact pool trước khi nghĩ đến cấu trúc.</li>
+      <li><span class="added-text">Candidate Story Structures</span> <span class="badge-new">MỚI</span> — sinh nhiều phương án cấu trúc kể chuyện khả thi (Breaking/Problem→Action→Impact/Why it matters/Timeline...), không chỉ 1 template cố định.</li>
+      <li><span class="added-text">Select Best Structure</span> <span class="badge-new">MỚI</span> — chọn cấu trúc kể chuyện mạch lạc/ý nghĩa nhất với chính bộ facts đang có.</li>
+      <li><span class="added-text">Map Facts to Roles</span> <span class="badge-new">MỚI</span> — chỉ gán fact vào vai trò/section sau khi đã chọn cấu trúc, không phải trước.</li>
+    </ul>
+    <h2 class="changed">~ THAY ĐỔI</h2>
+    <ul>
+      <li>Template/category: từ "định nghĩa max_items phải lấp đầy" <span class="changed-mark">→ chỉ định nghĩa các cấu trúc và ràng buộc khả dĩ, không ép buộc cấu trúc hay số lượng fact nào</span>.</li>
+      <li>Cắt theo ngân sách thời lượng: từ "cắt theo thứ tự section cố định" <span class="changed-mark">→ cắt fact có giá trị/liên quan thấp nhất trước, bất kể thuộc role/section nào</span> — main_event/lõi câu chuyện vẫn luôn được bảo vệ, không đổi.</li>
+      <li>status <code>INSUFFICIENT</code>: từ "không có candidate nào qua nổi content-value gate" <span class="changed-mark">→ không có cấu trúc kể chuyện nào đủ mạch lạc/ý nghĩa để dựng từ facts hiện có</span>.</li>
+    </ul>
+  </div>
+
+  <div class="key-note">
+    <p class="en">"Template defines the possible story structures; content determines which structure and which facts are selected."</p>
+    <p class="vi">Template định nghĩa các cấu trúc kể chuyện <em>khả dĩ</em>; nội dung (facts thực tế của cluster) mới là thứ quyết định chọn cấu trúc nào và fact nào được đưa vào — không phải ngược lại.</p>
+  </div>
+
+  <h2>Chiến lược triển khai: chạy song song, review riêng trước khi cutover</h2>
+  <div class="rollout-grid">
+    <div class="rollout-col production">
+      <h3>Pipeline hiện tại <span class="badge-changed" style="color:var(--assemble);border-color:var(--assemble);background:transparent;">KHÔNG ĐỔI</span></h3>
+      <p class="tag">Vẫn là production path — không ai đụng vào trong lần triển khai này.</p>
+      <ol>
+        <li>Fact Sheet → FactRelevanceFilter → content-value gate → main_event → key_details/explanation → template assembly → duration cutting</li>
+        <li>Ghi thẳng vào <code>script_plans</code> như hiện tại</li>
+      </ol>
+      <p class="foot">Editorial Plan UI vẫn hiển thị ScriptPlan này; Vimo AI vẫn build StoryPlan từ đúng ScriptPlan này. Không có thay đổi hành vi nào cho người dùng hiện tại.</p>
+    </div>
+    <div class="rollout-col shadow">
+      <h3>Pipeline mới (đề xuất) <span class="badge-new">MỚI · SHADOW</span></h3>
+      <p class="tag">Chạy thêm song song, không thay thế, không ảnh hưởng ScriptPlan thật.</p>
+      <ol>
+        <li>Fact Sheet → Content Analysis → Candidate Story Structures → Select Best Structure → Map Facts to Roles → constraints → duration cutting</li>
+        <li>Ghi vào bảng/collection <strong>riêng</strong> (đề xuất: <code>story_structure_previews</code>), không ghi đè <code>script_plans</code></li>
+      </ol>
+      <p class="foot">Kết quả chỉ dùng để review/so sánh chất lượng — chưa có gì trong luồng video generation đọc từ đây.</p>
+    </div>
+  </div>
+
+  <div class="review-page-note">
+    <strong>Trang review riêng (đề xuất, frontend):</strong> <code>/clusters/:clusterId/story-structure-review</code> — hiển thị song song: (a) ScriptPlan hiện tại (production) và (b) kết quả pipeline mới (Content Analysis → các Candidate Structures đã sinh ra → Structure được chọn và lý do → facts đã map vào từng vai trò). Trang này <strong>chỉ đọc</strong> — không có nút "áp dụng"/"publish" nào ở giai đoạn này; mục đích duy nhất là để editor/PM so sánh chất lượng trước khi bàn quyết định cutover riêng.
+  </div>
+
   <figure class="diagram">
     <div class="scroll">
-<svg viewBox="0 0 1320 1780" role="img" aria-label="Sơ đồ luồng tạo ScriptPlan từ Fact Sheet: Fact Sheet qua FactRelevanceFilter lọc headline-echo, dedupe gần trùng và cap facts supporting; candidates chấm điểm chọn main_event; phần còn lại chia key_details/explanation; song song xử lý conflicts/unknowns/timeline; ScriptPlanner lắp ráp theo template, cắt theo ngân sách thời lượng, quyết định closing; cuối cùng phân loại status INSUFFICIENT/NEEDS_REVIEW/READY_FOR_WRITER ra ScriptPlan.">
+<svg viewBox="0 0 1320 2040" role="img" aria-label="Sơ đồ đề xuất thiết kế lại: Fact Sheet qua FactRelevanceFilter (không đổi), sau đó phần main_event scoring và key_details/explanation split cũ bị loại bỏ, thay bằng bốn bước mới: Content Analysis, Candidate Story Structures, Select Best Structure, Map Facts to Roles. Song song xử lý conflicts/unknowns/timeline không đổi. Template/Duration Constraints và bước cắt ngân sách thời lượng thay đổi từ lấp đầy cố định sang ràng buộc theo nội dung, cắt fact giá trị thấp nhất trước bất kể section. Closing và ScriptPlan output không đổi.">
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="currentColor"></path>
@@ -243,224 +412,271 @@
 
   <!-- 1. Fact Sheet (input) -->
   <g>
-    <rect x="160" y="20" width="560" height="120" rx="10" fill="var(--neutral-soft)" stroke="var(--border)"></rect>
-    <text class="step-keyword" x="176" y="40" font-size="10">fact_sheet_service.py</text>
+    <rect x="160" y="20" width="560" height="110" rx="10" fill="var(--neutral-soft)" stroke="var(--border)"></rect>
+    <text class="step-keyword" x="176" y="40" font-size="10">fact_sheet_service.py · KHÔNG ĐỔI</text>
     <text x="440" y="63" text-anchor="middle" font-size="18" font-weight="600">Fact Sheet (input)</text>
-    <text class="detail" x="440" y="86" text-anchor="middle" font-size="13">confirmed_facts[] · single_source_facts[]</text>
-    <text class="detail" x="440" y="105" text-anchor="middle" font-size="13">conflicting_facts[] · unknowns[] · timeline[]</text>
-    <text class="detail" x="440" y="124" text-anchor="middle" font-size="13">event{title, category_id, started_at}</text>
+    <text class="detail" x="440" y="86" text-anchor="middle" font-size="12.5">confirmed_facts[] · single_source_facts[] · conflicting_facts[]</text>
+    <text class="detail" x="440" y="105" text-anchor="middle" font-size="12.5">unknowns[] · timeline[] · event{title, category_id, started_at}</text>
   </g>
-  <line x1="440" y1="140" x2="440" y2="180" stroke="var(--filter)" stroke-width="2" marker-end="url(#arrow)"></line>
+  <line x1="440" y1="130" x2="440" y2="160" stroke="var(--filter)" stroke-width="2" marker-end="url(#arrow)"></line>
 
   <!-- 2. FactRelevanceFilter -->
   <g>
-    <rect x="160" y="180" width="560" height="150" rx="10" fill="var(--filter-soft)" stroke="var(--filter)"></rect>
-    <text class="step-keyword" x="176" y="200" font-size="10">scripting/fact_relevance_filter.py</text>
-    <text x="440" y="223" text-anchor="middle" font-size="17" font-weight="600">FactRelevanceFilter.filter()</text>
-    <text class="detail" x="440" y="247" text-anchor="middle" font-size="12.5">1) Bỏ headline-echo: câu không kết thúc bằng . ! ? …</text>
-    <text class="detail" x="440" y="267" text-anchor="middle" font-size="12.5">2) Dedupe near-duplicate: trùng ≥ 75% token quan trọng</text>
-    <text class="detail" x="440" y="287" text-anchor="middle" font-size="12.5">3) Cap facts "supporting": giữ tối đa 6, ưu tiên nhiều nguồn nhất</text>
-    <text class="detail" x="440" y="310" text-anchor="middle" font-size="11.5">(giữ bản confirmed/ngắn hơn khi trùng lặp)</text>
+    <rect x="160" y="160" width="560" height="110" rx="10" fill="var(--filter-soft)" stroke="var(--filter)"></rect>
+    <text class="step-keyword" x="176" y="180" font-size="10">scripting/fact_relevance_filter.py · KHÔNG ĐỔI</text>
+    <text x="440" y="203" text-anchor="middle" font-size="16" font-weight="600">FactRelevanceFilter.filter()</text>
+    <text class="detail" x="440" y="226" text-anchor="middle" font-size="12">Bỏ headline-echo · dedupe near-duplicate (≥75% token) · cap "supporting" facts ≤6</text>
+    <text class="detail" x="440" y="247" text-anchor="middle" font-size="11.5" fill="var(--ink-muted)">Vẫn là bước lọc rác trước khi phân tích nội dung -- không đổi</text>
   </g>
-  <line x1="440" y1="330" x2="440" y2="370" stroke="var(--select)" stroke-width="2" marker-end="url(#arrow)"></line>
-  <text class="arrow-label" x="440" y="360" text-anchor="middle" font-size="12">candidates = confirmed + single (đã lọc)</text>
+  <line x1="440" y1="270" x2="440" y2="300" stroke="var(--fail)" stroke-width="2" marker-end="url(#arrow)"></line>
+  <text class="arrow-label" x="440" y="292" text-anchor="middle" font-size="12">candidates = confirmed + single (đã lọc)</text>
 
-  <!-- 3. main_event scoring -->
+  <!-- 3. OLD approach -- removed -->
   <g>
-    <rect x="160" y="378" width="560" height="150" rx="10" fill="var(--select-soft)" stroke="var(--select)"></rect>
-    <text class="step-keyword" x="176" y="398" font-size="10">scripting/script_context_builder.py</text>
-    <text x="440" y="421" text-anchor="middle" font-size="17" font-weight="600">Chọn main_event — điểm cao nhất thắng</text>
-    <text class="detail" x="440" y="444" text-anchor="middle" font-size="12">score = priority.score + tỉ lệ trùng từ khóa tiêu đề</text>
-    <text class="detail" x="440" y="463" text-anchor="middle" font-size="12">+0.20 confirmed · +0.25 temporal_status=CURRENT</text>
-    <text class="detail" x="440" y="482" text-anchor="middle" font-size="12">+0.35 "ban hành công điện/yêu cầu" · −0.35 đài truyền hình/VPCP theo dõi</text>
-    <text class="detail" x="440" y="501" text-anchor="middle" font-size="12">−0.05/giây nếu ước tính đọc &gt;6.5s · −1.5 nếu là headline-echo</text>
-    <text class="detail" x="440" y="519" text-anchor="middle" font-size="11" font-weight="600">→ chỉ 1 fact được chọn làm main_event</text>
+    <rect x="160" y="300" width="560" height="140" rx="10" fill="var(--fail-soft)" stroke="var(--fail)" stroke-dasharray="5 4"></rect>
+    <text x="710" y="318" text-anchor="end" font-size="10" font-weight="700" fill="var(--fail)">✕ LOẠI BỎ</text>
+    <text x="440" y="335" text-anchor="middle" font-size="15.5" font-weight="600" class="del" fill="var(--fail)">Content-value gate → xếp hạng → main_event</text>
+    <text x="440" y="356" text-anchor="middle" font-size="13" class="del" fill="var(--fail)">key_details = confirmed còn lại · explanation = single còn dư</text>
+    <text class="detail del" x="440" y="378" text-anchor="middle" font-size="12" fill="var(--fail)">promote tối đa 4 single-source facts khi không có confirmed</text>
+    <text class="detail del" x="440" y="397" text-anchor="middle" font-size="12" fill="var(--fail)">cap key_details ở 6 "supporting" facts như một MỤC TIÊU cần đạt</text>
+    <text class="detail" x="440" y="420" text-anchor="middle" font-size="11" fill="var(--ink-muted)">Vấn đề: chọn 1 fact "thắng" rồi lấp phần còn lại quanh nó -- không dựng cấu trúc kể chuyện nào cả</text>
   </g>
-  <line x1="440" y1="528" x2="440" y2="568" stroke="var(--select)" stroke-width="2" marker-end="url(#arrow)"></line>
+  <line x1="440" y1="440" x2="440" y2="480" stroke="var(--new)" stroke-width="2.5" marker-end="url(#arrow)"></line>
+  <text class="arrow-label" x="440" y="465" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--new)">THAY BẰNG ↓</text>
 
-  <!-- 4. key_details / explanation split -->
+  <!-- 4. NEW: Content Analysis -->
   <g>
-    <rect x="160" y="568" width="560" height="140" rx="10" fill="var(--select-soft)" stroke="var(--select)"></rect>
-    <text class="step-keyword" x="176" y="588" font-size="10">script_context_builder.py</text>
-    <text x="440" y="611" text-anchor="middle" font-size="16.5" font-weight="600">Chia phần còn lại: key_details / explanation</text>
-    <text class="detail" x="440" y="634" text-anchor="middle" font-size="12.5">confirmed (trừ main_event) → key_details</text>
-    <text class="detail" x="440" y="654" text-anchor="middle" font-size="12.5">Không có confirmed nào → promote tối đa 4 single-source đầu (fallback)</text>
-    <text class="detail" x="440" y="674" text-anchor="middle" font-size="12.5">Phần dư của single-source → explanation</text>
-    <text class="detail" x="440" y="694" text-anchor="middle" font-size="11" fill="var(--ink-muted)">certainty: attributed nếu predicate ∈ {cho biết, khẳng định, ...} hoặc có dấu "..."</text>
+    <rect x="160" y="480" width="560" height="90" rx="10" fill="var(--new-soft)" stroke="var(--new)"></rect>
+    <text x="710" y="498" text-anchor="end" font-size="10" font-weight="700" fill="var(--new)">MỚI</text>
+    <text class="step-keyword" x="176" y="498" font-size="10">(đề xuất) content_analysis.py</text>
+    <text x="440" y="521" text-anchor="middle" font-size="17" font-weight="600" fill="var(--new)">Content Analysis</text>
+    <text class="detail" x="440" y="544" text-anchor="middle" font-size="12">Phân tích candidates đã lọc: có diễn biến/hành động gì, ai làm gì, hệ quả gì, có mâu thuẫn/mốc thời gian không</text>
+    <text class="detail" x="440" y="561" text-anchor="middle" font-size="10.5" fill="var(--ink-muted)">Chưa chọn main_event -- chỉ chuẩn bị "nguyên liệu" cho bước dựng cấu trúc</text>
   </g>
-  <line x1="440" y1="708" x2="440" y2="748" stroke="var(--select)" stroke-width="2" marker-end="url(#arrow)"></line>
-  <text class="arrow-label" x="620" y="738" text-anchor="middle" font-size="11" fill="var(--ink-muted)">(song song, không phụ thuộc main_event)</text>
+  <line x1="440" y1="570" x2="440" y2="600" stroke="var(--new)" stroke-width="2" marker-end="url(#arrow)"></line>
 
-  <!-- 5. Three parallel boxes: Conflicts / Unknowns / Timeline -->
+  <!-- 5. NEW: Candidate Story Structures -->
   <g>
-    <rect x="160" y="748" width="170" height="120" rx="8" fill="var(--select-soft)" stroke="var(--select)" stroke-dasharray="4 3"></rect>
-    <text class="step-keyword" x="172" y="766" font-size="8.5">_valid_conflict()</text>
-    <text x="245" y="786" text-anchor="middle" font-size="13.5" font-weight="600">Conflicts hợp lệ</text>
-    <text class="detail" x="245" y="806" text-anchor="middle" font-size="10">field ∈ {victim_count, amount,</text>
-    <text class="detail" x="245" y="820" text-anchor="middle" font-size="10">percentage, event_time, location}</text>
-    <text class="detail" x="245" y="838" text-anchor="middle" font-size="10">≥2 giá trị khác · ≥2 nguồn độc lập</text>
+    <rect x="160" y="600" width="560" height="130" rx="10" fill="var(--new-soft)" stroke="var(--new)"></rect>
+    <text x="710" y="618" text-anchor="end" font-size="10" font-weight="700" fill="var(--new)">MỚI</text>
+    <text class="step-keyword" x="176" y="618" font-size="10">(đề xuất) story_structure_generator.py</text>
+    <text x="440" y="641" text-anchor="middle" font-size="17" font-weight="600" fill="var(--new)">Candidate Story Structures</text>
+    <text class="detail" x="440" y="662" text-anchor="middle" font-size="12">Sinh nhiều phương án cấu trúc khả thi, ví dụ: Breaking/What happened · Problem → Action → Impact</text>
+    <text class="detail" x="440" y="680" text-anchor="middle" font-size="12">Why it matters · Timeline/Development</text>
+    <text class="detail" x="440" y="700" text-anchor="middle" font-size="10.5" fill="var(--new)" font-weight="600">Template định nghĩa cấu trúc KHẢ DĨ -- không ép buộc phải dùng cấu trúc nào</text>
   </g>
-  <g>
-    <rect x="355" y="748" width="170" height="120" rx="8" fill="var(--select-soft)" stroke="var(--select)" stroke-dasharray="4 3"></rect>
-    <text class="step-keyword" x="367" y="766" font-size="8.5">FactQualityValidator</text>
-    <text x="440" y="786" text-anchor="middle" font-size="13.5" font-weight="600">Unknowns có nghĩa</text>
-    <text class="detail" x="440" y="808" text-anchor="middle" font-size="10">is_meaningful_unknown(question)</text>
-    <text class="detail" x="440" y="826" text-anchor="middle" font-size="10">loại câu hỏi rỗng/mơ hồ</text>
-  </g>
-  <g>
-    <rect x="550" y="748" width="170" height="120" rx="8" fill="var(--select-soft)" stroke="var(--select)" stroke-dasharray="4 3"></rect>
-    <text class="step-keyword" x="562" y="766" font-size="8.5">fact_sheet.timeline</text>
-    <text x="635" y="786" text-anchor="middle" font-size="13.5" font-weight="600">Timeline thô</text>
-    <text class="detail" x="635" y="808" text-anchor="middle" font-size="10">chưa dedupe ở bước này</text>
-    <text class="detail" x="635" y="826" text-anchor="middle" font-size="10">dedupe ở bước lắp ráp kế tiếp</text>
-  </g>
-  <path d="M 245,868 L 245,895 L 440,895" fill="none" stroke="var(--select)" stroke-width="2"></path>
-  <path d="M 635,868 L 635,895 L 440,895" fill="none" stroke="var(--select)" stroke-width="2"></path>
-  <line x1="440" y1="878" x2="440" y2="895" stroke="var(--select)" stroke-width="2"></line>
-  <line x1="440" y1="895" x2="440" y2="928" stroke="var(--assemble)" stroke-width="2" marker-end="url(#arrow)"></line>
+  <line x1="440" y1="730" x2="440" y2="760" stroke="var(--new)" stroke-width="2" marker-end="url(#arrow)"></line>
 
-  <!-- 6. ScriptPlanner.build() -- assemble sections per template -->
+  <!-- 6. NEW: Select Best Structure -->
   <g>
-    <rect x="160" y="928" width="560" height="170" rx="10" fill="var(--assemble-soft)" stroke="var(--assemble)"></rect>
-    <text class="step-keyword" x="176" y="948" font-size="10">scripting/script_planner.py · ScriptPlanner.build()</text>
-    <text x="440" y="971" text-anchor="middle" font-size="17" font-weight="600">Lắp ráp sections theo template</text>
-    <text class="detail" x="440" y="994" text-anchor="middle" font-size="12">Load template (short-news/long-news + category overlay) → max_items/section</text>
-    <text class="detail" x="440" y="1013" text-anchor="middle" font-size="12">hook = bản sao main_event (framing, không chọn mới)</text>
-    <text class="detail" x="440" y="1032" text-anchor="middle" font-size="12">timeline: distinct_timeline() dedupe mốc tương tự — cần ≥2 mốc mới giữ</text>
-    <text class="detail" x="440" y="1051" text-anchor="middle" font-size="12">conflict/unknown → viết câu "Thông tin về X hiện chưa thống nhất..."</text>
-    <text class="detail" x="440" y="1070" text-anchor="middle" font-size="11" fill="var(--ink-muted)">mỗi section cắt theo max_items template → excluded[] (max_items_exceeded)</text>
+    <rect x="160" y="760" width="560" height="90" rx="10" fill="var(--new-soft)" stroke="var(--new)"></rect>
+    <text x="710" y="778" text-anchor="end" font-size="10" font-weight="700" fill="var(--new)">MỚI</text>
+    <text class="step-keyword" x="176" y="778" font-size="10">(đề xuất) story_structure_selector.py</text>
+    <text x="440" y="801" text-anchor="middle" font-size="17" font-weight="600" fill="var(--new)">Select Best Structure</text>
+    <text class="detail" x="440" y="824" text-anchor="middle" font-size="12">Đánh giá cấu trúc nào kể chuyện mạch lạc/ý nghĩa nhất VỚI CHÍNH bộ facts đang có → chọn 1</text>
+    <text class="detail" x="440" y="841" text-anchor="middle" font-size="10.5" fill="var(--ink-muted)">Facts quyết định cấu trúc -- không phải cấu trúc quyết định facts nào được giữ</text>
   </g>
-  <line x1="440" y1="1098" x2="440" y2="1138" stroke="var(--assemble)" stroke-width="2" marker-end="url(#arrow)"></line>
+  <line x1="440" y1="850" x2="440" y2="880" stroke="var(--new)" stroke-width="2" marker-end="url(#arrow)"></line>
 
-  <!-- 7. Duration budget fit -->
+  <!-- 7. NEW: Map Facts to Roles -->
   <g>
-    <rect x="160" y="1138" width="560" height="140" rx="10" fill="var(--assemble-soft)" stroke="var(--assemble)"></rect>
-    <text class="step-keyword" x="176" y="1158" font-size="10">ScriptPlanner._fit_duration_budget()</text>
-    <text x="440" y="1181" text-anchor="middle" font-size="16.5" font-weight="600">Cắt theo ngân sách thời lượng</text>
-    <text class="detail" x="440" y="1204" text-anchor="middle" font-size="12">Ngưỡng = max_seconds × words_per_second (2.2 wps mặc định, hoặc tốc độ TTS thật của Vimo)</text>
-    <text class="detail" x="440" y="1223" text-anchor="middle" font-size="12">Ưu tiên cắt: timeline → unknown → conflicting_information → explanation → key_details</text>
-    <text class="detail" x="440" y="1242" text-anchor="middle" font-size="12" font-weight="600">main_event / hook KHÔNG BAO GIỜ bị cắt</text>
-    <text class="detail" x="440" y="1261" text-anchor="middle" font-size="11" fill="var(--ink-muted)">mỗi lần cắt 1 item cuối section → excluded[] (duration_budget_exceeded)</text>
+    <rect x="160" y="880" width="560" height="100" rx="10" fill="var(--new-soft)" stroke="var(--new)"></rect>
+    <text x="710" y="898" text-anchor="end" font-size="10" font-weight="700" fill="var(--new)">MỚI</text>
+    <text class="step-keyword" x="176" y="898" font-size="10">(đề xuất) fact_role_mapper.py</text>
+    <text x="440" y="921" text-anchor="middle" font-size="17" font-weight="600" fill="var(--new)">Map Facts to Roles</text>
+    <text class="detail" x="440" y="944" text-anchor="middle" font-size="12">Chỉ SAU KHI chọn cấu trúc mới gán fact vào từng vai trò của cấu trúc đó (lõi, hỗ trợ, hệ quả...)</text>
+    <text class="detail" x="440" y="962" text-anchor="middle" font-size="10.5" fill="var(--ink-muted)">sentence_raw vẫn verbatim -- không viết lại, không diễn giải thêm</text>
   </g>
-  <path d="M 720,1208 C 760,1208 760,1268 720,1268" fill="none" stroke="var(--assemble)" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#arrow)"></path>
-  <text x="775" y="1242" text-anchor="middle" font-size="10.5" fill="var(--assemble)">lặp đến</text>
-  <text x="775" y="1256" text-anchor="middle" font-size="10.5" fill="var(--assemble)">khi vừa</text>
-  <line x1="440" y1="1278" x2="440" y2="1318" stroke="var(--assemble)" stroke-width="2" marker-end="url(#arrow)"></line>
+  <line x1="440" y1="980" x2="440" y2="1010" stroke="var(--filter)" stroke-width="2" marker-end="url(#arrow)"></line>
+  <text class="arrow-label" x="620" y="1002" text-anchor="middle" font-size="11" fill="var(--ink-muted)">(song song, không đổi)</text>
 
-  <!-- 8. Closing -->
+  <!-- 8. Three parallel boxes: Conflicts / Unknowns / Timeline -->
   <g>
-    <rect x="160" y="1318" width="560" height="110" rx="10" fill="var(--assemble-soft)" stroke="var(--assemble)"></rect>
-    <text class="step-keyword" x="176" y="1338" font-size="10">ScriptPlanner.build() — closing</text>
-    <text x="440" y="1361" text-anchor="middle" font-size="16.5" font-weight="600">Closing (nếu còn uncertainty)</text>
-    <text class="detail" x="440" y="1384" text-anchor="middle" font-size="12">Bắt buộc nếu conflict_items HOẶC unknown_items còn sống sau khi cắt — ưu tiên conflict trước</text>
-    <text class="detail" x="440" y="1403" text-anchor="middle" font-size="11.5" font-weight="600">MIỄN TRỪ ngân sách thời lượng — có thể vượt max_seconds</text>
+    <rect x="160" y="1010" width="170" height="120" rx="8" fill="var(--filter-soft)" stroke="var(--filter)" stroke-dasharray="4 3"></rect>
+    <text class="step-keyword" x="172" y="1028" font-size="8.5">_valid_conflict() · KHÔNG ĐỔI</text>
+    <text x="245" y="1048" text-anchor="middle" font-size="13.5" font-weight="600">Conflicts hợp lệ</text>
+    <text class="detail" x="245" y="1068" text-anchor="middle" font-size="10">field ∈ {victim_count, amount,</text>
+    <text class="detail" x="245" y="1082" text-anchor="middle" font-size="10">percentage, event_time, location}</text>
+    <text class="detail" x="245" y="1100" text-anchor="middle" font-size="10">≥2 giá trị khác · ≥2 nguồn độc lập</text>
   </g>
-  <line x1="440" y1="1428" x2="440" y2="1468" stroke="var(--assemble)" stroke-width="2" marker-end="url(#arrow)"></line>
+  <g>
+    <rect x="355" y="1010" width="170" height="120" rx="8" fill="var(--filter-soft)" stroke="var(--filter)" stroke-dasharray="4 3"></rect>
+    <text class="step-keyword" x="367" y="1028" font-size="8.5">FactQualityValidator · KHÔNG ĐỔI</text>
+    <text x="440" y="1048" text-anchor="middle" font-size="13.5" font-weight="600">Unknowns có nghĩa</text>
+    <text class="detail" x="440" y="1070" text-anchor="middle" font-size="10">is_meaningful_unknown(question)</text>
+    <text class="detail" x="440" y="1088" text-anchor="middle" font-size="10">loại câu hỏi rỗng/mơ hồ</text>
+  </g>
+  <g>
+    <rect x="550" y="1010" width="170" height="120" rx="8" fill="var(--filter-soft)" stroke="var(--filter)" stroke-dasharray="4 3"></rect>
+    <text class="step-keyword" x="562" y="1028" font-size="8.5">fact_sheet.timeline · KHÔNG ĐỔI</text>
+    <text x="635" y="1048" text-anchor="middle" font-size="13.5" font-weight="600">Timeline thô</text>
+    <text class="detail" x="635" y="1070" text-anchor="middle" font-size="10">chưa dedupe ở bước này</text>
+    <text class="detail" x="635" y="1088" text-anchor="middle" font-size="10">dedupe khi lắp vào cấu trúc</text>
+  </g>
+  <path d="M 245,1130 L 245,1157 L 440,1157" fill="none" stroke="var(--filter)" stroke-width="2"></path>
+  <path d="M 635,1130 L 635,1157 L 440,1157" fill="none" stroke="var(--filter)" stroke-width="2"></path>
+  <line x1="440" y1="1140" x2="440" y2="1157" stroke="var(--filter)" stroke-width="2"></line>
+  <line x1="440" y1="1157" x2="440" y2="1190" stroke="var(--select)" stroke-width="2" marker-end="url(#arrow)"></line>
 
-  <!-- 9. Status: 3-way branch -->
-  <text x="440" y="1462" text-anchor="middle" font-size="12" fill="var(--ink-muted)">Quyết định status</text>
+  <!-- 9. Template/Duration Constraints (CHANGED) -->
   <g>
-    <rect x="160" y="1478" width="170" height="110" rx="8" fill="var(--fail-soft)" stroke="var(--fail)"></rect>
-    <text x="245" y="1503" text-anchor="middle" font-size="14" font-weight="600" fill="var(--fail)">INSUFFICIENT</text>
-    <text class="detail" x="245" y="1526" text-anchor="middle" font-size="10.5">main_event rỗng</text>
-    <text class="detail" x="245" y="1543" text-anchor="middle" font-size="10.5">(không có candidate nào)</text>
+    <rect x="160" y="1190" width="560" height="190" rx="10" fill="var(--select-soft)" stroke="var(--select)"></rect>
+    <text x="710" y="1208" text-anchor="end" font-size="10" font-weight="700" fill="var(--filter)">THAY ĐỔI</text>
+    <text class="step-keyword" x="176" y="1208" font-size="10">scripting/script_planner.py · templates/*.yaml</text>
+    <text x="440" y="1231" text-anchor="middle" font-size="16.5" font-weight="600">Template / Duration Constraints</text>
+    <text class="detail del" x="440" y="1254" text-anchor="middle" font-size="11.5" fill="var(--fail)">promote tối đa 4 single-source · cap key_details ở 6 · lấp đến khi đủ max_items</text>
+    <text class="detail" x="440" y="1274" text-anchor="middle" font-size="12" font-weight="600">→ template chỉ định nghĩa TRẦN (giới hạn tối đa) &amp; các cấu trúc khả dĩ</text>
+    <text class="detail" x="440" y="1293" text-anchor="middle" font-size="12" font-weight="600">→ KHÔNG ép fill cho đầy -- số fact mỗi vai trò do Map Facts to Roles quyết định theo nội dung</text>
+    <text class="detail" x="440" y="1313" text-anchor="middle" font-size="11.5" fill="var(--ink-muted)">short-news/long-news + category overlay vẫn là nguồn cấu hình duration -- không đổi</text>
+    <text class="detail" x="440" y="1333" text-anchor="middle" font-size="11.5" fill="var(--ink-muted)">hook vẫn là bản sao của fact lõi trong cấu trúc đã chọn -- không viết mới</text>
+    <text class="detail" x="440" y="1353" text-anchor="middle" font-size="11" fill="var(--ink-muted)">timeline: dedupe mốc tương tự khi lắp, cần ≥2 mốc phân biệt mới giữ (không đổi)</text>
   </g>
-  <g>
-    <rect x="355" y="1478" width="170" height="110" rx="8" fill="var(--filter-soft)" stroke="var(--filter)"></rect>
-    <text x="440" y="1503" text-anchor="middle" font-size="14" font-weight="600" fill="var(--filter)">NEEDS_REVIEW</text>
-    <text class="detail" x="440" y="1526" text-anchor="middle" font-size="10.5">còn conflict_items hoặc</text>
-    <text class="detail" x="440" y="1543" text-anchor="middle" font-size="10.5">unknown_items sau khi cắt</text>
-  </g>
-  <g>
-    <rect x="550" y="1478" width="170" height="110" rx="8" fill="var(--success-soft)" stroke="var(--success)"></rect>
-    <text x="635" y="1503" text-anchor="middle" font-size="14" font-weight="600" fill="var(--success)">READY_FOR_WRITER</text>
-    <text class="detail" x="635" y="1526" text-anchor="middle" font-size="10.5">có main_event, không còn</text>
-    <text class="detail" x="635" y="1543" text-anchor="middle" font-size="10.5">uncertainty cần review</text>
-  </g>
-  <path d="M 245,1588 L 245,1610 L 440,1610" fill="none" stroke="var(--success)" stroke-width="2"></path>
-  <path d="M 635,1588 L 635,1610 L 440,1610" fill="none" stroke="var(--success)" stroke-width="2"></path>
-  <line x1="440" y1="1588" x2="440" y2="1610" stroke="var(--success)" stroke-width="2"></line>
-  <line x1="440" y1="1610" x2="440" y2="1643" stroke="var(--success)" stroke-width="2" marker-end="url(#arrow)"></line>
+  <line x1="440" y1="1380" x2="440" y2="1410" stroke="var(--select)" stroke-width="2" marker-end="url(#arrow)"></line>
 
-  <!-- 10. ScriptPlan output -->
+  <!-- 10. Duration cutting (CHANGED) -->
   <g>
-    <rect x="160" y="1643" width="560" height="120" rx="10" fill="var(--success-soft)" stroke="var(--success)"></rect>
-    <text class="step-keyword" x="176" y="1663" font-size="10">→ Editorial Plan (Layer 4) · input cho StoryPlan/Vimo AI</text>
-    <text x="440" y="1686" text-anchor="middle" font-size="18" font-weight="600" fill="var(--success)">ScriptPlan</text>
-    <text class="detail" x="440" y="1709" text-anchor="middle" font-size="12">script_plan_id · fact_sheet_id+revision · template_id · category_id</text>
-    <text class="detail" x="440" y="1728" text-anchor="middle" font-size="12">status · duration{preferred/min/max/recommended} · sections[] · excluded[] · constraints[]</text>
+    <rect x="160" y="1410" width="560" height="150" rx="10" fill="var(--select-soft)" stroke="var(--select)"></rect>
+    <text x="710" y="1428" text-anchor="end" font-size="10" font-weight="700" fill="var(--filter)">THAY ĐỔI</text>
+    <text class="step-keyword" x="176" y="1428" font-size="10">ScriptPlanner._fit_duration_budget() (đề xuất sửa)</text>
+    <text x="440" y="1451" text-anchor="middle" font-size="16.5" font-weight="600">Cắt theo ngân sách thời lượng</text>
+    <text class="detail del" x="440" y="1474" text-anchor="middle" font-size="11.5" fill="var(--fail)">cắt theo thứ tự section cố định: timeline → unknown → ... → key_details</text>
+    <text class="detail" x="440" y="1494" text-anchor="middle" font-size="12" font-weight="600">→ cắt fact có giá trị/liên quan THẤP NHẤT trước, bất kể thuộc role/section nào</text>
+    <text class="detail" x="440" y="1514" text-anchor="middle" font-size="11.5" fill="var(--ink-muted)">Ngưỡng vẫn = max_seconds × words_per_second -- ràng buộc cứng, không đổi</text>
+    <text class="detail" x="440" y="1534" text-anchor="middle" font-size="12" font-weight="600">main_event / lõi câu chuyện luôn được bảo vệ, không bao giờ bị cắt (không đổi)</text>
+  </g>
+  <line x1="440" y1="1560" x2="440" y2="1600" stroke="var(--assemble)" stroke-width="2" marker-end="url(#arrow)"></line>
+
+  <!-- 11. Closing (unchanged) -->
+  <g>
+    <rect x="160" y="1600" width="560" height="100" rx="10" fill="var(--assemble-soft)" stroke="var(--assemble)"></rect>
+    <text class="step-keyword" x="176" y="1620" font-size="10">ScriptPlanner.build() — closing · KHÔNG ĐỔI</text>
+    <text x="440" y="1643" text-anchor="middle" font-size="16" font-weight="600">Closing (nếu còn uncertainty)</text>
+    <text class="detail" x="440" y="1665" text-anchor="middle" font-size="12">Bắt buộc nếu còn conflict/unknown sau khi cắt -- ưu tiên conflict trước</text>
+    <text class="detail" x="440" y="1684" text-anchor="middle" font-size="11" font-weight="600">MIỄN TRỪ ngân sách thời lượng -- có thể vượt max_seconds</text>
+  </g>
+  <line x1="440" y1="1700" x2="440" y2="1730" stroke="var(--assemble)" stroke-width="2" marker-end="url(#arrow)"></line>
+
+  <!-- 12. Status: 3-way branch (wording changed) -->
+  <text x="440" y="1724" text-anchor="middle" font-size="12" fill="var(--ink-muted)">Quyết định status</text>
+  <g>
+    <rect x="160" y="1740" width="170" height="110" rx="8" fill="var(--fail-soft)" stroke="var(--fail)"></rect>
+    <text x="245" y="1765" text-anchor="middle" font-size="14" font-weight="600" fill="var(--fail)">INSUFFICIENT</text>
+    <text class="detail" x="245" y="1786" text-anchor="middle" font-size="9.5">không cấu trúc nào đủ</text>
+    <text class="detail" x="245" y="1801" text-anchor="middle" font-size="9.5">mạch lạc/ý nghĩa để dựng</text>
+    <text class="detail" x="245" y="1816" text-anchor="middle" font-size="8.5" fill="var(--filter)">(câu chữ thay đổi)</text>
+  </g>
+  <g>
+    <rect x="355" y="1740" width="170" height="110" rx="8" fill="var(--filter-soft)" stroke="var(--filter)"></rect>
+    <text x="440" y="1765" text-anchor="middle" font-size="14" font-weight="600" fill="var(--filter)">NEEDS_REVIEW</text>
+    <text class="detail" x="440" y="1788" text-anchor="middle" font-size="10.5">còn conflict/unknown</text>
+    <text class="detail" x="440" y="1803" text-anchor="middle" font-size="10.5">sau khi cắt (không đổi)</text>
+  </g>
+  <g>
+    <rect x="550" y="1740" width="170" height="110" rx="8" fill="var(--success-soft)" stroke="var(--success)"></rect>
+    <text x="635" y="1765" text-anchor="middle" font-size="14" font-weight="600" fill="var(--success)">READY_FOR_WRITER</text>
+    <text class="detail" x="635" y="1788" text-anchor="middle" font-size="10.5">có cấu trúc + facts,</text>
+    <text class="detail" x="635" y="1803" text-anchor="middle" font-size="10.5">không còn uncertainty</text>
+  </g>
+  <path d="M 245,1850 L 245,1872 L 440,1872" fill="none" stroke="var(--success)" stroke-width="2"></path>
+  <path d="M 635,1850 L 635,1872 L 440,1872" fill="none" stroke="var(--success)" stroke-width="2"></path>
+  <line x1="440" y1="1850" x2="440" y2="1872" stroke="var(--success)" stroke-width="2"></line>
+  <line x1="440" y1="1872" x2="440" y2="1905" stroke="var(--success)" stroke-width="2" marker-end="url(#arrow)"></line>
+
+  <!-- 13. ScriptPlan output (unchanged) -->
+  <g>
+    <rect x="160" y="1905" width="560" height="120" rx="10" fill="var(--success-soft)" stroke="var(--success)"></rect>
+    <text class="step-keyword" x="176" y="1925" font-size="10">→ Editorial Plan (Layer 4) · KHÔNG ĐỔI</text>
+    <text x="440" y="1948" text-anchor="middle" font-size="18" font-weight="600" fill="var(--success)">ScriptPlan</text>
+    <text class="detail" x="440" y="1971" text-anchor="middle" font-size="12">script_plan_id · fact_sheet_id+revision · template_id · category_id</text>
+    <text class="detail" x="440" y="1990" text-anchor="middle" font-size="12">status · duration{preferred/min/max/recommended} · sections[] · excluded[] · constraints[]</text>
   </g>
 </svg>
     </div>
-    <figcaption>Toàn bộ pipeline chạy đồng bộ trong <code>ScriptPlanner.generate()</code> (cache theo <code>fact_sheet_id</code>+<code>revision</code> — không build lại nếu đã có plan cho đúng revision, trừ khi <code>force=True</code>). Không câu văn nào được LLM viết ở bước này; <code>sentence_raw</code> luôn là câu gốc trong fact.</figcaption>
+    <figcaption>Toàn bộ vẫn chạy trong <code>ScriptPlanner.generate()</code>, vẫn cache theo <code>fact_sheet_id</code>+<code>revision</code>, vẫn không LLM, vẫn <code>sentence_raw</code> verbatim. Thay đổi nằm ở <em>thứ tự tư duy</em>: cũ là "chọn 1 fact thắng rồi lấp xung quanh nó theo template"; mới là "hiểu nội dung trước, chọn cấu trúc kể chuyện phù hợp với đúng nội dung đó, rồi mới gán fact vào cấu trúc".</figcaption>
   </figure>
 
-  <h2>Đi từng bước: hàm nào, điều kiện gì?</h2>
-  <section class="steps" aria-label="Các bước tạo ScriptPlan từ Fact Sheet">
+  <h2>Đi từng bước: cũ bị loại bỏ gì, mới thêm gì?</h2>
+  <section class="steps" aria-label="So sánh các bước cũ và mới">
     <article class="step">
       <span class="step-number">1</span>
       <h3>Lọc &amp; dedupe</h3>
-      <p><code>FactRelevanceFilter.filter(confirmed, single)</code>: bỏ mọi câu không kết thúc bằng dấu câu (headline echo), gộp các câu trùng ý (overlap token quan trọng ≥ 0.75, giữ bản confirmed/ngắn hơn), rồi cap facts mức "supporting" còn tối đa 6 (ưu tiên theo số nguồn độc lập).</p>
-      <p class="state"><strong>Input</strong><br>confirmed_facts + single_source_facts đã lọc</p>
+      <p><code>FactRelevanceFilter.filter(confirmed, single)</code>: bỏ headline-echo, dedupe near-duplicate (≥75% token quan trọng), cap facts "supporting" ≤6. Không đổi — vẫn là bước dọn rác cần thiết trước khi phân tích nội dung.</p>
+      <p class="state"><strong>Input</strong><br>candidates đã lọc</p>
     </article>
-    <article class="step">
+    <article class="step is-removed">
+      <span class="step-number">✕</span>
+      <h3>Content-value gate → main_event → key_details/explanation <span class="badge-removed">LOẠI BỎ</span></h3>
+      <p class="deleted">Chấm điểm từng candidate, chọn 1 fact điểm cao nhất làm main_event, rồi lấp key_details/explanation bằng phần còn lại -- kể cả "promote tối đa 4 single-source" và "cap 6 supporting" như mục tiêu cần đạt. Cách tiếp cận này không dựng cấu trúc kể chuyện nào -- chỉ chọn 1 fact rồi vun facts khác quanh nó.</p>
+      <p class="state"><strong>Vấn đề</strong><br>số lượng slot quyết định fact nào được giữ, không phải nội dung</p>
+    </article>
+    <article class="step is-new">
       <span class="step-number">2</span>
-      <h3>Chấm điểm chọn main_event</h3>
-      <p><code>ScriptContextBuilder._main_event_score()</code> cộng/trừ điểm theo: priority.score gốc, tỉ lệ trùng từ khóa tiêu đề, có được corroborate không (+0.20), tính thời sự CURRENT (+0.25), có từ khóa chỉ thị hành chính (+0.35) hoặc dấu hiệu "đài theo dõi" (−0.35), phạt câu quá dài (&gt;6.5s ước tính, −0.05/giây), và phạt nặng nếu là headline-echo lọt lưới (−1.5).</p>
-      <p class="state"><strong>Kết quả</strong><br>1 fact duy nhất → main_event</p>
+      <h3>Content Analysis <span class="badge-new">MỚI</span></h3>
+      <p>Phân tích candidates đã lọc để hiểu event có những khối nội dung gì: diễn biến/hành động, tác nhân, hệ quả, có mâu thuẫn hay mốc thời gian đáng chú ý không. Chưa chọn fact nào làm trung tâm — chỉ chuẩn bị nguyên liệu cho bước dựng cấu trúc.</p>
+      <p class="state"><strong>Output</strong><br>bản đồ nội dung của cluster</p>
     </article>
-    <article class="step">
+    <article class="step is-new">
       <span class="step-number">3</span>
-      <h3>Chia key_details / explanation</h3>
-      <p>confirmed_facts còn lại (trừ main_event) → <code>key_details</code>. Nếu cluster không có confirmed_facts nào (không ai corroborate), promote tối đa 4 single-source facts ưu tiên nhất lên key_details thay vì để trống. Phần single-source còn dư → <code>explanation</code>, gắn <code>attribution.speaker</code> nếu predicate là động từ trần thuật ("cho biết", "khẳng định"...) hoặc câu có dấu ngoặc kép/markers ý kiến cá nhân.</p>
-      <p class="state"><strong>Song song</strong><br>không phụ thuộc main_event</p>
+      <h3>Candidate Story Structures <span class="badge-new">MỚI</span></h3>
+      <p>Sinh ra nhiều phương án cấu trúc kể chuyện khả thi từ template hiện có — vd. <em>Breaking/What happened</em>, <em>Problem → Action → Impact</em>, <em>Why it matters</em>, <em>Timeline/Development</em>. Template định nghĩa các cấu trúc <strong>khả dĩ</strong>, không ép buộc phải dùng cấu trúc nào.</p>
+      <p class="state"><strong>Output</strong><br>danh sách cấu trúc ứng viên</p>
     </article>
-    <article class="step">
+    <article class="step is-new">
       <span class="step-number">4</span>
-      <h3>Conflicts / Unknowns / Timeline</h3>
-      <p>Conflict chỉ hợp lệ nếu field thuộc {victim_count, amount, percentage, event_time, location}, có ≥2 giá trị khác nhau và ≥2 nguồn độc lập xác nhận field đó. Unknown chỉ giữ nếu câu hỏi "có nghĩa" (không rỗng/mơ hồ). Timeline giữ nguyên thô ở bước này — dedupe xảy ra ở bước lắp ráp kế tiếp.</p>
-      <p class="state"><strong>ctx</strong><br>conflicts[] · unknowns[] · timeline[]</p>
+      <h3>Select Best Structure <span class="badge-new">MỚI</span></h3>
+      <p>Đánh giá cấu trúc nào kể chuyện mạch lạc/ý nghĩa nhất <strong>với chính bộ facts đang có</strong> — không phải facts nào vừa khít với 1 cấu trúc có sẵn. Facts quyết định cấu trúc, không phải ngược lại.</p>
+      <p class="state"><strong>Output</strong><br>1 cấu trúc được chọn</p>
     </article>
-    <article class="step">
+    <article class="step is-new">
       <span class="step-number">5</span>
-      <h3>Lắp ráp theo template</h3>
-      <p><code>ScriptPlanner.build()</code> load template (short-news.yaml/long-news.yaml, có thể override theo category), cap mỗi section theo <code>max_items</code> của template (phần dư ghi vào <code>excluded</code>). <code>hook</code> chỉ là bản sao của main_event, không phải một lựa chọn riêng. Timeline qua <code>_distinct_timeline()</code> gộp các mốc mô tả giống nhau — cần còn lại ít nhất 2 mốc phân biệt mới xuất hiện trong plan.</p>
-      <p class="state"><strong>sections[]</strong><br>hook, main_event, key_details, explanation, timeline, conflicting_information, unknown</p>
+      <h3>Map Facts to Roles <span class="badge-new">MỚI</span></h3>
+      <p>Chỉ sau khi đã chọn cấu trúc mới gán từng fact vào đúng vai trò/section của cấu trúc đó. <code>sentence_raw</code> vẫn verbatim từ Fact Sheet, không viết lại, không diễn giải.</p>
+      <p class="state"><strong>Song song</strong><br>Conflicts/Unknowns/Timeline — không đổi</p>
     </article>
-    <article class="step">
+    <article class="step is-changed">
       <span class="step-number">6</span>
-      <h3>Cắt theo ngân sách thời lượng</h3>
-      <p><code>_fit_duration_budget()</code> tính số từ tối đa = <code>max_seconds × words_per_second</code> (2.2 từ/giây mặc định, hoặc tốc độ TTS thật lấy từ Vimo nếu gọi được). Vượt ngân sách thì cắt dần từng item cuối, theo đúng thứ tự ưu tiên: <code>timeline → unknown → conflicting_information → explanation → key_details</code>. <code>main_event</code>/<code>hook</code> không bao giờ bị đụng tới.</p>
-      <p class="state"><strong>Vòng lặp</strong><br>đến khi vừa ngân sách hoặc hết gì để cắt</p>
+      <h3>Template / Duration Constraints <span class="badge-changed">THAY ĐỔI</span></h3>
+      <p><span class="deleted">Cũ: max_items là mục tiêu phải lấp đầy (promote 4 single-source, cap 6 supporting).</span> Mới: template/category chỉ định nghĩa <strong>trần</strong> (giới hạn tối đa) và các cấu trúc khả dĩ — số fact thực tế mỗi vai trò do bước Map Facts to Roles quyết định theo nội dung, không bị ép lấp cho đủ.</p>
+      <p class="state"><strong>Không đổi</strong><br>nguồn cấu hình duration (short-news/long-news + category overlay)</p>
+    </article>
+    <article class="step is-changed">
+      <span class="step-number">7</span>
+      <h3>Cắt theo ngân sách thời lượng <span class="badge-changed">THAY ĐỔI</span></h3>
+      <p><span class="deleted">Cũ: cắt theo thứ tự section cố định (timeline → unknown → conflicting_information → explanation → key_details), bất kể fact trong đó có giá trị hay không.</span> Mới: cắt fact có giá trị/liên quan <strong>thấp nhất</strong> trước, bất kể nó thuộc role/section nào. main_event/lõi câu chuyện luôn được bảo vệ — nguyên tắc này không đổi.</p>
+      <p class="state"><strong>Ngưỡng</strong><br>max_seconds × words_per_second (không đổi)</p>
     </article>
     <article class="step">
-      <span class="step-number">7</span>
+      <span class="step-number">8</span>
       <h3>Closing &amp; quyết định status</h3>
-      <p>Nếu còn conflict/unknown sống sót sau khi cắt, thêm section <code>closing</code> (copy conflict ưu tiên trước, rồi mới đến unknown) — <strong>miễn trừ</strong> ngân sách thời lượng, được phép đẩy tổng thời lượng vượt <code>max_seconds</code>. Cuối cùng: không có main_event → <code>INSUFFICIENT</code>; còn uncertainty → <code>NEEDS_REVIEW</code>; ngược lại → <code>READY_FOR_WRITER</code>.</p>
+      <p>Closing bắt buộc nếu còn conflict/unknown sau khi cắt, miễn trừ ngân sách thời lượng — không đổi. Status: <code>INSUFFICIENT</code> nếu không có cấu trúc nào đủ mạch lạc để dựng (câu chữ thay đổi so với "không candidate nào qua content-value gate"); còn uncertainty → <code>NEEDS_REVIEW</code>; ngược lại → <code>READY_FOR_WRITER</code> (không đổi).</p>
       <p class="state"><strong>Output</strong><br>ScriptPlan hoàn chỉnh</p>
     </article>
   </section>
 
-  <h2>Những điểm dễ hiểu nhầm</h2>
+  <h2>Những điểm cần lưu ý khi implement</h2>
   <div class="notes-grid">
+    <div class="note new">
+      <h3>"Candidate structures" không phải 1 template = 1 cấu trúc</h3>
+      <p>Một template (short-news/long-news) có thể cho ra NHIỀU cấu trúc ứng viên khác nhau tùy nội dung cluster — cấu trúc nào được chọn phụ thuộc vào facts, không phải vào việc đang dùng template nào.</p>
+    </div>
+    <div class="note new">
+      <h3>"Cắt theo giá trị thấp nhất" cần một thước đo giá trị/liên quan</h3>
+      <p>Thay thứ tự section cố định bằng "giá trị/liên quan thấp nhất trước" đòi hỏi một tín hiệu so sánh được giữa các fact khác role — đây là phần cần thiết kế kỹ khi implement, chưa có trong spec này.</p>
+    </div>
     <div class="note filter">
-      <h3>Headline-echo không phải lỗi script_planner.py</h3>
-      <p>Một số "fact" thực chất là tiêu đề bài báo bị trích lại (do EvidenceUnitBuilder đưa cả title vào làm input trích xuất). Dấu hiệu nhận biết: câu không kết thúc bằng . ! ? … (tiêu đề tiếng Việt theo quy ước không có dấu câu cuối) — bị lọc bỏ hẳn ở FactRelevanceFilter, không chỉ bị trừ điểm.</p>
-    </div>
-    <div class="note select">
-      <h3>main_event có thể là fact single-source</h3>
-      <p><code>candidates = confirmed + single</code> (đã lọc) — nếu không fact nào được nhiều nguồn xác nhận, main_event vẫn được chọn từ single-source facts, chỉ mất +0.20 điểm confirmed-bonus so với trường hợp lý tưởng.</p>
-    </div>
-    <div class="note select">
-      <h3>closing được miễn trừ ngân sách thời lượng</h3>
-      <p>Đây là ngoại lệ duy nhất: mọi section khác đều có thể bị cắt để vừa <code>max_seconds</code>, nhưng closing luôn được thêm vào sau cùng nếu có uncertainty thật sự — kể cả khi nó đẩy tổng thời lượng script vượt giới hạn template.</p>
+      <h3>Fact Sheet, certainty, conflict/unknown: không đổi</h3>
+      <p>confirmed/single_source, corroborated/attributed/disputed/uncertain, NEEDS_REVIEW, timeline thô, verbatim sentence_raw, ràng buộc template/category, không dùng LLM — tất cả giữ nguyên như thiết kế hiện tại.</p>
     </div>
     <div class="note assemble">
-      <h3>words_per_second không cố định 2.2</h3>
-      <p><code>ScriptPlanner._effective_words_per_second()</code> thử lấy <code>speaking_rate</code> thật từ Vimo (cache ~1 ngày) để tính ngân sách chính xác hơn — nếu Vimo không phản hồi được, âm thầm fallback về hằng số 2.2 wps, không bao giờ chặn việc tạo plan.</p>
+      <h3>Trang này chỉ là spec — không đổi code</h3>
+      <p>Theo yêu cầu, việc cập nhật tài liệu này không kèm theo bất kỳ thay đổi nào ở <code>backend/pipeline/scripting/</code>. Implementation thật (nếu được duyệt) sẽ là một thay đổi riêng, sau khi spec này được chốt.</p>
+    </div>
+    <div class="note new">
+      <h3>Pipeline mới không được phép chặn/làm chậm pipeline cũ</h3>
+      <p>Khi implement, chạy shadow pipeline nên là bất đồng bộ/best-effort (vd. background job riêng) — nếu Content Analysis/Story Structure lỗi hoặc timeout, ScriptPlan production từ pipeline cũ vẫn phải ra bình thường, không phụ thuộc kết quả shadow.</p>
     </div>
   </div>
 
-  <footer class="meta">Nguồn: news-story backend/pipeline/scripting/ (script_planner.py, script_context_builder.py, fact_relevance_filter.py, duration_validator.py) · templates: backend/pipeline/scripting/templates/*.yaml</footer>
+  <footer class="meta">Đề xuất thiết kế 2026-09-13 · chưa implement · nguồn tham chiếu: news-story backend/pipeline/scripting/ (script_planner.py, script_context_builder.py, fact_relevance_filter.py) · templates: backend/pipeline/scripting/templates/*.yaml</footer>
 
 </div>

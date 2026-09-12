@@ -148,6 +148,14 @@ export default function ClusterDetail() {
           ) : (
             <p className="text-xs text-gray-400">Cần Fact Sheet trước.</p>
           )}
+          {fact_sheet && (
+            <Link
+              to={`/clusters/${cluster.cluster_id}/story-structure-review`}
+              className="mt-2 block text-center text-[11px] font-semibold text-purple-600 hover:text-purple-800"
+            >
+              Xem thử Story Structure (thử nghiệm) →
+            </Link>
+          )}
         </LayerCard>
 
         <LayerCard

@@ -12,6 +12,7 @@ import JobDetail from './pages/JobDetail'
 import GoogleTrendsReview from './pages/GoogleTrendsReview'
 import ImageMapping from './pages/ImageMapping'
 import FactSelection from './pages/FactSelection'
+import StoryStructureReview from './pages/StoryStructureReview'
 
 export default function App() {
   return (
@@ -28,6 +29,7 @@ export default function App() {
       <Route path="/clusters/:clusterId/history" element={<GenerationHistoryPage />} />
       <Route path="/clusters/:clusterId/images" element={<ImageMapping />} />
       <Route path="/clusters/:clusterId/facts" element={<FactSelection />} />
+      <Route path="/clusters/:clusterId/story-structure-review" element={<StoryStructureReview />} />
       <Route path="/clusters/:clusterId/videos/:videoGenerationId" element={<VideoGenerationDetail />} />
       <Route path="*" element={<p className="p-8 text-center text-sm text-gray-500">Không tìm thấy trang.</p>} />
     </Routes>
