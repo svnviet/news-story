@@ -1,4 +1,4 @@
-import type { AutoPublishSlot, AvailableTemplate, ClusterDetail, DashboardResponse, GeneratedVideoScript, GoogleTrendReviewResponse, ImageCandidatesResponse, ImageSearchResponse, ImageSelection, Job, JobListResponse, JobQueue, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, VerificationResult, VideoJob, YoutubeChannel } from './types'
+import type { AutoPublishSlot, AvailableTemplate, ClusterDetail, DashboardResponse, GeneratedVideoScript, GoogleTrendReviewResponse, ImageCandidatesResponse, ImageSearchResponse, ImageSelection, Job, JobListResponse, JobQueue, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, StoryStructurePreview, VerificationResult, VideoJob, YoutubeChannel } from './types'
 
 // Calls story_intelligence's FastAPI service (CORS enabled server-side in
 // story_intelligence/api/app.py). See .env.example. window.__ENV__ (public/
@@ -269,6 +269,17 @@ export function getScriptPlan(clusterId: string): Promise<ScriptPlan> {
 export function generateScriptPlan(clusterId: string, templateId?: string): Promise<ScriptPlan> {
   const qs = templateId ? `?template_id=${encodeURIComponent(templateId)}` : ''
   return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/script-plan/generate${qs}`, { method: 'POST' })
+}
+
+// Shadow pipeline (review-only, see backend/docs/scriptplan-generation-flow.html) --
+// writes to its own collection, never read by the production ScriptPlan flow above.
+export function getStoryStructurePreview(clusterId: string): Promise<StoryStructurePreview> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/story-structure-preview`)
+}
+
+export function generateStoryStructurePreview(clusterId: string, templateId?: string): Promise<StoryStructurePreview> {
+  const qs = templateId ? `?template_id=${encodeURIComponent(templateId)}` : ''
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/story-structure-preview/generate${qs}`, { method: 'POST' })
 }
 
 export function listAutoPublishSchedules(): Promise<ScheduleConfig[]> {

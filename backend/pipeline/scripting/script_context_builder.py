@@ -57,12 +57,87 @@ MAIN_EVENT_LENGTH_PENALTY_PER_SECOND = 0.05
 # sentences that legitimately end with a period.
 MAIN_EVENT_HEADLINE_ECHO_PENALTY = 1.5
 
+# Content-value eligibility gate (Editorial Plan quality, not evidence
+# quality -- that's already handled by confirmed/single_source + certainty).
+# A fact can be confirmed, recent, on-topic, short, and still carry almost
+# no content value: a bare scheduling notice, a generic "still monitoring"
+# line, a sentence that only restates a date. _main_event_score() alone
+# can't catch this -- it's a relative ranking, so one of these always came
+# out "highest" among an equally weak field and got forced into main_event.
+#
+# Deliberately a BLOCKLIST, not an allowlist: default to eligible, reject
+# only on a recognized low-value pattern. An allowlist would need to
+# recognize every legitimate way real news is worded -- not feasible with
+# rules alone, and this layer must not call an LLM.
+_TRIVIAL_SCHEDULING_MARKERS = (
+    "se dien ra",
+    "du kien dien ra",
+    "du kien to chuc",
+    "se duoc to chuc",
+    "se to chuc",
+    "du kien khai mac",
+)
+_TRIVIAL_MONITORING_MARKERS = (
+    "tiep tuc theo doi",
+    "dang theo doi tinh hinh",
+    "tiep tuc cap nhat",
+    "tiep tuc duoc cap nhat",
+    "se duoc cap nhat",
+    "se duoc thong bao sau",
+    "chua co thong tin them",
+    "dang duoc lam ro",
+    "dang xac minh them",
+)
+# A word count ceiling for the "bare date restatement" check below -- a
+# sentence built around "X diễn ra ngày Y" that's this short has nothing in
+# it besides the date. Real news carrying a date alongside actual content
+# (a decision, a consequence, a number) runs longer than this in practice.
+_BARE_DATE_RESTATEMENT_MAX_TOKENS = 8
+
+
+def _has_content_value(fact: dict) -> bool:
+    normalized = ScriptContextBuilder._normalize(str(fact.get("sentence") or ""))
+    if not normalized:
+        return False
+    if any(marker in normalized for marker in _TRIVIAL_SCHEDULING_MARKERS):
+        return False
+    if any(marker in normalized for marker in _TRIVIAL_MONITORING_MARKERS):
+        return False
+    tokens = normalized.split()
+    if (
+        "dien ra" in normalized
+        and len(tokens) <= _BARE_DATE_RESTATEMENT_MAX_TOKENS
+        and any(token.isdigit() for token in tokens)
+    ):
+        return False
+    return True
+
 
 class ScriptContextBuilder:
     def __init__(self):
         self.time_formatter = VietnameseTimeFormatter()
         self.quality = FactQualityValidator()
         self.relevance_filter = FactRelevanceFilter()
+
+    def _is_relevant_to_main_event(self, fact: dict, main_event: dict) -> bool:
+        """A key_detail/explanation candidate must actually build on the
+        selected main_event -- share at least one topical token with it --
+        not merely have survived the content-value gate on its own merits.
+        Surviving filtering isn't the same as supporting the story that was
+        actually selected. Reuses FactRelevanceFilter's own normalizer
+        (important_tokens: stopwords and single-character tokens already
+        stripped) instead of a second tokenizer."""
+        fact_tokens = set(
+            self.relevance_filter.normalizer.normalize(
+                str(fact.get("sentence") or "")
+            ).important_tokens
+        )
+        main_tokens = set(
+            self.relevance_filter.normalizer.normalize(
+                str(main_event.get("sentence") or "")
+            ).important_tokens
+        )
+        return bool(fact_tokens and main_tokens and fact_tokens & main_tokens)
 
     def build(
         self,
@@ -93,15 +168,52 @@ class ScriptContextBuilder:
         # never reach candidates below at all, rather than only being
         # scored down.
         candidates = confirmed + single
-        if candidates:
+        # Eligibility first, ranking second: only candidates that clear the
+        # content-value bar are even considered for main_event. Scoring
+        # among a field that's already been filtered for genuine content
+        # value answers "which eligible fact is the best main event?" --
+        # scoring the unfiltered pool used to answer "which of these can we
+        # force into main_event?", which isn't the same question.
+        eligible_candidates = [fact for fact in candidates if _has_content_value(fact)]
+        low_value_excluded = [
+            {"fact_id": fact.get("fact_id"), "reason": "low_content_value"}
+            for fact in candidates
+            if not _has_content_value(fact)
+        ]
+        irrelevant_excluded = []
+        if eligible_candidates:
             main_event = max(
-                candidates,
+                eligible_candidates,
                 key=lambda fact: self._main_event_score(
                     fact, event.get("title", ""), fact in confirmed, words_per_second
                 ),
             )
-            key_details = [fact for fact in confirmed if fact is not main_event]
-            remaining_single = [fact for fact in single if fact is not main_event]
+
+            def _supports_main_event(fact):
+                # Content-value failures are already recorded in
+                # low_value_excluded above -- don't log them twice here.
+                if not _has_content_value(fact):
+                    return False
+                if self._is_relevant_to_main_event(fact, main_event):
+                    return True
+                irrelevant_excluded.append(
+                    {
+                        "fact_id": fact.get("fact_id"),
+                        "reason": "not_relevant_to_main_event",
+                    }
+                )
+                return False
+
+            key_details = [
+                fact
+                for fact in confirmed
+                if fact is not main_event and _supports_main_event(fact)
+            ]
+            remaining_single = [
+                fact
+                for fact in single
+                if fact is not main_event and _supports_main_event(fact)
+            ]
             if not confirmed:
                 # No corroborated facts at all -- e.g. an event independently
                 # reported by several publishers who each paraphrased it
@@ -133,6 +245,7 @@ class ScriptContextBuilder:
             "main_event": main_event,
             "key_details": key_details,
             "explanation": explanation,
+            "low_value_excluded": low_value_excluded + irrelevant_excluded,
             "conflicts": [
                 c
                 for c in fact_sheet.get("conflicting_facts", [])

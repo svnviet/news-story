@@ -193,7 +193,13 @@ class ScriptPlanner:
         ctx = self.context_builder.build(
             fact_sheet, words_per_second=validator.WORDS_PER_SECOND
         )
-        excluded = []
+        # Candidates the content-value gate rejected before they could ever
+        # reach a section (see ScriptContextBuilder._has_content_value) --
+        # merged in here so `excluded` stays the one place to look up why
+        # any given fact_id didn't make it into the plan.
+        excluded = [
+            {**entry, "section": "candidate"} for entry in ctx["low_value_excluded"]
+        ]
 
         def _capped(role, facts, certainty_fn):
             max_items = sections_config.get(role, {}).get("max_items", 99)

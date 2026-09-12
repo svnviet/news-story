@@ -129,6 +129,46 @@ export interface ScriptPlan {
   constraints: string[]
 }
 
+// Shadow pipeline (review-only) -- see backend/docs/scriptplan-generation-flow.html.
+// Structurally different from ScriptPlan on purpose: roles are keyed by
+// story-structure role id (e.g. "action", "impact"), not fixed section names.
+export interface StoryStructureRoleItem {
+  fact_id: string | null
+  sentence_raw: string
+  certainty: Certainty
+  source_ids: string[]
+}
+
+export interface StoryStructureCandidate {
+  id: string
+  name: string
+  is_fallback: boolean
+}
+
+export interface StoryStructurePreview {
+  preview_id: string
+  cluster_id: string
+  fact_sheet_id: string
+  fact_sheet_revision: number
+  template_id: string
+  category_id?: string | null
+  status: ScriptPlanStatus | 'ERROR'
+  content_analysis?: {
+    eligible_fact_count: number
+    has_action: boolean
+    has_consequence: boolean
+    has_conflict: boolean
+    has_timeline: boolean
+  }
+  candidate_structures: StoryStructureCandidate[]
+  selected_structure: { id: string; name: string } | null
+  roles: Record<string, StoryStructureRoleItem | StoryStructureRoleItem[]>
+  excluded: { fact_id: string | null; role: string; reason: string }[]
+  duration: { preferred_seconds: number; min_seconds: number; max_seconds: number } | null
+  generated_at: string
+  error?: string
+}
+
 export interface VerificationResult {
   passed: boolean
   review_required: boolean

@@ -21,11 +21,13 @@ from repositories import (
     MembershipRepository,
     ScriptPlanRepository,
     SourceItemRepository,
+    StoryStructurePreviewRepository,
     VideoJobRepository,
 )
 from services.google_trends_service import GoogleTrendsService
 from services.pipeline_job_submitter import PipelineJobSubmitter
 from services.shortlink_service import ShortlinkService
+from services.story_structure_preview_service import StoryStructurePreviewService
 from settings import Config
 from settings.db import get_db
 
@@ -62,6 +64,12 @@ class StoryApiServices:
         self.vimo_client = vimo_client or VimoClient(config.VIMO_AI_URL)
         self.script_planner = ScriptPlanner(
             repository=self.script_plans, vimo_client=self.vimo_client
+        )
+        # Shadow pipeline (docs/scriptplan-generation-flow.html) -- review
+        # only, writes to its own collection, never read by script_planner
+        # or the video-generation flow above.
+        self.story_structure_previews = StoryStructurePreviewService(
+            self.facts, StoryStructurePreviewRepository(db)
         )
         self.youtube_client = youtube_client or YouTubeIntegrationClient(
             config.YB_INTEGRATION_URL
