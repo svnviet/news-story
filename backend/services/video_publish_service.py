@@ -442,6 +442,23 @@ class VideoPublishService:
         if not mappings:
             raise VideoNotReady("No saved image selections for the current script")
 
+        # vimo-ai's render-assemble contract requires 100% scene coverage --
+        # no partial mapping, no automatic fallback to IMAGE_ACQUISITION's
+        # candidate for a scene the editor left unmapped. Catch this here
+        # instead of letting it round-trip to vimo-ai and come back as a 409:
+        # missing scenes are a client-visible mistake (editor didn't select
+        # an image for every scene yet), not something worth a network call.
+        required_scene_ids = {
+            scene["scene_id"] for scene in job["script_snapshot"].get("scenes", [])
+        }
+        mapped_scene_ids = {mapping["scene_id"] for mapping in mappings}
+        missing_scene_ids = required_scene_ids - mapped_scene_ids
+        if missing_scene_ids:
+            raise ValueError(
+                "Missing image selection for scene(s): "
+                f"{', '.join(sorted(missing_scene_ids))}"
+            )
+
         response = self.vimo_client.render_assemble(
             job["vimo_project_id"],
             {

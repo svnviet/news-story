@@ -375,6 +375,8 @@ def create_video_router(pipeline, db) -> APIRouter:
             )
         except VideoNotReady as exc:
             raise HTTPException(409, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
         except Exception as exc:
             raise _service_error(exc, "Không thể render với ảnh đã chọn") from exc
 

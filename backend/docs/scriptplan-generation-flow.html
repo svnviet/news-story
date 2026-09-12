@@ -1,0 +1,466 @@
+<title>ScriptPlan Generation Flow</title>
+<style>
+  :root {
+    --bg: #f6f5f2;
+    --surface: #ffffff;
+    --ink: #201d1a;
+    --ink-muted: #6f6a62;
+    --border: #ded8cc;
+    --filter: #a15a1f;
+    --filter-soft: #f5e9dd;
+    --select: #2f5fa8;
+    --select-soft: #e7edf7;
+    --assemble: #3c7a6c;
+    --assemble-soft: #e4efec;
+    --success: #2f7d4f;
+    --success-soft: #e3f1e8;
+    --fail: #b23b3b;
+    --fail-soft: #f7e6e6;
+    --neutral-soft: #efece5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #17160f;
+      --surface: #211f19;
+      --ink: #efece5;
+      --ink-muted: #a29b8c;
+      --border: #3a3529;
+      --filter: #dda05e;
+      --filter-soft: #35281a;
+      --select: #7ea3e0;
+      --select-soft: #202b3d;
+      --assemble: #79c2b1;
+      --assemble-soft: #1a2b27;
+      --success: #7ed2a0;
+      --success-soft: #17301f;
+      --fail: #e59090;
+      --fail-soft: #331d1d;
+      --neutral-soft: #2a2820;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #17160f;
+    --surface: #211f19;
+    --ink: #efece5;
+    --ink-muted: #a29b8c;
+    --border: #3a3529;
+    --filter: #dda05e;
+    --filter-soft: #35281a;
+    --select: #7ea3e0;
+    --select-soft: #202b3d;
+    --assemble: #79c2b1;
+    --assemble-soft: #1a2b27;
+    --success: #7ed2a0;
+    --success-soft: #17301f;
+    --fail: #e59090;
+    --fail-soft: #331d1d;
+    --neutral-soft: #2a2820;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: 'IBM Plex Sans', -apple-system, 'Segoe UI', sans-serif;
+    line-height: 1.55;
+  }
+  .page {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 48px 24px 80px;
+  }
+  header.top {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 36px;
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--border);
+  }
+  .eyebrow {
+    font-family: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  h1 {
+    font-family: 'IBM Plex Mono', ui-monospace, monospace;
+    font-weight: 600;
+    font-size: clamp(24px, 3.4vw, 32px);
+    margin: 0;
+    text-wrap: balance;
+  }
+  header.top p {
+    margin: 0;
+    max-width: 70ch;
+    color: var(--ink-muted);
+    font-size: 15px;
+  }
+  .lane-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+    margin-top: 6px;
+  }
+  .lane-key span {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+  .swatch { width: 11px; height: 11px; border-radius: 3px; flex: none; }
+
+  figure.diagram {
+    margin: 0 0 44px;
+    padding: 20px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+  }
+  .scroll { overflow-x: auto; }
+  .scroll svg {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    min-width: 760px;
+  }
+  figcaption {
+    margin-top: 14px;
+    font-size: 13px;
+    color: var(--ink-muted);
+    border-top: 1px dashed var(--border);
+    padding-top: 12px;
+  }
+
+  h2 {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    margin: 0 0 16px;
+  }
+  .notes-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 14px;
+    margin-bottom: 40px;
+  }
+  .note {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent, var(--ink-muted));
+    border-radius: 8px;
+    padding: 14px 16px;
+  }
+  .note h3 {
+    margin: 0 0 6px;
+    font-size: 13.5px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-weight: 600;
+  }
+  .note p { margin: 0; font-size: 13px; color: var(--ink-muted); }
+  .note.filter { --accent: var(--filter); }
+  .note.select { --accent: var(--select); }
+  .note.assemble { --accent: var(--assemble); }
+
+  .steps {
+    margin: 0 0 40px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    background: var(--surface);
+  }
+  .step {
+    display: grid;
+    grid-template-columns: 44px minmax(210px, 0.9fr) minmax(280px, 1.8fr) minmax(170px, 0.9fr);
+    gap: 16px;
+    align-items: start;
+    padding: 16px 18px;
+    border-top: 1px solid var(--border);
+  }
+  .step:first-child { border-top: 0; }
+  .step-number {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    color: var(--select);
+    background: var(--select-soft);
+    font: 600 13px 'IBM Plex Mono', monospace;
+  }
+  .step h3 { margin: 3px 0 0; font: 600 13.5px 'IBM Plex Mono', monospace; }
+  .step p, .step .state { margin: 0; font-size: 13px; color: var(--ink-muted); }
+  .step code { color: var(--ink); font: 500 12px 'IBM Plex Mono', monospace; }
+  .step .state { padding-left: 12px; border-left: 2px solid var(--select); }
+  .step .state strong { color: var(--ink); font-family: 'IBM Plex Mono', monospace; font-size: 12px; }
+  @media (max-width: 760px) {
+    .step { grid-template-columns: 36px 1fr; gap: 10px; }
+    .step p, .step .state { grid-column: 2; }
+  }
+
+  footer.meta {
+    font-size: 12px;
+    color: var(--ink-muted);
+    font-family: 'IBM Plex Mono', monospace;
+  }
+
+  svg text { font-family: 'IBM Plex Mono', ui-monospace, monospace; fill: var(--ink); }
+  svg .detail { font-family: 'IBM Plex Sans', sans-serif; fill: var(--ink-muted); }
+  svg .arrow-label { font-family: 'IBM Plex Sans', sans-serif; fill: var(--ink-muted); }
+  svg .step-keyword { font-family: 'IBM Plex Mono', monospace; fill: var(--ink-muted); letter-spacing: 0.02em; }
+</style>
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+
+<div class="page">
+
+  <header class="top">
+    <span class="eyebrow">news-story · scripting pipeline</span>
+    <h1>Từ Fact Sheet ra ScriptPlan (Editorial Plan)</h1>
+    <p>Fact Sheet đã xác nhận (Layer 3) đi qua lọc/dedupe, chấm điểm chọn main_event, lắp ráp theo template và cắt theo ngân sách thời lượng để ra ScriptPlan (Layer 4) — input cho StoryPlan/Vimo AI. Không viết câu văn mới: mọi câu đều lấy verbatim từ <code>sentence</code> gốc của fact.</p>
+    <div class="lane-key">
+      <span><i class="swatch" style="background:var(--filter)"></i>Lọc &amp; khử trùng lặp</span>
+      <span><i class="swatch" style="background:var(--select)"></i>Chọn lọc &amp; xếp hạng</span>
+      <span><i class="swatch" style="background:var(--assemble)"></i>Lắp ráp theo template &amp; cắt ngân sách</span>
+      <span><i class="swatch" style="background:var(--success)"></i>Kết quả sẵn sàng</span>
+    </div>
+  </header>
+
+  <figure class="diagram">
+    <div class="scroll">
+<svg viewBox="0 0 1320 1780" role="img" aria-label="Sơ đồ luồng tạo ScriptPlan từ Fact Sheet: Fact Sheet qua FactRelevanceFilter lọc headline-echo, dedupe gần trùng và cap facts supporting; candidates chấm điểm chọn main_event; phần còn lại chia key_details/explanation; song song xử lý conflicts/unknowns/timeline; ScriptPlanner lắp ráp theo template, cắt theo ngân sách thời lượng, quyết định closing; cuối cùng phân loại status INSUFFICIENT/NEEDS_REVIEW/READY_FOR_WRITER ra ScriptPlan.">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="currentColor"></path>
+    </marker>
+  </defs>
+
+  <!-- 1. Fact Sheet (input) -->
+  <g>
+    <rect x="160" y="20" width="560" height="120" rx="10" fill="var(--neutral-soft)" stroke="var(--border)"></rect>
+    <text class="step-keyword" x="176" y="40" font-size="10">fact_sheet_service.py</text>
+    <text x="440" y="63" text-anchor="middle" font-size="18" font-weight="600">Fact Sheet (input)</text>
+    <text class="detail" x="440" y="86" text-anchor="middle" font-size="13">confirmed_facts[] · single_source_facts[]</text>
+    <text class="detail" x="440" y="105" text-anchor="middle" font-size="13">conflicting_facts[] · unknowns[] · timeline[]</text>
+    <text class="detail" x="440" y="124" text-anchor="middle" font-size="13">event{title, category_id, started_at}</text>
+  </g>
+  <line x1="440" y1="140" x2="440" y2="180" stroke="var(--filter)" stroke-width="2" marker-end="url(#arrow)"></line>
+
+  <!-- 2. FactRelevanceFilter -->
+  <g>
+    <rect x="160" y="180" width="560" height="150" rx="10" fill="var(--filter-soft)" stroke="var(--filter)"></rect>
+    <text class="step-keyword" x="176" y="200" font-size="10">scripting/fact_relevance_filter.py</text>
+    <text x="440" y="223" text-anchor="middle" font-size="17" font-weight="600">FactRelevanceFilter.filter()</text>
+    <text class="detail" x="440" y="247" text-anchor="middle" font-size="12.5">1) Bỏ headline-echo: câu không kết thúc bằng . ! ? …</text>
+    <text class="detail" x="440" y="267" text-anchor="middle" font-size="12.5">2) Dedupe near-duplicate: trùng ≥ 75% token quan trọng</text>
+    <text class="detail" x="440" y="287" text-anchor="middle" font-size="12.5">3) Cap facts "supporting": giữ tối đa 6, ưu tiên nhiều nguồn nhất</text>
+    <text class="detail" x="440" y="310" text-anchor="middle" font-size="11.5">(giữ bản confirmed/ngắn hơn khi trùng lặp)</text>
+  </g>
+  <line x1="440" y1="330" x2="440" y2="370" stroke="var(--select)" stroke-width="2" marker-end="url(#arrow)"></line>
+  <text class="arrow-label" x="440" y="360" text-anchor="middle" font-size="12">candidates = confirmed + single (đã lọc)</text>
+
+  <!-- 3. main_event scoring -->
+  <g>
+    <rect x="160" y="378" width="560" height="150" rx="10" fill="var(--select-soft)" stroke="var(--select)"></rect>
+    <text class="step-keyword" x="176" y="398" font-size="10">scripting/script_context_builder.py</text>
+    <text x="440" y="421" text-anchor="middle" font-size="17" font-weight="600">Chọn main_event — điểm cao nhất thắng</text>
+    <text class="detail" x="440" y="444" text-anchor="middle" font-size="12">score = priority.score + tỉ lệ trùng từ khóa tiêu đề</text>
+    <text class="detail" x="440" y="463" text-anchor="middle" font-size="12">+0.20 confirmed · +0.25 temporal_status=CURRENT</text>
+    <text class="detail" x="440" y="482" text-anchor="middle" font-size="12">+0.35 "ban hành công điện/yêu cầu" · −0.35 đài truyền hình/VPCP theo dõi</text>
+    <text class="detail" x="440" y="501" text-anchor="middle" font-size="12">−0.05/giây nếu ước tính đọc &gt;6.5s · −1.5 nếu là headline-echo</text>
+    <text class="detail" x="440" y="519" text-anchor="middle" font-size="11" font-weight="600">→ chỉ 1 fact được chọn làm main_event</text>
+  </g>
+  <line x1="440" y1="528" x2="440" y2="568" stroke="var(--select)" stroke-width="2" marker-end="url(#arrow)"></line>
+
+  <!-- 4. key_details / explanation split -->
+  <g>
+    <rect x="160" y="568" width="560" height="140" rx="10" fill="var(--select-soft)" stroke="var(--select)"></rect>
+    <text class="step-keyword" x="176" y="588" font-size="10">script_context_builder.py</text>
+    <text x="440" y="611" text-anchor="middle" font-size="16.5" font-weight="600">Chia phần còn lại: key_details / explanation</text>
+    <text class="detail" x="440" y="634" text-anchor="middle" font-size="12.5">confirmed (trừ main_event) → key_details</text>
+    <text class="detail" x="440" y="654" text-anchor="middle" font-size="12.5">Không có confirmed nào → promote tối đa 4 single-source đầu (fallback)</text>
+    <text class="detail" x="440" y="674" text-anchor="middle" font-size="12.5">Phần dư của single-source → explanation</text>
+    <text class="detail" x="440" y="694" text-anchor="middle" font-size="11" fill="var(--ink-muted)">certainty: attributed nếu predicate ∈ {cho biết, khẳng định, ...} hoặc có dấu "..."</text>
+  </g>
+  <line x1="440" y1="708" x2="440" y2="748" stroke="var(--select)" stroke-width="2" marker-end="url(#arrow)"></line>
+  <text class="arrow-label" x="620" y="738" text-anchor="middle" font-size="11" fill="var(--ink-muted)">(song song, không phụ thuộc main_event)</text>
+
+  <!-- 5. Three parallel boxes: Conflicts / Unknowns / Timeline -->
+  <g>
+    <rect x="160" y="748" width="170" height="120" rx="8" fill="var(--select-soft)" stroke="var(--select)" stroke-dasharray="4 3"></rect>
+    <text class="step-keyword" x="172" y="766" font-size="8.5">_valid_conflict()</text>
+    <text x="245" y="786" text-anchor="middle" font-size="13.5" font-weight="600">Conflicts hợp lệ</text>
+    <text class="detail" x="245" y="806" text-anchor="middle" font-size="10">field ∈ {victim_count, amount,</text>
+    <text class="detail" x="245" y="820" text-anchor="middle" font-size="10">percentage, event_time, location}</text>
+    <text class="detail" x="245" y="838" text-anchor="middle" font-size="10">≥2 giá trị khác · ≥2 nguồn độc lập</text>
+  </g>
+  <g>
+    <rect x="355" y="748" width="170" height="120" rx="8" fill="var(--select-soft)" stroke="var(--select)" stroke-dasharray="4 3"></rect>
+    <text class="step-keyword" x="367" y="766" font-size="8.5">FactQualityValidator</text>
+    <text x="440" y="786" text-anchor="middle" font-size="13.5" font-weight="600">Unknowns có nghĩa</text>
+    <text class="detail" x="440" y="808" text-anchor="middle" font-size="10">is_meaningful_unknown(question)</text>
+    <text class="detail" x="440" y="826" text-anchor="middle" font-size="10">loại câu hỏi rỗng/mơ hồ</text>
+  </g>
+  <g>
+    <rect x="550" y="748" width="170" height="120" rx="8" fill="var(--select-soft)" stroke="var(--select)" stroke-dasharray="4 3"></rect>
+    <text class="step-keyword" x="562" y="766" font-size="8.5">fact_sheet.timeline</text>
+    <text x="635" y="786" text-anchor="middle" font-size="13.5" font-weight="600">Timeline thô</text>
+    <text class="detail" x="635" y="808" text-anchor="middle" font-size="10">chưa dedupe ở bước này</text>
+    <text class="detail" x="635" y="826" text-anchor="middle" font-size="10">dedupe ở bước lắp ráp kế tiếp</text>
+  </g>
+  <path d="M 245,868 L 245,895 L 440,895" fill="none" stroke="var(--select)" stroke-width="2"></path>
+  <path d="M 635,868 L 635,895 L 440,895" fill="none" stroke="var(--select)" stroke-width="2"></path>
+  <line x1="440" y1="878" x2="440" y2="895" stroke="var(--select)" stroke-width="2"></line>
+  <line x1="440" y1="895" x2="440" y2="928" stroke="var(--assemble)" stroke-width="2" marker-end="url(#arrow)"></line>
+
+  <!-- 6. ScriptPlanner.build() -- assemble sections per template -->
+  <g>
+    <rect x="160" y="928" width="560" height="170" rx="10" fill="var(--assemble-soft)" stroke="var(--assemble)"></rect>
+    <text class="step-keyword" x="176" y="948" font-size="10">scripting/script_planner.py · ScriptPlanner.build()</text>
+    <text x="440" y="971" text-anchor="middle" font-size="17" font-weight="600">Lắp ráp sections theo template</text>
+    <text class="detail" x="440" y="994" text-anchor="middle" font-size="12">Load template (short-news/long-news + category overlay) → max_items/section</text>
+    <text class="detail" x="440" y="1013" text-anchor="middle" font-size="12">hook = bản sao main_event (framing, không chọn mới)</text>
+    <text class="detail" x="440" y="1032" text-anchor="middle" font-size="12">timeline: distinct_timeline() dedupe mốc tương tự — cần ≥2 mốc mới giữ</text>
+    <text class="detail" x="440" y="1051" text-anchor="middle" font-size="12">conflict/unknown → viết câu "Thông tin về X hiện chưa thống nhất..."</text>
+    <text class="detail" x="440" y="1070" text-anchor="middle" font-size="11" fill="var(--ink-muted)">mỗi section cắt theo max_items template → excluded[] (max_items_exceeded)</text>
+  </g>
+  <line x1="440" y1="1098" x2="440" y2="1138" stroke="var(--assemble)" stroke-width="2" marker-end="url(#arrow)"></line>
+
+  <!-- 7. Duration budget fit -->
+  <g>
+    <rect x="160" y="1138" width="560" height="140" rx="10" fill="var(--assemble-soft)" stroke="var(--assemble)"></rect>
+    <text class="step-keyword" x="176" y="1158" font-size="10">ScriptPlanner._fit_duration_budget()</text>
+    <text x="440" y="1181" text-anchor="middle" font-size="16.5" font-weight="600">Cắt theo ngân sách thời lượng</text>
+    <text class="detail" x="440" y="1204" text-anchor="middle" font-size="12">Ngưỡng = max_seconds × words_per_second (2.2 wps mặc định, hoặc tốc độ TTS thật của Vimo)</text>
+    <text class="detail" x="440" y="1223" text-anchor="middle" font-size="12">Ưu tiên cắt: timeline → unknown → conflicting_information → explanation → key_details</text>
+    <text class="detail" x="440" y="1242" text-anchor="middle" font-size="12" font-weight="600">main_event / hook KHÔNG BAO GIỜ bị cắt</text>
+    <text class="detail" x="440" y="1261" text-anchor="middle" font-size="11" fill="var(--ink-muted)">mỗi lần cắt 1 item cuối section → excluded[] (duration_budget_exceeded)</text>
+  </g>
+  <path d="M 720,1208 C 760,1208 760,1268 720,1268" fill="none" stroke="var(--assemble)" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#arrow)"></path>
+  <text x="775" y="1242" text-anchor="middle" font-size="10.5" fill="var(--assemble)">lặp đến</text>
+  <text x="775" y="1256" text-anchor="middle" font-size="10.5" fill="var(--assemble)">khi vừa</text>
+  <line x1="440" y1="1278" x2="440" y2="1318" stroke="var(--assemble)" stroke-width="2" marker-end="url(#arrow)"></line>
+
+  <!-- 8. Closing -->
+  <g>
+    <rect x="160" y="1318" width="560" height="110" rx="10" fill="var(--assemble-soft)" stroke="var(--assemble)"></rect>
+    <text class="step-keyword" x="176" y="1338" font-size="10">ScriptPlanner.build() — closing</text>
+    <text x="440" y="1361" text-anchor="middle" font-size="16.5" font-weight="600">Closing (nếu còn uncertainty)</text>
+    <text class="detail" x="440" y="1384" text-anchor="middle" font-size="12">Bắt buộc nếu conflict_items HOẶC unknown_items còn sống sau khi cắt — ưu tiên conflict trước</text>
+    <text class="detail" x="440" y="1403" text-anchor="middle" font-size="11.5" font-weight="600">MIỄN TRỪ ngân sách thời lượng — có thể vượt max_seconds</text>
+  </g>
+  <line x1="440" y1="1428" x2="440" y2="1468" stroke="var(--assemble)" stroke-width="2" marker-end="url(#arrow)"></line>
+
+  <!-- 9. Status: 3-way branch -->
+  <text x="440" y="1462" text-anchor="middle" font-size="12" fill="var(--ink-muted)">Quyết định status</text>
+  <g>
+    <rect x="160" y="1478" width="170" height="110" rx="8" fill="var(--fail-soft)" stroke="var(--fail)"></rect>
+    <text x="245" y="1503" text-anchor="middle" font-size="14" font-weight="600" fill="var(--fail)">INSUFFICIENT</text>
+    <text class="detail" x="245" y="1526" text-anchor="middle" font-size="10.5">main_event rỗng</text>
+    <text class="detail" x="245" y="1543" text-anchor="middle" font-size="10.5">(không có candidate nào)</text>
+  </g>
+  <g>
+    <rect x="355" y="1478" width="170" height="110" rx="8" fill="var(--filter-soft)" stroke="var(--filter)"></rect>
+    <text x="440" y="1503" text-anchor="middle" font-size="14" font-weight="600" fill="var(--filter)">NEEDS_REVIEW</text>
+    <text class="detail" x="440" y="1526" text-anchor="middle" font-size="10.5">còn conflict_items hoặc</text>
+    <text class="detail" x="440" y="1543" text-anchor="middle" font-size="10.5">unknown_items sau khi cắt</text>
+  </g>
+  <g>
+    <rect x="550" y="1478" width="170" height="110" rx="8" fill="var(--success-soft)" stroke="var(--success)"></rect>
+    <text x="635" y="1503" text-anchor="middle" font-size="14" font-weight="600" fill="var(--success)">READY_FOR_WRITER</text>
+    <text class="detail" x="635" y="1526" text-anchor="middle" font-size="10.5">có main_event, không còn</text>
+    <text class="detail" x="635" y="1543" text-anchor="middle" font-size="10.5">uncertainty cần review</text>
+  </g>
+  <path d="M 245,1588 L 245,1610 L 440,1610" fill="none" stroke="var(--success)" stroke-width="2"></path>
+  <path d="M 635,1588 L 635,1610 L 440,1610" fill="none" stroke="var(--success)" stroke-width="2"></path>
+  <line x1="440" y1="1588" x2="440" y2="1610" stroke="var(--success)" stroke-width="2"></line>
+  <line x1="440" y1="1610" x2="440" y2="1643" stroke="var(--success)" stroke-width="2" marker-end="url(#arrow)"></line>
+
+  <!-- 10. ScriptPlan output -->
+  <g>
+    <rect x="160" y="1643" width="560" height="120" rx="10" fill="var(--success-soft)" stroke="var(--success)"></rect>
+    <text class="step-keyword" x="176" y="1663" font-size="10">→ Editorial Plan (Layer 4) · input cho StoryPlan/Vimo AI</text>
+    <text x="440" y="1686" text-anchor="middle" font-size="18" font-weight="600" fill="var(--success)">ScriptPlan</text>
+    <text class="detail" x="440" y="1709" text-anchor="middle" font-size="12">script_plan_id · fact_sheet_id+revision · template_id · category_id</text>
+    <text class="detail" x="440" y="1728" text-anchor="middle" font-size="12">status · duration{preferred/min/max/recommended} · sections[] · excluded[] · constraints[]</text>
+  </g>
+</svg>
+    </div>
+    <figcaption>Toàn bộ pipeline chạy đồng bộ trong <code>ScriptPlanner.generate()</code> (cache theo <code>fact_sheet_id</code>+<code>revision</code> — không build lại nếu đã có plan cho đúng revision, trừ khi <code>force=True</code>). Không câu văn nào được LLM viết ở bước này; <code>sentence_raw</code> luôn là câu gốc trong fact.</figcaption>
+  </figure>
+
+  <h2>Đi từng bước: hàm nào, điều kiện gì?</h2>
+  <section class="steps" aria-label="Các bước tạo ScriptPlan từ Fact Sheet">
+    <article class="step">
+      <span class="step-number">1</span>
+      <h3>Lọc &amp; dedupe</h3>
+      <p><code>FactRelevanceFilter.filter(confirmed, single)</code>: bỏ mọi câu không kết thúc bằng dấu câu (headline echo), gộp các câu trùng ý (overlap token quan trọng ≥ 0.75, giữ bản confirmed/ngắn hơn), rồi cap facts mức "supporting" còn tối đa 6 (ưu tiên theo số nguồn độc lập).</p>
+      <p class="state"><strong>Input</strong><br>confirmed_facts + single_source_facts đã lọc</p>
+    </article>
+    <article class="step">
+      <span class="step-number">2</span>
+      <h3>Chấm điểm chọn main_event</h3>
+      <p><code>ScriptContextBuilder._main_event_score()</code> cộng/trừ điểm theo: priority.score gốc, tỉ lệ trùng từ khóa tiêu đề, có được corroborate không (+0.20), tính thời sự CURRENT (+0.25), có từ khóa chỉ thị hành chính (+0.35) hoặc dấu hiệu "đài theo dõi" (−0.35), phạt câu quá dài (&gt;6.5s ước tính, −0.05/giây), và phạt nặng nếu là headline-echo lọt lưới (−1.5).</p>
+      <p class="state"><strong>Kết quả</strong><br>1 fact duy nhất → main_event</p>
+    </article>
+    <article class="step">
+      <span class="step-number">3</span>
+      <h3>Chia key_details / explanation</h3>
+      <p>confirmed_facts còn lại (trừ main_event) → <code>key_details</code>. Nếu cluster không có confirmed_facts nào (không ai corroborate), promote tối đa 4 single-source facts ưu tiên nhất lên key_details thay vì để trống. Phần single-source còn dư → <code>explanation</code>, gắn <code>attribution.speaker</code> nếu predicate là động từ trần thuật ("cho biết", "khẳng định"...) hoặc câu có dấu ngoặc kép/markers ý kiến cá nhân.</p>
+      <p class="state"><strong>Song song</strong><br>không phụ thuộc main_event</p>
+    </article>
+    <article class="step">
+      <span class="step-number">4</span>
+      <h3>Conflicts / Unknowns / Timeline</h3>
+      <p>Conflict chỉ hợp lệ nếu field thuộc {victim_count, amount, percentage, event_time, location}, có ≥2 giá trị khác nhau và ≥2 nguồn độc lập xác nhận field đó. Unknown chỉ giữ nếu câu hỏi "có nghĩa" (không rỗng/mơ hồ). Timeline giữ nguyên thô ở bước này — dedupe xảy ra ở bước lắp ráp kế tiếp.</p>
+      <p class="state"><strong>ctx</strong><br>conflicts[] · unknowns[] · timeline[]</p>
+    </article>
+    <article class="step">
+      <span class="step-number">5</span>
+      <h3>Lắp ráp theo template</h3>
+      <p><code>ScriptPlanner.build()</code> load template (short-news.yaml/long-news.yaml, có thể override theo category), cap mỗi section theo <code>max_items</code> của template (phần dư ghi vào <code>excluded</code>). <code>hook</code> chỉ là bản sao của main_event, không phải một lựa chọn riêng. Timeline qua <code>_distinct_timeline()</code> gộp các mốc mô tả giống nhau — cần còn lại ít nhất 2 mốc phân biệt mới xuất hiện trong plan.</p>
+      <p class="state"><strong>sections[]</strong><br>hook, main_event, key_details, explanation, timeline, conflicting_information, unknown</p>
+    </article>
+    <article class="step">
+      <span class="step-number">6</span>
+      <h3>Cắt theo ngân sách thời lượng</h3>
+      <p><code>_fit_duration_budget()</code> tính số từ tối đa = <code>max_seconds × words_per_second</code> (2.2 từ/giây mặc định, hoặc tốc độ TTS thật lấy từ Vimo nếu gọi được). Vượt ngân sách thì cắt dần từng item cuối, theo đúng thứ tự ưu tiên: <code>timeline → unknown → conflicting_information → explanation → key_details</code>. <code>main_event</code>/<code>hook</code> không bao giờ bị đụng tới.</p>
+      <p class="state"><strong>Vòng lặp</strong><br>đến khi vừa ngân sách hoặc hết gì để cắt</p>
+    </article>
+    <article class="step">
+      <span class="step-number">7</span>
+      <h3>Closing &amp; quyết định status</h3>
+      <p>Nếu còn conflict/unknown sống sót sau khi cắt, thêm section <code>closing</code> (copy conflict ưu tiên trước, rồi mới đến unknown) — <strong>miễn trừ</strong> ngân sách thời lượng, được phép đẩy tổng thời lượng vượt <code>max_seconds</code>. Cuối cùng: không có main_event → <code>INSUFFICIENT</code>; còn uncertainty → <code>NEEDS_REVIEW</code>; ngược lại → <code>READY_FOR_WRITER</code>.</p>
+      <p class="state"><strong>Output</strong><br>ScriptPlan hoàn chỉnh</p>
+    </article>
+  </section>
+
+  <h2>Những điểm dễ hiểu nhầm</h2>
+  <div class="notes-grid">
+    <div class="note filter">
+      <h3>Headline-echo không phải lỗi script_planner.py</h3>
+      <p>Một số "fact" thực chất là tiêu đề bài báo bị trích lại (do EvidenceUnitBuilder đưa cả title vào làm input trích xuất). Dấu hiệu nhận biết: câu không kết thúc bằng . ! ? … (tiêu đề tiếng Việt theo quy ước không có dấu câu cuối) — bị lọc bỏ hẳn ở FactRelevanceFilter, không chỉ bị trừ điểm.</p>
+    </div>
+    <div class="note select">
+      <h3>main_event có thể là fact single-source</h3>
+      <p><code>candidates = confirmed + single</code> (đã lọc) — nếu không fact nào được nhiều nguồn xác nhận, main_event vẫn được chọn từ single-source facts, chỉ mất +0.20 điểm confirmed-bonus so với trường hợp lý tưởng.</p>
+    </div>
+    <div class="note select">
+      <h3>closing được miễn trừ ngân sách thời lượng</h3>
+      <p>Đây là ngoại lệ duy nhất: mọi section khác đều có thể bị cắt để vừa <code>max_seconds</code>, nhưng closing luôn được thêm vào sau cùng nếu có uncertainty thật sự — kể cả khi nó đẩy tổng thời lượng script vượt giới hạn template.</p>
+    </div>
+    <div class="note assemble">
+      <h3>words_per_second không cố định 2.2</h3>
+      <p><code>ScriptPlanner._effective_words_per_second()</code> thử lấy <code>speaking_rate</code> thật từ Vimo (cache ~1 ngày) để tính ngân sách chính xác hơn — nếu Vimo không phản hồi được, âm thầm fallback về hằng số 2.2 wps, không bao giờ chặn việc tạo plan.</p>
+    </div>
+  </div>
+
+  <footer class="meta">Nguồn: news-story backend/pipeline/scripting/ (script_planner.py, script_context_builder.py, fact_relevance_filter.py, duration_validator.py) · templates: backend/pipeline/scripting/templates/*.yaml</footer>
+
+</div>
