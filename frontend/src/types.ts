@@ -164,7 +164,15 @@ export interface StoryStructurePreview {
   selected_structure: { id: string; name: string } | null
   roles: Record<string, StoryStructureRoleItem | StoryStructureRoleItem[]>
   excluded: { fact_id: string | null; role: string; reason: string }[]
-  duration: { preferred_seconds: number; min_seconds: number; max_seconds: number } | null
+  // No fact is ever removed to fit duration -- estimated_seconds/exceeds_max
+  // are informational only (see backend/pipeline/scripting/story_structure_builder.py).
+  duration: {
+    preferred_seconds: number
+    min_seconds: number
+    max_seconds: number
+    estimated_seconds: number
+    exceeds_max: boolean
+  } | null
   generated_at: string
   error?: string
 }

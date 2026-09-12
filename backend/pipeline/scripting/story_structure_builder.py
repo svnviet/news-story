@@ -1,6 +1,12 @@
 """Shadow pipeline entry point -- Content Analysis -> Candidate Story
 Structures -> Select Best Structure -> Map Facts to Roles -> constraints ->
-duration cutting -> status.
+duration estimate -> status.
+
+Duration is reported, not enforced: this pipeline never removes a fact just
+to fit `max_seconds`. Keeping the facts a coherent structure actually needs
+outranks hitting a target length -- the writer/Vimo AI downstream decides
+pacing from `duration.estimated_seconds` vs `preferred_seconds`, same as it
+already adapts to whatever a Fact Sheet naturally supports.
 
 This is a REVIEW-ONLY pipeline (see docs/scriptplan-generation-flow.html's
 "Chiến lược triển khai" section): its output is a preview, never written to
@@ -25,11 +31,6 @@ from .fact_role_mapper import map_facts_to_roles
 from .script_context_builder import ScriptContextBuilder
 from .script_template import ScriptTemplateLoader
 from .story_structure_selector import generate_candidate_structures, select_best_structure
-
-# Roles whose fact is the anchor of the structure -- these are the "main_event
-# equivalent" for this pipeline and are never trimmed by duration cutting,
-# mirroring ScriptPlanner._fit_duration_budget()'s main_event exemption.
-_PROTECTED_ROLES = {"core_event", "headline_fact", "latest_development", "problem", "action"}
 
 
 def _item_from_fact(fact: dict, confirmed_ids: set) -> dict:
@@ -68,7 +69,7 @@ class StoryStructureBuilder:
             return self._insufficient_result(fact_sheet, template_id, candidate_structures)
 
         roles = map_facts_to_roles(selected, signals)
-        excluded = self._fit_duration_budget(roles, selected, validator)
+        estimated_seconds = self._estimate_duration(roles, validator)
         confirmed_ids = {fact.get("fact_id") for fact in ctx["confirmed"]}
 
         has_reviewable_uncertainty = bool(ctx["conflicts"] or ctx["unknowns"])
@@ -95,11 +96,13 @@ class StoryStructureBuilder:
             ],
             "selected_structure": {"id": selected["id"], "name": selected["name"]},
             "roles": self._serialize_roles(roles, confirmed_ids),
-            "excluded": excluded,
+            "excluded": [],
             "duration": {
                 "preferred_seconds": validator.target_seconds,
                 "min_seconds": validator.min_seconds,
                 "max_seconds": validator.max_seconds,
+                "estimated_seconds": estimated_seconds,
+                "exceeds_max": estimated_seconds > validator.max_seconds,
             },
             "generated_at": datetime.now(timezone.utc),
         }
@@ -144,50 +147,15 @@ class StoryStructureBuilder:
         return serialized
 
     @staticmethod
-    def _fit_duration_budget(roles: dict, structure: dict, validator: ScriptDurationValidator) -> list[dict]:
-        """Cuts the lowest-priority remaining fact first, regardless of
-        which role it's in -- the opposite of ScriptPlanner's fixed
-        section-priority order. Only catch-all list roles
-        (supporting_details/context) are ever trimmed; single-fact roles
-        named in _PROTECTED_ROLES are the structure's core and are never
-        touched, same exemption main_event/hook get in the old pipeline."""
-        max_words = int(validator.max_seconds * validator.WORDS_PER_SECOND)
-        excluded = []
-
-        def total_words():
-            words = 0
-            for role_id, value in roles.items():
-                facts = value if isinstance(value, list) else [value]
-                for fact in facts:
-                    words += len(str(fact.get("sentence") or "").split())
-            return words
-
-        trimmable_role_ids = [
-            role["id"]
-            for role in structure["roles"]
-            if role["id"] not in _PROTECTED_ROLES and isinstance(roles.get(role["id"]), list)
-        ]
-        while total_words() > max_words:
-            # Find the single lowest-priority fact across every trimmable
-            # (list-valued, non-core) role -- not "empty the first section
-            # in a fixed order" like the old pipeline.
-            worst = None
-            worst_role = None
-            for role_id in trimmable_role_ids:
-                for fact in roles.get(role_id, []):
-                    score = float((fact.get("priority") or {}).get("score", 0.0))
-                    if worst is None or score < worst[0]:
-                        worst = (score, fact)
-                        worst_role = role_id
-            if worst is None:
-                break
-            _, dropped = worst
-            roles[worst_role].remove(dropped)
-            excluded.append(
-                {
-                    "fact_id": dropped.get("fact_id"),
-                    "role": worst_role,
-                    "reason": "duration_budget_exceeded",
-                }
-            )
-        return excluded
+    def _estimate_duration(roles: dict, validator: ScriptDurationValidator) -> float:
+        """Reports how long the assembled roles would run -- never removes
+        anything. `max_seconds` is a target for the writer/Vimo AI to pace
+        against, not a filter this pipeline enforces by deleting facts:
+        keeping every fact the selected structure actually needs outranks
+        landing exactly on a duration number."""
+        words = 0
+        for value in roles.values():
+            facts = value if isinstance(value, list) else [value]
+            for fact in facts:
+                words += len(str(fact.get("sentence") or "").split())
+        return round(words / validator.WORDS_PER_SECOND, 1)

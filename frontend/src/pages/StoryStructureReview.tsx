@@ -174,12 +174,16 @@ export default function StoryStructureReview() {
                 })}
               </div>
 
-              {preview.excluded.length > 0 && (
-                <div className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
-                  <p className="font-semibold">Bị cắt do ngân sách thời lượng ({preview.excluded.length})</p>
-                  {preview.excluded.map((entry, index) => (
-                    <p key={index}>{entry.fact_id} · role {entry.role}</p>
-                  ))}
+              {preview.duration && (
+                <div className={`mt-3 rounded-lg p-3 text-xs ${preview.duration.exceeds_max ? 'bg-amber-50 text-amber-800' : 'bg-gray-50 text-gray-500'}`}>
+                  <p className="font-semibold">
+                    Ước tính {preview.duration.estimated_seconds}s (gợi ý {preview.duration.preferred_seconds}s, tối đa khuyến nghị {preview.duration.max_seconds}s)
+                  </p>
+                  {preview.duration.exceeds_max && (
+                    <p className="mt-1">
+                      Vượt thời lượng gợi ý — nhưng <strong>không có fact nào bị cắt</strong>: giữ đủ nội dung để câu chuyện mạch lạc quan trọng hơn vừa khít thời lượng. Writer/Vimo AI sẽ tự cân đối nhịp đọc.
+                    </p>
+                  )}
                 </div>
               )}
             </>

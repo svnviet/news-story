@@ -360,12 +360,12 @@
       <li><span class="added-text">Content Analysis</span> <span class="badge-new">MỚI</span> — phân tích các "khối nội dung" đang có trong fact pool trước khi nghĩ đến cấu trúc.</li>
       <li><span class="added-text">Candidate Story Structures</span> <span class="badge-new">MỚI</span> — sinh nhiều phương án cấu trúc kể chuyện khả thi (Breaking/Problem→Action→Impact/Why it matters/Timeline...), không chỉ 1 template cố định.</li>
       <li><span class="added-text">Select Best Structure</span> <span class="badge-new">MỚI</span> — chọn cấu trúc kể chuyện mạch lạc/ý nghĩa nhất với chính bộ facts đang có.</li>
-      <li><span class="added-text">Map Facts to Roles</span> <span class="badge-new">MỚI</span> — chỉ gán fact vào vai trò/section sau khi đã chọn cấu trúc, không phải trước.</li>
+      <li><span class="added-text">Map Facts to Roles</span> <span class="badge-new">MỚI</span> — chỉ gán fact vào vai trò/section sau khi đã chọn cấu trúc, không phải trước. Vai trò nội dung (problem/action/impact/significance) giữ <strong>toàn bộ</strong> fact phù hợp, không giới hạn 1 fact/vai trò — nội dung phong phú hơn để video hấp dẫn người xem hơn.</li>
     </ul>
     <h2 class="changed">~ THAY ĐỔI</h2>
     <ul>
       <li>Template/category: từ "định nghĩa max_items phải lấp đầy" <span class="changed-mark">→ chỉ định nghĩa các cấu trúc và ràng buộc khả dĩ, không ép buộc cấu trúc hay số lượng fact nào</span>.</li>
-      <li>Cắt theo ngân sách thời lượng: từ "cắt theo thứ tự section cố định" <span class="changed-mark">→ cắt fact có giá trị/liên quan thấp nhất trước, bất kể thuộc role/section nào</span> — main_event/lõi câu chuyện vẫn luôn được bảo vệ, không đổi.</li>
+      <li>Ngân sách thời lượng: từ "cắt theo thứ tự section cố định để vừa max_seconds" <span class="changed-mark">→ KHÔNG CẮT FACT NÀO CẢ — giữ nội dung ý nghĩa quan trọng hơn vừa khít thời lượng; duration chỉ còn là con số ước tính báo cáo (estimated_seconds/exceeds_max) cho writer/Vimo AI tham khảo, không phải bộ lọc loại fact</span>.</li>
       <li>status <code>INSUFFICIENT</code>: từ "không có candidate nào qua nổi content-value gate" <span class="changed-mark">→ không có cấu trúc kể chuyện nào đủ mạch lạc/ý nghĩa để dựng từ facts hiện có</span>.</li>
     </ul>
   </div>
@@ -390,7 +390,7 @@
       <h3>Pipeline mới (đề xuất) <span class="badge-new">MỚI · SHADOW</span></h3>
       <p class="tag">Chạy thêm song song, không thay thế, không ảnh hưởng ScriptPlan thật.</p>
       <ol>
-        <li>Fact Sheet → Content Analysis → Candidate Story Structures → Select Best Structure → Map Facts to Roles → constraints → duration cutting</li>
+        <li>Fact Sheet → Content Analysis → Candidate Story Structures → Select Best Structure → Map Facts to Roles → constraints → duration <em>estimate</em> (không cắt)</li>
         <li>Ghi vào bảng/collection <strong>riêng</strong> (đề xuất: <code>story_structure_previews</code>), không ghi đè <code>script_plans</code></li>
       </ol>
       <p class="foot">Kết quả chỉ dùng để review/so sánh chất lượng — chưa có gì trong luồng video generation đọc từ đây.</p>
@@ -403,7 +403,7 @@
 
   <figure class="diagram">
     <div class="scroll">
-<svg viewBox="0 0 1320 2040" role="img" aria-label="Sơ đồ đề xuất thiết kế lại: Fact Sheet qua FactRelevanceFilter (không đổi), sau đó phần main_event scoring và key_details/explanation split cũ bị loại bỏ, thay bằng bốn bước mới: Content Analysis, Candidate Story Structures, Select Best Structure, Map Facts to Roles. Song song xử lý conflicts/unknowns/timeline không đổi. Template/Duration Constraints và bước cắt ngân sách thời lượng thay đổi từ lấp đầy cố định sang ràng buộc theo nội dung, cắt fact giá trị thấp nhất trước bất kể section. Closing và ScriptPlan output không đổi.">
+<svg viewBox="0 0 1320 2040" role="img" aria-label="Sơ đồ đề xuất thiết kế lại: Fact Sheet qua FactRelevanceFilter (không đổi), sau đó phần main_event scoring và key_details/explanation split cũ bị loại bỏ, thay bằng bốn bước mới: Content Analysis, Candidate Story Structures, Select Best Structure, Map Facts to Roles. Song song xử lý conflicts/unknowns/timeline không đổi. Template/Duration Constraints bỏ giới hạn số lượng fact; bước cuối không còn cắt fact nào vì thời lượng, chỉ ước tính estimated_seconds để tham khảo. Closing và ScriptPlan output không đổi.">
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="currentColor"></path>
@@ -483,9 +483,10 @@
     <rect x="160" y="880" width="560" height="100" rx="10" fill="var(--new-soft)" stroke="var(--new)"></rect>
     <text x="710" y="898" text-anchor="end" font-size="10" font-weight="700" fill="var(--new)">MỚI</text>
     <text class="step-keyword" x="176" y="898" font-size="10">(đề xuất) fact_role_mapper.py</text>
-    <text x="440" y="921" text-anchor="middle" font-size="17" font-weight="600" fill="var(--new)">Map Facts to Roles</text>
-    <text class="detail" x="440" y="944" text-anchor="middle" font-size="12">Chỉ SAU KHI chọn cấu trúc mới gán fact vào từng vai trò của cấu trúc đó (lõi, hỗ trợ, hệ quả...)</text>
-    <text class="detail" x="440" y="962" text-anchor="middle" font-size="10.5" fill="var(--ink-muted)">sentence_raw vẫn verbatim -- không viết lại, không diễn giải thêm</text>
+    <text x="440" y="918" text-anchor="middle" font-size="16.5" font-weight="600" fill="var(--new)">Map Facts to Roles</text>
+    <text class="detail" x="440" y="937" text-anchor="middle" font-size="11.5">Chỉ SAU KHI chọn cấu trúc mới gán fact vào từng vai trò (lõi, hành động, hệ quả...)</text>
+    <text class="detail" x="440" y="953" text-anchor="middle" font-size="11" font-weight="600">Vai trò nội dung (problem/action/impact/significance) giữ TOÀN BỘ fact phù hợp -- không chỉ 1</text>
+    <text class="detail" x="440" y="969" text-anchor="middle" font-size="10" fill="var(--ink-muted)">sentence_raw vẫn verbatim -- không viết lại, không diễn giải thêm</text>
   </g>
   <line x1="440" y1="980" x2="440" y2="1010" stroke="var(--filter)" stroke-width="2" marker-end="url(#arrow)"></line>
   <text class="arrow-label" x="620" y="1002" text-anchor="middle" font-size="11" fill="var(--ink-muted)">(song song, không đổi)</text>
@@ -533,16 +534,16 @@
   </g>
   <line x1="440" y1="1380" x2="440" y2="1410" stroke="var(--select)" stroke-width="2" marker-end="url(#arrow)"></line>
 
-  <!-- 10. Duration cutting (CHANGED) -->
+  <!-- 10. Duration estimate, no cutting (CHANGED) -->
   <g>
-    <rect x="160" y="1410" width="560" height="150" rx="10" fill="var(--select-soft)" stroke="var(--select)"></rect>
-    <text x="710" y="1428" text-anchor="end" font-size="10" font-weight="700" fill="var(--filter)">THAY ĐỔI</text>
-    <text class="step-keyword" x="176" y="1428" font-size="10">ScriptPlanner._fit_duration_budget() (đề xuất sửa)</text>
-    <text x="440" y="1451" text-anchor="middle" font-size="16.5" font-weight="600">Cắt theo ngân sách thời lượng</text>
-    <text class="detail del" x="440" y="1474" text-anchor="middle" font-size="11.5" fill="var(--fail)">cắt theo thứ tự section cố định: timeline → unknown → ... → key_details</text>
-    <text class="detail" x="440" y="1494" text-anchor="middle" font-size="12" font-weight="600">→ cắt fact có giá trị/liên quan THẤP NHẤT trước, bất kể thuộc role/section nào</text>
-    <text class="detail" x="440" y="1514" text-anchor="middle" font-size="11.5" fill="var(--ink-muted)">Ngưỡng vẫn = max_seconds × words_per_second -- ràng buộc cứng, không đổi</text>
-    <text class="detail" x="440" y="1534" text-anchor="middle" font-size="12" font-weight="600">main_event / lõi câu chuyện luôn được bảo vệ, không bao giờ bị cắt (không đổi)</text>
+    <rect x="160" y="1410" width="560" height="150" rx="10" fill="var(--new-soft)" stroke="var(--new)"></rect>
+    <text x="710" y="1428" text-anchor="end" font-size="10" font-weight="700" fill="var(--new)">THAY ĐỔI</text>
+    <text class="step-keyword" x="176" y="1428" font-size="10">story_structure_builder.py · _estimate_duration()</text>
+    <text x="440" y="1451" text-anchor="middle" font-size="16.5" font-weight="600" fill="var(--new)">Ước tính thời lượng — KHÔNG cắt</text>
+    <text class="detail del" x="440" y="1474" text-anchor="middle" font-size="11.5" fill="var(--fail)">cắt theo thứ tự section cố định, hoặc cắt fact giá trị thấp nhất -- cả hai đều bị bỏ</text>
+    <text class="detail" x="440" y="1494" text-anchor="middle" font-size="12" font-weight="600">→ giữ NGUYÊN mọi fact đã map vào role; không fact nào bị xoá vì thời lượng</text>
+    <text class="detail" x="440" y="1514" text-anchor="middle" font-size="11.5" fill="var(--ink-muted)">estimated_seconds vs preferred/max_seconds chỉ để BÁO CÁO cho writer/Vimo AI tự cân đối nhịp đọc</text>
+    <text class="detail" x="440" y="1534" text-anchor="middle" font-size="12" font-weight="600">Ưu tiên: nội dung đầy đủ, mạch lạc &gt; vừa khít một con số thời lượng</text>
   </g>
   <line x1="440" y1="1560" x2="440" y2="1600" stroke="var(--assemble)" stroke-width="2" marker-end="url(#arrow)"></line>
 
@@ -630,20 +631,20 @@
     <article class="step is-new">
       <span class="step-number">5</span>
       <h3>Map Facts to Roles <span class="badge-new">MỚI</span></h3>
-      <p>Chỉ sau khi đã chọn cấu trúc mới gán từng fact vào đúng vai trò/section của cấu trúc đó. <code>sentence_raw</code> vẫn verbatim từ Fact Sheet, không viết lại, không diễn giải.</p>
+      <p>Chỉ sau khi đã chọn cấu trúc mới gán từng fact vào đúng vai trò/section của cấu trúc đó. Vai trò neo (core_event/headline_fact/latest_development) giữ đúng 1 fact trung tâm, nhưng vai trò nội dung (<code>problem</code>/<code>action</code>/<code>impact</code>/<code>significance</code>) giữ <strong>mọi</strong> fact đủ điều kiện, xếp theo priority.score — video có nhiều chi tiết cụ thể để kể, không chỉ 1 ví dụ đại diện mỗi loại. <code>sentence_raw</code> vẫn verbatim từ Fact Sheet, không viết lại, không diễn giải.</p>
       <p class="state"><strong>Song song</strong><br>Conflicts/Unknowns/Timeline — không đổi</p>
     </article>
     <article class="step is-changed">
       <span class="step-number">6</span>
       <h3>Template / Duration Constraints <span class="badge-changed">THAY ĐỔI</span></h3>
-      <p><span class="deleted">Cũ: max_items là mục tiêu phải lấp đầy (promote 4 single-source, cap 6 supporting).</span> Mới: template/category chỉ định nghĩa <strong>trần</strong> (giới hạn tối đa) và các cấu trúc khả dĩ — số fact thực tế mỗi vai trò do bước Map Facts to Roles quyết định theo nội dung, không bị ép lấp cho đủ.</p>
-      <p class="state"><strong>Không đổi</strong><br>nguồn cấu hình duration (short-news/long-news + category overlay)</p>
+      <p><span class="deleted">Cũ: max_items là mục tiêu phải lấp đầy (promote 4 single-source, cap 6 supporting).</span> Mới: template/category chỉ còn định nghĩa các cấu trúc khả dĩ — <strong>không còn giới hạn số lượng fact nào nữa</strong>, kể cả dạng "trần". Số fact thực tế mỗi vai trò do Map Facts to Roles quyết định hoàn toàn theo nội dung (content-value + liên quan đến fact lõi).</p>
+      <p class="state"><strong>Không đổi</strong><br>nguồn cấu hình duration (short-news/long-news + category overlay) -- chỉ dùng để ước tính, không dùng để giới hạn</p>
     </article>
     <article class="step is-changed">
       <span class="step-number">7</span>
-      <h3>Cắt theo ngân sách thời lượng <span class="badge-changed">THAY ĐỔI</span></h3>
-      <p><span class="deleted">Cũ: cắt theo thứ tự section cố định (timeline → unknown → conflicting_information → explanation → key_details), bất kể fact trong đó có giá trị hay không.</span> Mới: cắt fact có giá trị/liên quan <strong>thấp nhất</strong> trước, bất kể nó thuộc role/section nào. main_event/lõi câu chuyện luôn được bảo vệ — nguyên tắc này không đổi.</p>
-      <p class="state"><strong>Ngưỡng</strong><br>max_seconds × words_per_second (không đổi)</p>
+      <h3>Ước tính thời lượng — không cắt <span class="badge-changed">THAY ĐỔI</span></h3>
+      <p><span class="deleted">Cũ: cắt theo thứ tự section cố định (timeline → unknown → conflicting_information → explanation → key_details), bất kể fact trong đó có giá trị hay không. Bản nháp trước của thiết kế này cũng từng đổi thành "cắt fact giá trị thấp nhất trước" -- vẫn là cắt.</span> Mới: <strong>không cắt fact nào cả</strong>. Giữ đủ nội dung để câu chuyện mạch lạc, có ý nghĩa quan trọng hơn việc vừa khít một con số thời lượng. <code>estimated_seconds</code> và <code>exceeds_max</code> chỉ là thông tin báo cáo cho writer/Vimo AI tự cân đối nhịp đọc — không phải điều kiện loại fact.</p>
+      <p class="state"><strong>Ngưỡng</strong><br>chỉ để tham khảo, không còn là filter</p>
     </article>
     <article class="step">
       <span class="step-number">8</span>
@@ -660,8 +661,8 @@
       <p>Một template (short-news/long-news) có thể cho ra NHIỀU cấu trúc ứng viên khác nhau tùy nội dung cluster — cấu trúc nào được chọn phụ thuộc vào facts, không phải vào việc đang dùng template nào.</p>
     </div>
     <div class="note new">
-      <h3>"Cắt theo giá trị thấp nhất" cần một thước đo giá trị/liên quan</h3>
-      <p>Thay thứ tự section cố định bằng "giá trị/liên quan thấp nhất trước" đòi hỏi một tín hiệu so sánh được giữa các fact khác role — đây là phần cần thiết kế kỹ khi implement, chưa có trong spec này.</p>
+      <h3>Ưu tiên cao nhất: giữ nội dung, không cắt vì thời lượng</h3>
+      <p>Đây là nguyên tắc cốt lõi của thiết kế mới, không phải chi tiết phụ: một fact đã qua content-value gate và được xác định liên quan đến fact lõi thì <strong>luôn được giữ</strong>, dù tổng thời lượng vượt <code>max_seconds</code> của template. Không có khái niệm "cắt fact giá trị thấp nhất" hay "cắt theo section" trong thiết kế cuối cùng — cả hai cách tiếp cận đó đều bị loại bỏ vì vẫn là giới hạn nội dung. Thời lượng ước tính chỉ để writer/Vimo AI tham khảo khi cân đối nhịp đọc.</p>
     </div>
     <div class="note filter">
       <h3>Fact Sheet, certainty, conflict/unknown: không đổi</h3>
