@@ -120,8 +120,6 @@ function ChannelPicker({
   )
 }
 
-const VIDEO_DONE_STATUSES: VideoJob['status'][] = ['VIDEO_READY', 'UPLOADING', 'UPLOAD_FAILED', 'PUBLISHED']
-
 export default function VideoPipeline({
   clusterId,
   videoJob,
@@ -135,7 +133,14 @@ export default function VideoPipeline({
   const [generatedScript, setGeneratedScript] = useState<GeneratedVideoScript | null>(null)
   const [scriptError, setScriptError] = useState<string | null>(null)
   const [, setTemplateId] = useState('short-news')
+  // `status` is a legacy alias, still accurate for the DRAFT/upload states
+  // (see backend VideoJobRepository) -- script_status/video_status are the
+  // source of truth for script and video progress specifically, since a
+  // script-generation failure and a render failure are different problems
+  // that used to both collapse into the same VIDEO_FAILED status.
   const status = videoJob?.status
+  const scriptStatus = videoJob?.script_status
+  const videoStatus = videoJob?.video_status
 
   // Default to whichever template this cluster's existing draft/job
   // already used, instead of silently resetting the dropdown to
@@ -144,9 +149,12 @@ export default function VideoPipeline({
     if (videoJob?.template_id) setTemplateId(videoJob.template_id)
   }, [videoJob?.template_id])
   const hasPreview = Boolean(videoJob?.story_plan_preview)
-  const videoDone = status !== undefined && VIDEO_DONE_STATUSES.includes(status)
-  const videoInProgress = status === 'GENERATING'
-  const videoBroke = status === 'VIDEO_FAILED'
+  const scriptGenerating = scriptStatus === 'GENERATING'
+  const scriptReady = scriptStatus === 'READY_FOR_REVIEW'
+  const scriptFailed = scriptStatus === 'FAILED'
+  const videoRendering = videoStatus === 'RENDERING'
+  const videoReady = videoStatus === 'READY'
+  const videoFailed = videoStatus === 'FAILED'
 
   useEffect(() => {
     // A script exists as soon as SCRIPT_GENERATION has succeeded, which
@@ -170,8 +178,21 @@ export default function VideoPipeline({
       <LayerCard
         step={6}
         title="Video Generation"
-        badgeLabel={videoDone ? 'READY' : status === 'SCRIPT_READY' ? 'REVIEW SCRIPT' : videoInProgress ? 'GENERATING' : videoBroke ? 'FAILED' : hasPreview ? 'INPUT READY' : 'PENDING'}
-        badgeTone={videoDone ? 'green' : status === 'SCRIPT_READY' ? 'amber' : videoInProgress ? 'blue' : videoBroke ? 'red' : 'gray'}
+        badgeLabel={
+          videoReady ? 'READY'
+            : videoFailed ? 'RENDER FAILED'
+            : videoRendering ? 'RENDERING'
+            : scriptFailed ? 'SCRIPT FAILED'
+            : scriptReady ? 'REVIEW SCRIPT'
+            : scriptGenerating ? 'GENERATING SCRIPT'
+            : hasPreview ? 'INPUT READY' : 'PENDING'
+        }
+        badgeTone={
+          videoReady ? 'green'
+            : videoFailed || scriptFailed ? 'red'
+            : videoRendering || scriptGenerating ? 'blue'
+            : scriptReady ? 'amber' : 'gray'
+        }
       >
         <div className="mb-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
           <strong>Lịch sử:</strong> {videoJob?.story_generation_count ?? 0} story · {videoJob?.script_generation_count ?? 0} script · {videoJob?.video_generation_count ?? 0} video
@@ -181,7 +202,7 @@ export default function VideoPipeline({
         </div>
         <div className="grid gap-2 lg:grid-cols-2">
 
-          <div className={`rounded-lg border p-4 ${status === 'SCRIPT_READY' ? 'border-amber-300 bg-amber-50' : 'border-gray-200'}`}>
+          <div className={`rounded-lg border p-4 ${scriptReady ? 'border-amber-300 bg-amber-50' : scriptFailed ? 'border-red-300 bg-red-50' : 'border-gray-200'}`}>
             <p className="text-xs font-semibold uppercase text-gray-500">2. Script Generation & Review</p>
             {status === undefined ? (
               <p className="mt-2 text-xs text-gray-400">Cần tạo và review Vimo input trước.</p>
@@ -195,11 +216,18 @@ export default function VideoPipeline({
                   onRun={() => createVideo(clusterId).then(onChanged)}
                 />
               </div>
-            ) : videoInProgress && videoJob?.current_stage === 'SCRIPT_GENERATION' ? (
+            ) : scriptGenerating ? (
               <p className="mt-2 text-sm text-blue-700">Vimo đang tạo và kiểm tra grounding của script…</p>
+            ) : scriptFailed ? (
+              <div className="mt-2">
+                <p className="text-sm text-red-600">{videoJob?.script_error_message ?? 'Tạo script thất bại.'}</p>
+                {videoJob?.current_stage && (
+                  <ActionButton className="mt-3" label={`Retry ${videoJob.current_stage}`} pendingLabel="Đang retry…" onRun={() => retryVideo(clusterId).then(onChanged)} />
+                )}
+              </div>
             ) : (
               <div className="mt-2">
-                {status === 'SCRIPT_READY' ? (
+                {scriptReady ? (
                   <p className="text-sm font-medium text-amber-800">Pipeline đang dừng, chưa tốn chi phí ảnh/TTS/render.</p>
                 ) : (
                   <p className="text-sm text-green-700">Script đã được duyệt.</p>
@@ -234,23 +262,23 @@ export default function VideoPipeline({
                     Tạo video chi tiết
                   </Link>
                 )}
-                {status === 'SCRIPT_READY' && (
+                {scriptReady && (
                   <ActionButton className="mt-3" label="Duyệt Script & Tạo Video" pendingLabel="Đang duyệt…" onRun={() => approveVideoScript(clusterId).then(onChanged)} />
                 )}
               </div>
             )}
           </div>
 
-          <div className={`rounded-lg border p-4 ${videoDone ? 'border-green-200 bg-green-50/40' : 'border-gray-200'}`}>
+          <div className={`rounded-lg border p-4 ${videoReady ? 'border-green-200 bg-green-50/40' : videoFailed ? 'border-red-300 bg-red-50' : 'border-gray-200'}`}>
             <p className="text-xs font-semibold uppercase text-gray-500">3. Render & validate</p>
-            {videoInProgress && videoJob?.current_stage !== 'SCRIPT_GENERATION' ? (
+            {videoRendering ? (
               <p className="mt-2 text-sm text-blue-700">Đang chạy: <strong>{videoJob?.current_stage ?? '...'}</strong></p>
-            ) : videoBroke && videoJob ? (
+            ) : videoFailed && videoJob ? (
               <div className="mt-2">
-                <p className="text-sm text-red-600">{videoJob.error_message ?? 'Pipeline thất bại.'}</p>
+                <p className="text-sm text-red-600">{videoJob.video_error_message ?? 'Render thất bại.'}</p>
                 {videoJob.current_stage && <ActionButton className="mt-3" label={`Retry ${videoJob.current_stage}`} pendingLabel="Đang retry…" onRun={() => retryVideo(clusterId).then(onChanged)} />}
               </div>
-            ) : videoDone ? (
+            ) : videoReady ? (
               <div className="mt-2">
                 <p className="text-sm text-green-700">Video đã sẵn sàng ({videoJob?.duration_seconds ? Math.round(videoJob.duration_seconds) : '?'}s).</p>
                 {/* eslint-disable-next-line jsx-a11y/media-has-caption -- generated narration has no separate caption track yet */}
@@ -282,7 +310,7 @@ export default function VideoPipeline({
         badgeLabel={status === 'PUBLISHED' ? 'PUBLISHED' : status === 'UPLOADING' ? 'UPLOADING' : status === 'UPLOAD_FAILED' ? 'FAILED' : 'PENDING'}
         badgeTone={status === 'PUBLISHED' ? 'green' : status === 'UPLOADING' ? 'blue' : status === 'UPLOAD_FAILED' ? 'red' : 'gray'}
       >
-        {status === 'VIDEO_READY' ? (
+        {videoReady ? (
           <ChannelPicker label="Upload" onUpload={(platform, channelId) => uploadVideo(clusterId, platform, channelId).then(onChanged)} />
         ) : status === 'UPLOADING' ? (
           <p className="text-sm text-gray-600">

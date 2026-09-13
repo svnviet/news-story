@@ -1,9 +1,29 @@
 import uuid
 from datetime import datetime, timezone
 
+# Stages vimo-ai reports before script approval (see clients/dto/vimo.py's
+# PipelineStage literal) -- only SCRIPT_GENERATION belongs to the script
+# phase; everything from IMAGE_MAPPING onward is video-phase. Duplicated
+# here rather than imported so this stays a pure data-layer module with no
+# dependency on the HTTP client layer.
+SCRIPT_PHASE_STAGES = {"SCRIPT_GENERATION"}
+
 
 class VideoJobRepository:
-    """Current cluster state plus append-only story/video generation history."""
+    """Current cluster state plus append-only story/video generation history.
+
+    story/script/video are tracked as independent dimensions (script_status,
+    video_status) rather than one overloaded `status` string -- a script-
+    generation failure and a render failure are different problems with
+    different recovery paths, and conflating them as "VIDEO_FAILED" either
+    way was actively misleading (a cluster that never got past
+    SCRIPT_GENERATION showed the same status as one whose render crashed).
+    `status`/`error_message`/`failed_at` are kept as a legacy alias --
+    always mirroring the current script/video state -- since upload/publish
+    code paths (mark_uploading, resume_pending, dashboard joins, etc.) still
+    read them and splitting those out is a separate, lower-value change
+    (published already has its own clean per-platform model, see
+    ClusterPublicationRepository)."""
 
     def __init__(self, db):
         # Compatibility projection consumed by the existing dashboard/UI.
@@ -27,7 +47,46 @@ class VideoJobRepository:
             job["video_generation_count"] = self.videos.count_documents(
                 {"cluster_id": cluster_id}
             )
+            job["phase"] = self._derive_phase(job)
         return job
+
+    @staticmethod
+    def _derive_phase(job):
+        """One human-facing label collapsing script_status/video_status (and
+        the still-legacy upload/publish status) into a single value for
+        simple UI badges -- computed fresh every read, never stored, so it
+        can't drift from the fields it's derived from.
+
+        Falls back to the legacy `status` wherever the new field is missing
+        (a doc from before script_status/video_status existed, sitting idle
+        with no new write yet to backfill them) -- imprecise for a legacy
+        VIDEO_FAILED doc (can't tell script- from video-phase failure after
+        the fact without the stage that was recorded at the time), but
+        strictly better than mislabeling every such doc as "draft"."""
+        legacy_status = job.get("status")
+        if legacy_status == "PUBLISHED":
+            return "published"
+        if legacy_status == "UPLOAD_FAILED":
+            return "upload_failed"
+        if legacy_status == "UPLOADING":
+            return "uploading"
+        video_status = job.get("video_status")
+        if video_status == "FAILED" or (video_status is None and legacy_status == "VIDEO_FAILED"):
+            return "video_failed"
+        if video_status == "READY" or (video_status is None and legacy_status == "VIDEO_READY"):
+            return "video_ready"
+        if video_status == "RENDERING":
+            return "video_rendering"
+        script_status = job.get("script_status")
+        if script_status == "FAILED":
+            return "script_failed"
+        if script_status == "APPROVED":
+            return "video_rendering"
+        if script_status == "READY_FOR_REVIEW" or (script_status is None and legacy_status == "SCRIPT_READY"):
+            return "script_review"
+        if script_status == "GENERATING" or (script_status is None and legacy_status == "GENERATING"):
+            return "script_generating"
+        return "draft"
 
     def history(self, cluster_id):
         return {
@@ -109,6 +168,8 @@ class VideoJobRepository:
                 "story_generation_id": story_generation_id,
                 "vimo_project_id": project_id,
                 "status": "GENERATING",
+                "script_status": "GENERATING",
+                "video_status": "NOT_STARTED",
                 "story_plan_snapshot": story_plan_preview,
                 "status_history": [{"status": "GENERATING", "at": now}],
                 "created_at": now,
@@ -134,6 +195,24 @@ class VideoJobRepository:
                 "error_message": None,
                 "youtube_url": None,
                 "upload_status": None,
+                # A genuinely new submission -- the one point where video_status
+                # (and any output from a prior generation) actually resets.
+                # Retries/re-renders within a generation must NOT hit this path,
+                # or a video-only retry would wipe a still-valid video_uri from
+                # earlier in the same generation (see mark_retrying).
+                "script_status": "GENERATING",
+                "video_status": "NOT_STARTED",
+                "script_ready_at": None,
+                "script_approved_at": None,
+                "script_failed_at": None,
+                "script_error_message": None,
+                "video_uri": None,
+                "video_checksum": None,
+                "video_file_size": None,
+                "duration_seconds": None,
+                "completed_at": None,
+                "video_failed_at": None,
+                "video_error_message": None,
             },
         )
         return job
@@ -179,6 +258,9 @@ class VideoJobRepository:
                 "video_file_size": output["fileSize"],
                 "duration_seconds": output["durationMs"] / 1000,
                 "completed_at": now,
+                "video_status": "READY",
+                "video_failed_at": None,
+                "video_error_message": None,
             },
             video_generation_id,
             "VIDEO_READY",
@@ -187,9 +269,32 @@ class VideoJobRepository:
     def mark_script_ready(self, cluster_id, video_generation_id=None):
         return self._set_video(
             cluster_id,
-            {"error_message": None, "script_ready_at": self._now()},
+            {
+                "error_message": None,
+                "script_ready_at": self._now(),
+                "script_status": "READY_FOR_REVIEW",
+                "script_error_message": None,
+            },
             video_generation_id,
             "SCRIPT_READY",
+        )
+
+    def mark_script_approved(self, cluster_id, video_generation_id=None):
+        """Script approved (human or auto_publish's auto-approve) -- video
+        rendering is about to start. Distinct from mark_retrying (re-render
+        of an already-approved script, e.g. render-assemble after swapping
+        images) so script_status correctly stays APPROVED across a later
+        video-only retry instead of bouncing back through GENERATING."""
+        return self._set_video(
+            cluster_id,
+            {
+                "error_message": None,
+                "script_approved_at": self._now(),
+                "script_status": "APPROVED",
+                "video_status": "RENDERING",
+            },
+            video_generation_id,
+            "GENERATING",
         )
 
     def record_rendered_image_mapping(self, cluster_id, mapping_signature, video_generation_id=None):
@@ -203,16 +308,56 @@ class VideoJobRepository:
             video_generation_id,
         )
 
-    def mark_video_failed(self, cluster_id, error_message, video_generation_id=None):
-        return self._set_video(
-            cluster_id,
-            {"error_message": error_message, "failed_at": self._now()},
-            video_generation_id,
-            "VIDEO_FAILED",
-        )
+    def mark_video_failed(self, cluster_id, error_message, video_generation_id=None, stage=None):
+        """stage: the vimo-ai PipelineStage that failed (e.g. from the poll
+        response's current_stage), used to route the failure onto
+        script_status vs video_status instead of the old single VIDEO_FAILED
+        catch-all -- a SCRIPT_GENERATION failure before any render work
+        started is a different problem than a render crash. Falls back to
+        this job's own last-known current_stage when not given (e.g. an
+        exception during polling, with no fresh project response to read a
+        stage from); a job that never even got that far defaults to the
+        script phase, since nothing beyond submission ever happened."""
+        now = self._now()
+        if stage is None:
+            current = self.collection.find_one({"cluster_id": cluster_id}) or {}
+            stage = current.get("current_stage")
+        changes = {"error_message": error_message, "failed_at": now}
+        if stage is None or stage in SCRIPT_PHASE_STAGES:
+            changes.update(
+                {
+                    "script_status": "FAILED",
+                    "script_failed_at": now,
+                    "script_error_message": error_message,
+                }
+            )
+        else:
+            changes.update(
+                {
+                    "video_status": "FAILED",
+                    "video_failed_at": now,
+                    "video_error_message": error_message,
+                }
+            )
+        return self._set_video(cluster_id, changes, video_generation_id, "VIDEO_FAILED")
 
     def mark_retrying(self, cluster_id):
-        return self._set_video(cluster_id, {"error_message": None}, status="GENERATING")
+        """Resumes rendering within the current generation (render-assemble
+        after swapping images, or /video/retry/rebuild) -- does not touch
+        script_status, since the script itself isn't being redone. video_uri
+        from a still-valid prior render in this same generation is left
+        alone until a new render either succeeds (mark_video_ready) or fails
+        (mark_video_failed) -- only a genuinely new submission (set_generating)
+        clears it."""
+        return self._set_video(
+            cluster_id,
+            {
+                "error_message": None,
+                "video_status": "RENDERING",
+                "video_error_message": None,
+            },
+            status="GENERATING",
+        )
 
     def mark_uploading(self, cluster_id):
         return self._set_video(cluster_id, {"error_message": None}, status="UPLOADING")

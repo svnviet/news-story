@@ -210,6 +210,7 @@ class VideoPublishService:
                     cluster_id,
                     project.get("failure_message") or f"status={project['status']}",
                     video_generation_id,
+                    stage=project.get("current_stage"),
                 )
         except Exception as exc:
             self.jobs.mark_video_failed(cluster_id, str(exc), video_generation_id)
@@ -284,9 +285,13 @@ class VideoPublishService:
         """Old vs. new candidate images per scene, for the "Tạo video chi
         tiết" manual review page. current_image comes from the latest
         media plan's own scene assignment -- None when that scene only has
-        a generated text-card fallback (asset.originalUrl unset; storageUri
-        is a local render-input path, never browser-servable, so it's
-        deliberately not used here). candidates come from vimo-ai's
+        a generated text-card fallback (asset.storageUri unset). vimo-ai's
+        MediaPlan.assets stores each downloaded image's URL under
+        storageUri (an S3-compatible object URL, browser-servable -- see
+        vimo-ai's media.controller.ts's media() query); this used to read
+        a nonexistent "originalUrl" field instead, so current_image always
+        came back None regardless of what IMAGE_ACQUISITION actually
+        assigned. candidates come from vimo-ai's
         search-only image-search endpoint, independent of whatever
         IMAGE_ACQUISITION already picked -- cached in image_candidates
         after the first call per vimo_project_id so reopening/reloading
@@ -323,9 +328,9 @@ class VideoPublishService:
         for assignment in (media_plan or {}).get("assignments") or []:
             asset = assignment.get("asset") or {}
             scene_id = (assignment.get("scene") or {}).get("sceneId")
-            if scene_id and asset.get("originalUrl"):
+            if scene_id and asset.get("storageUri"):
                 current_by_scene[scene_id] = {
-                    "url": asset["originalUrl"],
+                    "url": asset["storageUri"],
                     "provider": asset.get("provider"),
                     "source_article_url": asset.get("sourceArticleUrl"),
                     "license_status": asset.get("licenseStatus"),
@@ -479,7 +484,14 @@ class VideoPublishService:
             raise VideoNotReady("Video project not found")
         if not job.get("script_snapshot"):
             raise VideoNotReady("Generated script not ready")
-        if job.get("status") in ("GENERATING", "UPLOADING"):
+        if (
+            job.get("script_status") == "GENERATING"
+            or job.get("video_status") == "RENDERING"
+            # Legacy fallback for a job predating script_status/video_status
+            # (still just "GENERATING" either way) that hasn't had a new
+            # write to backfill them yet.
+            or job.get("status") in ("GENERATING", "UPLOADING")
+        ):
             raise VideoNotReady("A generation or upload is already in progress")
         mappings = self.script_image_mappings.list_for_project(job["vimo_project_id"])
         if not mappings:
@@ -538,9 +550,13 @@ class VideoPublishService:
 
     def _approve(self, cluster_id, *, continue_inline):
         job = self.jobs.get(cluster_id)
+        # OR'd against the legacy status too: a job already sitting at
+        # SCRIPT_READY from before script_status existed hasn't been
+        # touched by any new write yet, so script_status would be missing
+        # on it until this deploy's dual-write naturally backfills it.
         if (
             not job
-            or job.get("status") != "SCRIPT_READY"
+            or (job.get("script_status") != "READY_FOR_REVIEW" and job.get("status") != "SCRIPT_READY")
             or not job.get("vimo_project_id")
         ):
             raise VideoNotReady("Script is not ready for approval")
@@ -549,7 +565,7 @@ class VideoPublishService:
             project_id,
             idempotency_key=f"story-intelligence:approve-script:{project_id}:{uuid.uuid4()}",
         )
-        self.jobs.mark_retrying(cluster_id)
+        self.jobs.mark_script_approved(cluster_id)
         video_generation_id = job.get("video_generation_id")
         if continue_inline:
             # Already running inside the poll thread's own call stack --
@@ -582,7 +598,12 @@ class VideoPublishService:
                 f"Only {sorted(self.SUPPORTED_UPLOAD_PLATFORMS)} works today."
             )
         job = self.jobs.get(cluster_id)
-        if not job or job.get("status") not in ("VIDEO_READY", "UPLOAD_FAILED"):
+        # OR'd against legacy status: a job already VIDEO_READY from before
+        # video_status existed hasn't had a new write to backfill it yet.
+        if not job or (
+            job.get("video_status") != "READY"
+            and job.get("status") not in ("VIDEO_READY", "UPLOAD_FAILED")
+        ):
             raise VideoNotReady("Video not ready to upload")
         cluster = self.pipeline.clusters.get(cluster_id) or {}
         headline = (cluster.get("canonical_title") or "Untitled")[:100]

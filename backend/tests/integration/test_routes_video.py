@@ -574,17 +574,17 @@ def test_get_image_candidates_merges_current_and_search_results(monkeypatch):
             {
                 "scene": {"sceneId": "scene_01"},
                 "asset": {
-                    "originalUrl": "https://old.example/scene1.jpg",
+                    "storageUri": "https://old.example/scene1.jpg",
                     "provider": "google-custom-search",
                     "sourceArticleUrl": "https://source.example/1",
                     "licenseStatus": "unknown",
                 },
             },
-            # scene_02 has no originalUrl -- a generated text-card fallback,
+            # scene_02 has no storageUri -- a generated text-card fallback,
             # so it must not appear as a current_image.
             {
                 "scene": {"sceneId": "scene_02"},
-                "asset": {"originalUrl": None, "provider": "generated_information_card"},
+                "asset": {"storageUri": None, "provider": "generated_information_card"},
             },
         ]
     }

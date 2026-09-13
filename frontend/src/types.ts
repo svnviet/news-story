@@ -221,6 +221,29 @@ export interface StageRun {
 
 export type VideoJobStatus = 'DRAFT' | 'GENERATING' | 'SCRIPT_READY' | 'VIDEO_READY' | 'VIDEO_FAILED' | 'UPLOADING' | 'UPLOAD_FAILED' | 'PUBLISHED'
 
+// script/video are independent dimensions, not folded into VideoJobStatus --
+// a script-generation failure and a render failure are different problems.
+// `status` above is kept as a legacy alias (still always populated) for
+// upload/publish-related reads that haven't moved to script_status/
+// video_status yet -- see backend's VideoJobRepository docstring.
+export type ScriptStatus = 'NOT_STARTED' | 'GENERATING' | 'READY_FOR_REVIEW' | 'APPROVED' | 'FAILED'
+export type VideoStatus = 'NOT_STARTED' | 'RENDERING' | 'READY' | 'FAILED'
+
+// One human-facing label collapsing script_status/video_status/upload
+// status into a single value for simple UI badges -- computed server-side
+// on every read (VideoJobRepository._derive_phase), never stored.
+export type VideoJobPhase =
+  | 'draft'
+  | 'script_generating'
+  | 'script_review'
+  | 'script_failed'
+  | 'video_rendering'
+  | 'video_ready'
+  | 'video_failed'
+  | 'uploading'
+  | 'upload_failed'
+  | 'published'
+
 export interface StoryPlanFact {
   fact_id: string
   statement: string
@@ -265,6 +288,15 @@ export interface StoryPlanPreviewWrapper {
 export interface VideoJob {
   cluster_id: string
   status: VideoJobStatus
+  phase?: VideoJobPhase
+  script_status?: ScriptStatus
+  video_status?: VideoStatus
+  script_ready_at?: string | null
+  script_approved_at?: string | null
+  script_failed_at?: string | null
+  script_error_message?: string | null
+  video_failed_at?: string | null
+  video_error_message?: string | null
   story_generation_id?: string
   video_generation_id?: string
   story_generation_count?: number

@@ -166,7 +166,13 @@ class StructuredScript(StrictDto):
     version: int = Field(gt=0)
     language: Literal["vi-VN"]
     estimated_duration_seconds: float = Field(gt=0)
-    scenes: list[ScriptScene] = Field(min_length=1, max_length=10)
+    # No upper bound, same reasoning as ScriptScene.target_duration_seconds
+    # above: long-news (max_seconds=300) legitimately needs more than 10
+    # scenes at a realistic ~20s/scene pace, and vimo-ai itself has no such
+    # cap -- a max_length here only broke reading back a real script vimo-ai
+    # already generated and rendered fine, turning a display-layer bug into
+    # a hard 502 on /video/script for every dense long-form story.
+    scenes: list[ScriptScene] = Field(min_length=1)
 
 
 # POST /v1/media/image-search's own field names are camelCase (sceneId,

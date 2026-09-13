@@ -290,7 +290,7 @@ class AutoPublishWorker:
                 project_id,
                 idempotency_key=f"story-intelligence:auto:approve:{project_id}",
             )
-            self.jobs.mark_retrying(cluster_id)
+            self.jobs.mark_script_approved(cluster_id, video_generation_id)
         elif project["status"] in self.vimo_client.TERMINAL_STATUSES:
             # FAILED / CANCELLED / SCRIPT_REVIEW_REQUIRED -- none of these
             # can be driven further automatically.
@@ -298,6 +298,7 @@ class AutoPublishWorker:
                 cluster_id,
                 project.get("failure_message") or f"status={project['status']}",
                 video_generation_id,
+                stage=project.get("current_stage"),
             )
             self.slots.update(
                 slot["_id"],
@@ -315,7 +316,11 @@ class AutoPublishWorker:
             return  # another worker already started the upload for this slot
         cluster_id = claimed["cluster_id"]
         job = self.jobs.get(cluster_id)
-        if not job or job.get("status") != "VIDEO_READY":
+        # OR'd against legacy status: a job already VIDEO_READY from before
+        # video_status existed hasn't had a new write to backfill it yet.
+        if not job or (
+            job.get("video_status") != "READY" and job.get("status") != "VIDEO_READY"
+        ):
             self.slots.claim(slot["_id"], from_status="uploading", to_status="ready")
             return
         cluster = self.pipeline.clusters.get(cluster_id) or {}
