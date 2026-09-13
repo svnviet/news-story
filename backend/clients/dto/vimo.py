@@ -257,8 +257,8 @@ class ApproveScriptResponse(StrictDto):
     script_approved: Literal[True]
 
 
-# vimo-ai contract for the manual image-review hand-off, confirmed live
-# (POST /v1/video-projects/:id/render-assemble, resolution field included).
+# vimo-ai contract for the manual image-review hand-off
+# (POST /v1/video-projects/:id/render-assemble).
 class SceneImageMapping(StrictDto):
     scene_id: str = Field(pattern=r"^scene_\d{2}$")
     image_url: str = Field(min_length=1)
