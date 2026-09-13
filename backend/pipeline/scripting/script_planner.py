@@ -375,6 +375,11 @@ class ScriptPlanner:
                 "max_seconds": validator.max_seconds,
                 "recommended_seconds": recommended_seconds,
             },
+            # Optional {width, height, fps?} -- vimo-ai's default (vertical
+            # shorts) applies when a template doesn't set this. See
+            # story_plan.py::build_story_plan and clients/dto/vimo.py's
+            # CreateVideoProjectRequest.resolution.
+            "resolution": template.get("resolution"),
             "sections": sections,
             "excluded": excluded,
             "constraints": list(DEFAULT_CONSTRAINTS),

@@ -1,0 +1,371 @@
+<title>Video Job State Model</title>
+<style>
+  :root {
+    --bg: #f6f5f2;
+    --surface: #ffffff;
+    --ink: #201d1a;
+    --ink-muted: #6f6a62;
+    --border: #ded8cc;
+    --script: #2f5fa8;
+    --script-soft: #e7edf7;
+    --video: #a15a1f;
+    --video-soft: #f5e9dd;
+    --publish: #3c7a6c;
+    --publish-soft: #e4efec;
+    --success: #2f7d4f;
+    --success-soft: #e3f1e8;
+    --fail: #b23b3b;
+    --fail-soft: #f7e6e6;
+    --warn: #9a7a1f;
+    --warn-soft: #f5efdd;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #17160f;
+      --surface: #211f19;
+      --ink: #efece5;
+      --ink-muted: #a29b8c;
+      --border: #3a3529;
+      --script: #7ea3e0;
+      --script-soft: #202b3d;
+      --video: #dda05e;
+      --video-soft: #35281a;
+      --publish: #79c2b1;
+      --publish-soft: #1a2b27;
+      --success: #7ed2a0;
+      --success-soft: #17301f;
+      --fail: #e59090;
+      --fail-soft: #3a2222;
+      --warn: #e0c473;
+      --warn-soft: #362c17;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #17160f;
+    --surface: #211f19;
+    --ink: #efece5;
+    --ink-muted: #a29b8c;
+    --border: #3a3529;
+    --script: #7ea3e0;
+    --script-soft: #202b3d;
+    --video: #dda05e;
+    --video-soft: #35281a;
+    --publish: #79c2b1;
+    --publish-soft: #1a2b27;
+    --success: #7ed2a0;
+    --success-soft: #17301f;
+    --fail: #e59090;
+    --fail-soft: #3a2222;
+    --warn: #e0c473;
+    --warn-soft: #362c17;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: 'IBM Plex Sans', -apple-system, 'Segoe UI', sans-serif;
+    line-height: 1.55;
+  }
+  .page { max-width: 1180px; margin: 0 auto; padding: 48px 24px 80px; }
+  header.top {
+    display: flex; flex-direction: column; gap: 10px;
+    margin-bottom: 36px; padding-bottom: 24px; border-bottom: 1px solid var(--border);
+  }
+  .eyebrow {
+    font-family: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+    font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-muted);
+  }
+  h1 {
+    font-family: 'IBM Plex Mono', ui-monospace, monospace;
+    font-weight: 600; font-size: clamp(24px, 3.4vw, 32px); margin: 0; text-wrap: balance;
+  }
+  header.top p { margin: 0; max-width: 72ch; color: var(--ink-muted); font-size: 15px; }
+
+  h2 {
+    font-family: 'IBM Plex Mono', monospace; font-size: 15px; font-weight: 600;
+    letter-spacing: 0.02em; margin: 0 0 16px;
+  }
+  section { margin-bottom: 44px; }
+  section > p.lead { margin: -8px 0 20px; color: var(--ink-muted); font-size: 13.5px; max-width: 74ch; }
+
+  .dim-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 14px;
+  }
+  .dim-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent, var(--ink-muted));
+    border-radius: 8px; padding: 16px 18px;
+  }
+  .dim-card h3 {
+    margin: 0 0 4px; font-size: 14px; font-family: 'IBM Plex Mono', monospace; font-weight: 600;
+  }
+  .dim-card .where {
+    display: block; margin: 0 0 10px; font-size: 11.5px; color: var(--ink-muted);
+    font-family: 'IBM Plex Mono', monospace;
+  }
+  .dim-card p { margin: 0 0 10px; font-size: 13px; color: var(--ink-muted); }
+  .dim-card .values { display: flex; flex-wrap: wrap; gap: 6px; }
+  .dim-card.script { --accent: var(--script); }
+  .dim-card.video { --accent: var(--video); }
+  .dim-card.publish { --accent: var(--publish); }
+  .dim-card.skipped { --accent: var(--ink-muted); opacity: 0.75; }
+
+  .pill {
+    display: inline-block; padding: 3px 9px; border-radius: 999px;
+    font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 600;
+    border: 1px solid var(--border);
+  }
+  .pill.script { color: var(--script); background: var(--script-soft); border-color: transparent; }
+  .pill.video { color: var(--video); background: var(--video-soft); border-color: transparent; }
+  .pill.publish { color: var(--publish); background: var(--publish-soft); border-color: transparent; }
+  .pill.success { color: var(--success); background: var(--success-soft); border-color: transparent; }
+  .pill.fail { color: var(--fail); background: var(--fail-soft); border-color: transparent; }
+  .pill.warn { color: var(--warn); background: var(--warn-soft); border-color: transparent; }
+  .pill.muted { color: var(--ink-muted); background: transparent; }
+
+  table {
+    width: 100%; border-collapse: collapse; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+    font-size: 13px;
+  }
+  thead th {
+    text-align: left; font-family: 'IBM Plex Mono', monospace; font-size: 11.5px;
+    text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-muted);
+    background: var(--bg); padding: 10px 14px; border-bottom: 1px solid var(--border);
+  }
+  tbody td { padding: 10px 14px; border-top: 1px solid var(--border); vertical-align: top; }
+  tbody code { font-family: 'IBM Plex Mono', monospace; font-size: 12px; }
+
+  .steps {
+    border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--surface);
+  }
+  .step {
+    display: grid; grid-template-columns: 32px minmax(160px, 0.8fr) minmax(220px, 1.6fr) minmax(180px, 1fr);
+    gap: 14px; align-items: start; padding: 14px 18px; border-top: 1px solid var(--border);
+  }
+  .step:first-child { border-top: 0; }
+  .step-n {
+    display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+    color: var(--script); background: var(--script-soft); font: 600 12px 'IBM Plex Mono', monospace;
+  }
+  .step h3 { margin: 2px 0 0; font: 600 13px 'IBM Plex Mono', monospace; }
+  .step p, .step .state { margin: 0; font-size: 12.5px; color: var(--ink-muted); }
+  .step .state { padding-left: 10px; border-left: 2px solid var(--border); }
+  .step .state strong { color: var(--ink); font-family: 'IBM Plex Mono', monospace; font-size: 12px; display: block; }
+  .step.bad .step-n { color: var(--fail); background: var(--fail-soft); }
+  .step.good .step-n { color: var(--success); background: var(--success-soft); }
+  @media (max-width: 760px) {
+    .step { grid-template-columns: 26px 1fr; gap: 8px; }
+    .step p, .step .state { grid-column: 2; }
+  }
+
+  .gap-list { display: grid; gap: 10px; }
+  .gap {
+    background: var(--warn-soft); border: 1px solid transparent; border-radius: 8px;
+    padding: 12px 16px; font-size: 13px;
+  }
+  .gap strong { font-family: 'IBM Plex Mono', monospace; font-size: 12.5px; }
+
+  code.inline {
+    font-family: 'IBM Plex Mono', monospace; font-size: 12.5px;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px;
+  }
+
+  footer.meta { font-size: 12px; color: var(--ink-muted); font-family: 'IBM Plex Mono', monospace; }
+</style>
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+
+<div class="page">
+
+  <header class="top">
+    <span class="eyebrow">news-story · video job state</span>
+    <h1>Story / script / video / published — 4 chiều trạng thái độc lập</h1>
+    <p>
+      Trước đây <code class="inline">cluster_video_jobs.status</code> là một field duy nhất gánh cả 4 khái niệm khác nhau
+      (DRAFT → GENERATING → SCRIPT_READY → VIDEO_READY/VIDEO_FAILED → UPLOADING → PUBLISHED), nên một lỗi ở
+      <code class="inline">SCRIPT_GENERATION</code> hiển thị y hệt một lỗi render video thật sự — cùng là
+      <code class="inline">VIDEO_FAILED</code>. Tài liệu này mô tả model mới: 3 field độc lập
+      (<code class="inline">script_status</code>, <code class="inline">video_status</code>, và publish qua
+      <code class="inline">cluster_publications</code>) cộng một field <code class="inline">phase</code> tổng hợp,
+      và cách các hành động retry cập nhật đúng field nào.
+    </p>
+  </header>
+
+  <section>
+    <h2>4 chiều trạng thái</h2>
+    <p class="lead">story_status bị bỏ qua có chủ đích (không có confusion nào được ghi nhận ở tầng này) — chỉ còn 3 chiều thực sự tách biệt.</p>
+    <div class="dim-grid">
+      <div class="dim-card skipped">
+        <h3>story_status</h3>
+        <span class="where">bỏ qua — vẫn dùng field cũ trên <code class="inline">cluster_story_generations</code></span>
+        <p>Không tách riêng vì chưa từng gây nhầm lẫn thực tế. Có thể thêm sau nếu cần.</p>
+      </div>
+      <div class="dim-card script">
+        <h3>script_status</h3>
+        <span class="where">cluster_video_jobs.script_status</span>
+        <p>Trạng thái của bước SCRIPT_GENERATION + duyệt script.</p>
+        <div class="values">
+          <span class="pill muted">NOT_STARTED</span>
+          <span class="pill script">GENERATING</span>
+          <span class="pill warn">READY_FOR_REVIEW</span>
+          <span class="pill success">APPROVED</span>
+          <span class="pill fail">FAILED</span>
+        </div>
+      </div>
+      <div class="dim-card video">
+        <h3>video_status</h3>
+        <span class="where">cluster_video_jobs.video_status</span>
+        <p>Trạng thái của các bước sau khi script được duyệt: ảnh, TTS, timeline, render, validate.</p>
+        <div class="values">
+          <span class="pill muted">NOT_STARTED</span>
+          <span class="pill video">RENDERING</span>
+          <span class="pill success">READY</span>
+          <span class="pill fail">FAILED</span>
+        </div>
+      </div>
+      <div class="dim-card publish">
+        <h3>published</h3>
+        <span class="where">cluster_publications, khóa theo (cluster_id, platform)</span>
+        <p>Đã đúng model từ trước — mỗi platform (youtube, facebook, tiktok…) một row riêng, không cần sửa.</p>
+        <div class="values">
+          <span class="pill muted">pending</span>
+          <span class="pill video">uploading</span>
+          <span class="pill success">published</span>
+          <span class="pill fail">failed</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Field <code class="inline">phase</code> — tổng hợp cho UI</h2>
+    <p class="lead">
+      Tính lại mỗi lần đọc (<code class="inline">VideoJobRepository.get()</code>), không lưu trong DB nên không thể lệch
+      khỏi 3 field gốc. Có fallback về <code class="inline">status</code> cũ cho các job từ trước khi field mới tồn tại.
+    </p>
+    <table>
+      <thead><tr><th>Ưu tiên</th><th>Điều kiện</th><th>phase</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td><code class="inline">status == PUBLISHED / UPLOAD_FAILED / UPLOADING</code> (legacy, chưa tách)</td><td><code class="inline">published</code> / <code class="inline">upload_failed</code> / <code class="inline">uploading</code></td></tr>
+        <tr><td>2</td><td><code class="inline">video_status == FAILED</code></td><td><code class="inline">video_failed</code></td></tr>
+        <tr><td>3</td><td><code class="inline">video_status == READY</code></td><td><code class="inline">video_ready</code></td></tr>
+        <tr><td>4</td><td><code class="inline">video_status == RENDERING</code></td><td><code class="inline">video_rendering</code></td></tr>
+        <tr><td>5</td><td><code class="inline">script_status == FAILED</code></td><td><code class="inline">script_failed</code></td></tr>
+        <tr><td>6</td><td><code class="inline">script_status == APPROVED</code></td><td><code class="inline">video_rendering</code></td></tr>
+        <tr><td>7</td><td><code class="inline">script_status == READY_FOR_REVIEW</code></td><td><code class="inline">script_review</code></td></tr>
+        <tr><td>8</td><td><code class="inline">script_status == GENERATING</code></td><td><code class="inline">script_generating</code></td></tr>
+        <tr><td>9</td><td>không khớp gì ở trên</td><td><code class="inline">draft</code></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Retry hoạt động thế nào</h2>
+    <p class="lead">
+      3 nơi có thể trigger lại một stage — mỗi nơi giờ truyền đúng <code class="inline">stage</code> đang retry vào
+      <code class="inline">mark_retrying(cluster_id, stage=...)</code>, để hàm này biết cập nhật
+      <code class="inline">script_status</code> hay <code class="inline">video_status</code>.
+    </p>
+    <table>
+      <thead><tr><th>Nơi gọi</th><th>Stage truyền vào</th><th>mark_retrying cập nhật gì</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><code class="inline">POST /video/retry</code></td>
+          <td><code class="inline">job.current_stage</code> (có thể là <code class="inline">SCRIPT_GENERATION</code> hoặc bất kỳ stage video nào)</td>
+          <td>Nếu là <code class="inline">SCRIPT_GENERATION</code>: <code class="inline">script_status → GENERATING</code>, xóa lỗi script, <code class="inline">video_status → NOT_STARTED</code>. Ngược lại: <code class="inline">video_status → RENDERING</code>, xóa lỗi video.</td>
+        </tr>
+        <tr>
+          <td><code class="inline">POST /video/rebuild</code></td>
+          <td>luôn <code class="inline">VIDEO_RENDERING</code> (cố định)</td>
+          <td><code class="inline">video_status → RENDERING</code>, không đụng script_status.</td>
+        </tr>
+        <tr>
+          <td><code class="inline">render-assemble</code> (nút "Tạo video với ảnh đã chọn")</td>
+          <td>luôn <code class="inline">VIDEO_RENDERING</code> (cố định)</td>
+          <td><code class="inline">video_status → RENDERING</code>, không đụng script_status. video_uri cũ chỉ mất khi render mới xong (thành công hoặc fail), không mất ngay lúc bấm nút.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Ví dụ thực tế: cluster 853f1ce8</h2>
+    <p class="lead">Timeline quan sát được trong lúc debug — trước và sau khi fix <code class="inline">mark_retrying</code>.</p>
+    <div class="steps">
+      <div class="step bad">
+        <div class="step-n">1</div>
+        <h3>SCRIPT_GENERATION thất bại</h3>
+        <p>Vimo AI báo lỗi nội bộ <code class="inline">WORKER_RESTART: Stage lock heartbeat expired</code>, sau đó
+          <code class="inline">error_message: "Stage lock ownership lost for SCRIPT_GENERATION"</code> — hạ tầng Vimo AI, không phải bug news-story.</p>
+        <div class="state"><strong>script_status</strong>FAILED</div>
+      </div>
+      <div class="step bad">
+        <div class="step-n">2</div>
+        <h3>Bấm Retry (trước khi fix)</h3>
+        <p><code class="inline">mark_retrying()</code> cũ luôn giả định retry là cho video — không xóa lỗi script, lại set nhầm video_status.</p>
+        <div class="state"><strong>script_status</strong>vẫn FAILED (lỗi cũ còn nguyên)<br><strong>video_status</strong>RENDERING (sai — video chưa hề bắt đầu)</div>
+      </div>
+      <div class="step good">
+        <div class="step-n">3</div>
+        <h3>Bấm Retry (sau khi fix)</h3>
+        <p><code class="inline">mark_retrying(stage="SCRIPT_GENERATION")</code> — nhận đúng đang retry stage nào.</p>
+        <div class="state"><strong>script_status</strong>GENERATING, lỗi cũ bị xóa<br><strong>video_status</strong>NOT_STARTED (đúng)</div>
+      </div>
+      <div class="step good">
+        <div class="step-n">4</div>
+        <h3>Script tạo lại thành công</h3>
+        <p>Vimo AI tự phục hồi (lỗi hạ tầng thoáng qua) — script 13 scene sinh ra bình thường.</p>
+        <div class="state"><strong>script_status</strong>READY_FOR_REVIEW</div>
+      </div>
+      <div class="step good">
+        <div class="step-n">5</div>
+        <h3>Approve → render tự động</h3>
+        <p>Pipeline tự động chạy hết ảnh/TTS/timeline/render — nhưng đường này <em>không</em> gửi resolution.</p>
+        <div class="state"><strong>video_status</strong>READY<br>thực tế: 1080×1920 (shorts, không phải resolution của template)</div>
+      </div>
+      <div class="step good">
+        <div class="step-n">6</div>
+        <h3>render-assemble thủ công (trang ảnh)</h3>
+        <p>Đổi 1 ảnh rồi bấm "Tạo video với ảnh đã chọn" — lần này gửi kèm <code class="inline">resolution</code> từ template.</p>
+        <div class="state"><strong>video_status</strong>RENDERING → READY, verify bằng ffprobe thực tế</div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Vấn đề còn tồn đọng</h2>
+    <div class="gap-list">
+      <div class="gap">
+        <strong>resolution chỉ đi qua render-assemble, không qua pipeline tự động</strong> — sau khi approve, Vimo AI
+        tự chạy hết các stage còn lại mà news-story không có cách nào chèn <code class="inline">resolution</code> vào
+        giữa chừng. Kết quả: mọi video autonomous/schedule (không ai vào trang ảnh) và mọi video approve-rồi-để-tự-chạy
+        đều ra resolution mặc định (dọc), kể cả dùng template <code class="inline">long-news</code>. Chỉ video nào có người
+        chủ động vào trang ảnh bấm "Tạo video với ảnh đã chọn" mới thực sự nhận đúng resolution.
+      </div>
+      <div class="gap">
+        <strong>create_video_project từ chối field resolution</strong> — xác nhận trực tiếp: Vimo AI trả 400
+        <code class="inline">UNRECOGNIZED_KEYS</code> nếu gửi resolution ở bước tạo project. resolution chỉ hợp lệ ở
+        render-assemble. story_plan.py vẫn giữ resolution trong <code class="inline">story_plan_preview</code> để dùng
+        lại sau, nhưng phải lọc bỏ trước khi gọi create_video_project.
+      </div>
+      <div class="gap">
+        <strong>status/error_message/failed_at (legacy) vẫn còn song song</strong> — dual-write để tương thích ngược
+        với job cũ chưa có script_status/video_status. Nên bỏ sau khi chắc chắn không còn chỗ nào đọc field cũ nữa.
+      </div>
+      <div class="gap">
+        <strong>phase fallback cho job cũ là gần đúng, không chính xác tuyệt đối</strong> — một job VIDEO_FAILED từ
+        trước khi có script_status/video_status sẽ luôn hiện <code class="inline">video_failed</code> dù thực tế có thể
+        là lỗi script — vì thời điểm đó không còn ghi lại stage nào đã fail.
+      </div>
+    </div>
+  </section>
+
+  <footer class="meta">
+    news-story · repositories/video_job_repository.py, services/video_publish_service.py, pipeline/auto_publish/worker.py, clients/dto/vimo.py · 2026-09-14
+  </footer>
+
+</div>

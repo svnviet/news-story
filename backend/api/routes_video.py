@@ -245,7 +245,7 @@ def create_video_router(pipeline, db) -> APIRouter:
             )
         except Exception as exc:
             raise _service_error(exc, "Không thử lại được") from exc
-        jobs.mark_retrying(cluster_id)
+        jobs.mark_retrying(cluster_id, stage=stage)
         publisher.continue_polling(
             cluster_id, project_id, job.get("video_generation_id")
         )
@@ -280,7 +280,7 @@ def create_video_router(pipeline, db) -> APIRouter:
             )
         except Exception as exc:
             raise _service_error(exc, "Không rebuild được video") from exc
-        jobs.mark_retrying(cluster_id)
+        jobs.mark_retrying(cluster_id, stage="VIDEO_RENDERING")
         publisher.continue_polling(
             cluster_id, project_id, job.get("video_generation_id")
         )
@@ -303,12 +303,21 @@ def create_video_router(pipeline, db) -> APIRouter:
         job = jobs.get(cluster_id)
         if not job or not job.get("vimo_project_id"):
             raise HTTPException(404, "Video project not found")
+        # Already durably saved locally (record_script, called the moment
+        # SCRIPT_GENERATION first succeeds -- see _run_poll/worker.py's
+        # _check_generation) -- serve that instead of always making a fresh
+        # call to vimo-ai, which needlessly fails this page whenever vimo-ai
+        # is slow/down even though the script itself hasn't changed. Same
+        # local-first pattern as get_video_generation below.
+        if job.get("script_snapshot"):
+            return MongoJSONResponse(job["script_snapshot"])
         try:
             script = vimo_client.get_script(job["vimo_project_id"])
         except Exception as exc:
             raise _service_error(exc, "Không lấy được script") from exc
         if script is None:
             raise HTTPException(404, "Generated script not ready")
+        jobs.record_script(cluster_id, script, job.get("video_generation_id"))
         return MongoJSONResponse(script)
 
     @router.get(

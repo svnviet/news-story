@@ -1,10 +1,13 @@
 template_id: long-news
 name: Tin dài (3-5 phút)
-format: youtube_short
-# Vẫn dùng chung profile render với short-news (ScriptPlanner/vimo-ai chưa
-# phân biệt output_profile theo template -- xem plan "Tin dài 3-5 phút"
-# phần 2, chưa làm ở lần này). Template này chỉ nới thời lượng/số chi tiết
-# để phủ 3-5 phút, video ra vẫn theo đúng định dạng dọc hiện có.
+format: youtube_long
+# Landscape 1080p for a real long-form YouTube upload (not the vertical
+# shorts frame short-news/other templates still fall back to by omitting
+# this block -- see CreateVideoProjectRequest.resolution in
+# clients/dto/vimo.py). fps omitted -- vimo-ai's own default (30) applies.
+resolution:
+  width: 1920
+  height: 1080
 duration:
   mode: content_adaptive
   preferred_seconds: 240

@@ -243,8 +243,13 @@ class AutoPublishWorker:
             ).encode("utf-8")
         ).hexdigest()[:16]
         try:
+            # vimo-ai's create-video-project endpoint rejects an
+            # unrecognized "resolution" key outright (400 UNRECOGNIZED_KEYS)
+            # -- resolution only applies at the render step. `plan` itself
+            # (with resolution, when the template set one) is still what
+            # gets stored as story_plan_preview via set_generating below.
             created = self.vimo_client.create_video_project(
-                plan,
+                {"story_plan": plan["story_plan"]},
                 idempotency_key=f"story-intelligence:auto:{cluster_id}:{job['story_generation_id']}:{plan_hash}",
             )
         except Exception:

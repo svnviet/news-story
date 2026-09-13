@@ -179,4 +179,12 @@ def build_story_plan(db, cluster, plan, manual_image_urls=None):
             },
         )
 
-    return {"story_plan": story_plan}
+    request = {"story_plan": story_plan}
+    # CreateVideoProjectRequest.resolution is a sibling of story_plan, not
+    # part of it -- omit entirely (not even null) when the template didn't
+    # set one, so vimo-ai falls back to its own default frame instead of
+    # rejecting an explicit null.
+    resolution = plan.get("resolution")
+    if resolution:
+        request["resolution"] = resolution
+    return request

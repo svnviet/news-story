@@ -341,21 +341,45 @@ class VideoJobRepository:
             )
         return self._set_video(cluster_id, changes, video_generation_id, "VIDEO_FAILED")
 
-    def mark_retrying(self, cluster_id):
-        """Resumes rendering within the current generation (render-assemble
-        after swapping images, or /video/retry/rebuild) -- does not touch
-        script_status, since the script itself isn't being redone. video_uri
-        from a still-valid prior render in this same generation is left
-        alone until a new render either succeeds (mark_video_ready) or fails
-        (mark_video_failed) -- only a genuinely new submission (set_generating)
-        clears it."""
+    def mark_retrying(self, cluster_id, stage=None):
+        """Resumes generation for the given stage attempt. render-assemble
+        and /video/rebuild always retry a video-phase stage (VIDEO_RENDERING
+        specifically), so they can omit `stage` and get the video-phase
+        default -- but /video/retry re-submits whatever `current_stage`
+        actually failed, which can be SCRIPT_GENERATION itself. Without
+        checking that, this used to always reset video_status to RENDERING
+        and never touch script_status/script_error_message -- so retrying a
+        script-phase failure left the stale script error on screen forever
+        while falsely claiming the video was now rendering. video_uri from a
+        still-valid prior render in this same generation is left alone
+        either way until a new render succeeds (mark_video_ready) or fails
+        (mark_video_failed) -- only a genuinely new submission
+        (set_generating) clears it."""
+        changes = {"error_message": None}
+        if stage is not None and stage in SCRIPT_PHASE_STAGES:
+            changes.update(
+                {
+                    "script_status": "GENERATING",
+                    "script_error_message": None,
+                    "script_failed_at": None,
+                    # Video-phase work is strictly downstream of the script --
+                    # retrying SCRIPT_GENERATION means nothing past it has
+                    # started yet in this attempt, regardless of what
+                    # video_status happened to be left at before.
+                    "video_status": "NOT_STARTED",
+                }
+            )
+        else:
+            changes.update(
+                {
+                    "video_status": "RENDERING",
+                    "video_error_message": None,
+                    "video_failed_at": None,
+                }
+            )
         return self._set_video(
             cluster_id,
-            {
-                "error_message": None,
-                "video_status": "RENDERING",
-                "video_error_message": None,
-            },
+            changes,
             status="GENERATING",
         )
 

@@ -165,8 +165,14 @@ class VideoPublishService:
         story_generation_id = (self.jobs.get(cluster_id) or {}).get(
             "story_generation_id"
         ) or "legacy"
+        # vimo-ai's create-video-project endpoint rejects an unrecognized
+        # "resolution" key outright (confirmed live: 400 UNRECOGNIZED_KEYS)
+        # -- resolution only applies at the render step (render_assemble
+        # below). `plan` itself (with resolution, when the template set
+        # one) is still what gets stored as story_plan_preview via
+        # set_generating, so render-assemble can read it back later.
         created = self.vimo_client.create_video_project(
-            plan,
+            {"story_plan": plan["story_plan"]},
             idempotency_key=f"story-intelligence:{cluster_id}:{story_generation_id}:{plan_hash}",
         )
         project_id = created["video_project_id"]
@@ -518,21 +524,30 @@ class VideoPublishService:
         if job.get("rendered_image_mapping_signature") == mapping_signature:
             return {"job": job, "rendered": False}
 
+        # Same template-sourced resolution as create_video_project (see
+        # story_plan.py::build_story_plan) -- carried on story_plan_preview
+        # rather than re-derived here, so a re-render matches whatever
+        # resolution the project was actually created with.
+        resolution = (job.get("story_plan_preview") or {}).get("resolution")
+        render_request = {
+            "script_version": job["script_snapshot"]["version"],
+            "scene_images": [
+                {"scene_id": mapping["scene_id"], "image_url": mapping["image_url"]}
+                for mapping in mappings
+            ],
+        }
+        if resolution:
+            render_request["resolution"] = resolution
+
         response = self.vimo_client.render_assemble(
             job["vimo_project_id"],
-            {
-                "script_version": job["script_snapshot"]["version"],
-                "scene_images": [
-                    {"scene_id": mapping["scene_id"], "image_url": mapping["image_url"]}
-                    for mapping in mappings
-                ],
-            },
+            render_request,
             idempotency_key=(
                 "story-intelligence:render-assemble:"
                 f"{job['vimo_project_id']}:{uuid.uuid4()}"
             ),
         )
-        self.jobs.mark_retrying(cluster_id)
+        self.jobs.mark_retrying(cluster_id, stage="VIDEO_RENDERING")
         self.jobs.record_rendered_image_mapping(
             cluster_id, mapping_signature, job.get("video_generation_id")
         )

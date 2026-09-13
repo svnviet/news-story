@@ -192,7 +192,7 @@ class VimoClient:
         never from an unrelated regenerated script.
         """
         payload = RenderAssembleRequest.model_validate(request).model_dump(
-            mode="json"
+            mode="json", exclude_none=True
         )
         body = self.http.request_json(
             "POST",

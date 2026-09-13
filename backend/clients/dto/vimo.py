@@ -66,10 +66,33 @@ class StoryPlan(StrictDto):
         return self
 
 
+class Resolution(StrictDto):
+    # h264 encoder requirement: both dimensions must be even.
+    width: int = Field(ge=640, le=3840)
+    height: int = Field(ge=360, le=2160)
+    fps: int | None = Field(default=None, ge=15, le=60)
+
+    @model_validator(mode="after")
+    def validate_even_dimensions(self):
+        if self.width % 2 != 0:
+            raise ValueError("width must be even")
+        if self.height % 2 != 0:
+            raise ValueError("height must be even")
+        return self
+
+
 class CreateVideoProjectRequest(StrictDto):
     story_plan: StoryPlan
     output_profile: Literal["youtube_shorts_60s"] = "youtube_shorts_60s"
     voice_profile: Literal["vi_news_default"] = "vi_news_default"
+    # No resolution field here -- confirmed live that vimo-ai's
+    # create-video-project endpoint rejects it outright (400
+    # UNRECOGNIZED_KEYS). Resolution only applies at the render step, see
+    # RenderAssembleRequest below. story_plan.py::build_story_plan still
+    # carries a template's resolution on the returned dict (alongside
+    # story_plan) so it survives into story_plan_preview for later use by
+    # render-assemble -- submit() strips it back out before calling
+    # create_video_project.
 
 
 class CreateVideoProjectResponse(StrictDto):
@@ -234,10 +257,8 @@ class ApproveScriptResponse(StrictDto):
     script_approved: Literal[True]
 
 
-# Proposed vimo-ai contract for the manual image-review hand-off.  It is
-# deliberately DTO-backed even before the upstream endpoint is deployed, so
-# news-story can exercise this integration against a mock with the exact same
-# wire shape.
+# vimo-ai contract for the manual image-review hand-off, confirmed live
+# (POST /v1/video-projects/:id/render-assemble, resolution field included).
 class SceneImageMapping(StrictDto):
     scene_id: str = Field(pattern=r"^scene_\d{2}$")
     image_url: str = Field(min_length=1)
@@ -246,6 +267,12 @@ class SceneImageMapping(StrictDto):
 class RenderAssembleRequest(StrictDto):
     script_version: int = Field(gt=0)
     scene_images: list[SceneImageMapping] = Field(min_length=1)
+    # Same optional {width, height, fps?} as CreateVideoProjectRequest --
+    # VIDEO_RENDERING (the stage this call actually drives) is where
+    # resolution is encoded into the output file, so a re-render triggered
+    # from here (e.g. swapping images on an already-completed video) needs
+    # to carry it too, not just the original create_video_project call.
+    resolution: Resolution | None = None
 
     @model_validator(mode="after")
     def validate_unique_scene_images(self):
