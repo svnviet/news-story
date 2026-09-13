@@ -3,6 +3,7 @@ from .auto_publish_slot_repository import AutoPublishSlotRepository
 from .cluster_publication_repository import ClusterPublicationRepository
 from .cluster_repository import ClusterRepository
 from .clustering_feedback_repository import ClusteringFeedbackRepository
+from .fact_selection_repository import ClusterTemplateFactSelectionRepository
 from .fact_sheet_repository import FactSheetRepository
 from .google_trend_match_repository import GoogleTrendMatchRepository
 from .google_trend_repository import GoogleTrendRepository
@@ -27,6 +28,7 @@ def ensure_indexes(db):
         ScriptPlanRepository(db),
         ClusterImageRepository(db),
         ClusterImageSelectionRepository(db),
+        ClusterTemplateFactSelectionRepository(db),
         ScriptImageMappingRepository(db),
         ClusterImageCandidatesRepository(db),
         VideoJobRepository(db),

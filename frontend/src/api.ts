@@ -277,6 +277,29 @@ export function generateScriptPlan(clusterId: string, templateId?: string): Prom
   return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/script-plan/generate${qs}`, { method: 'POST' })
 }
 
+export interface FactSelectionRecord {
+  cluster_id: string
+  template_id: string
+  fact_ids: string[]
+}
+
+// The editor's manual fact pick for one (cluster, template) pair on "Tạo
+// story chi tiết" (FactSelection.tsx) -- saved independently of ever
+// clicking "Tạo Story...", so switching templates back and forth doesn't
+// lose a pick that was never submitted. Returns null if nothing was ever
+// saved for this template yet (not an error -- the page falls back to the
+// pipeline's own recommendation).
+export function getFactSelection(clusterId: string, templateId: string): Promise<FactSelectionRecord | null> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/fact-selection?template_id=${encodeURIComponent(templateId)}`)
+}
+
+export function saveFactSelection(clusterId: string, templateId: string, factIds: string[]): Promise<FactSelectionRecord> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/fact-selection`, {
+    method: 'POST',
+    body: JSON.stringify({ template_id: templateId, fact_ids: factIds }),
+  })
+}
+
 // Shadow pipeline (review-only, see backend/docs/scriptplan-generation-flow.html) --
 // writes to its own collection, never read by the production ScriptPlan flow above.
 export function getStoryStructurePreview(clusterId: string): Promise<StoryStructurePreview> {

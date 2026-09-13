@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ApiError, getImageCandidates, getImageSelection, renderAssembleFromSavedImageSelections, saveImageSelection, searchImageCandidates } from '../api'
-import type { ImageCandidate, ImageCandidatesResponse, SceneImageCandidates } from '../types'
+import type { ClusterImage, ImageCandidate, ImageCandidatesResponse, SceneImageCandidates } from '../types'
 
 // Per-scene state for the keyword edit + "Tìm ảnh" re-search action --
 // separate from `state`/`selection` below since it's UI-only, never part
@@ -62,7 +62,7 @@ function Thumb({
       className={`group relative aspect-video w-full overflow-hidden rounded-lg border-2 text-left ${
         selected ? 'border-blue-600 ring-2 ring-blue-200' : 'border-gray-200 hover:border-gray-300'
       } ${onSelect ? 'cursor-pointer' : 'cursor-default'}`}
-      title={[image.author && `Ảnh: ${image.author}`, image.source_article_url ?? image.url].filter(Boolean).join(' — ')}
+      title={[image.author && `Ảnh: ${image.author}`, image.description, image.source_article_url ?? image.url].filter(Boolean).join(' — ')}
     >
       <img src={image.url} alt="" className="h-full w-full object-cover" loading="lazy" />
       {selected && (
@@ -86,6 +86,7 @@ function Thumb({
 
 function SceneRow({
   scene,
+  clusterImages,
   selectedUrl,
   onSelect,
   keywordDraft,
@@ -94,6 +95,7 @@ function SceneRow({
   onSearch,
 }: {
   scene: SceneImageCandidates
+  clusterImages: ClusterImage[]
   selectedUrl: string | undefined
   onSelect: (url: string) => void
   keywordDraft: string
@@ -158,6 +160,26 @@ function SceneRow({
             </div>
           )}
         </div>
+      </div>
+
+      <div className="mt-3">
+        <p className="mb-1 text-[11px] font-medium text-gray-500">
+          Ảnh có sẵn trong cluster ({clusterImages.length})
+        </p>
+        {clusterImages.length === 0 ? (
+          <p className="text-xs text-gray-400">Cluster chưa thu thập được ảnh nào từ bài viết gốc.</p>
+        ) : (
+          <div className="grid grid-cols-3 gap-2 lg:grid-cols-6">
+            {clusterImages.map((image) => (
+              <Thumb
+                key={image.url}
+                image={image}
+                selected={selectedUrl === image.url}
+                onSelect={() => onSelect(image.url)}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </section>
   )
@@ -299,6 +321,7 @@ export default function ImageMapping() {
               <SceneRow
                 key={scene.scene_id}
                 scene={scene}
+                clusterImages={state.data.cluster_images}
                 selectedUrl={selection[scene.scene_id]}
                 onSelect={(url) => {
                   setSelection((prev) => ({ ...prev, [scene.scene_id]: url }))

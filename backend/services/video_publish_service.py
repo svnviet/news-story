@@ -16,6 +16,7 @@ from pipeline.video import story_plan as story_plan_builder
 from pipeline.video.youtube_metadata import build_youtube_metadata
 from repositories import (
     ClusterImageCandidatesRepository,
+    ClusterImageRepository,
     ClusterImageSelectionRepository,
     ClusterPublicationRepository,
     ScriptImageMappingRepository,
@@ -62,6 +63,8 @@ class VideoPublishService:
         self.script_image_mappings.ensure_indexes()
         self.image_candidates = ClusterImageCandidatesRepository(db)
         self.image_candidates.ensure_indexes()
+        self.cluster_images = ClusterImageRepository(db)
+        self.cluster_images.ensure_indexes()
 
     def _generate_script_plan(self, cluster_id, *, selected_fact_ids=None, template_id=None):
         fact_sheet = self.pipeline.facts.repository.get_latest(cluster_id)
@@ -262,6 +265,21 @@ class VideoPublishService:
             raise VideoNotReady("Video project not found")
         return job["vimo_project_id"]
 
+    def _cluster_image_pool(self, cluster_id):
+        """Images already collected for this cluster from its own member
+        articles (ClusterImageCollector, run at clustering time) -- offered
+        as a third pick alongside the current image and vimo-ai's web
+        search, since a photo from the cluster's own source articles is
+        often more on-topic than a fresh generic search result. Excludes
+        only images an editor has explicitly rejected; unlike candidates/
+        current_image this never calls vimo-ai, so it's always fetched
+        fresh (not part of the image_candidates cache below)."""
+        return [
+            {"url": image["image_url"], "description": image.get("description")}
+            for image in self.cluster_images.list_for_cluster(cluster_id)
+            if image.get("usage_status") != "rejected"
+        ]
+
     def get_image_candidates(self, cluster_id):
         """Old vs. new candidate images per scene, for the "Tạo video chi
         tiết" manual review page. current_image comes from the latest
@@ -275,8 +293,11 @@ class VideoPublishService:
         this page doesn't re-run (and re-cost) the same search every time;
         only search_images ("Tìm ảnh", an explicit re-search) hits vimo-ai
         again after that. keywords is the editable starting query the
-        editor can tweak and resend via search_images."""
+        editor can tweak and resend via search_images. cluster_images (see
+        _cluster_image_pool) is a third, cluster-wide pool -- not part of
+        this cache, always current."""
         project_id = self._require_vimo_project(cluster_id)
+        cluster_images = self._cluster_image_pool(cluster_id)
         cached = self.image_candidates.get(cluster_id, project_id)
         if cached:
             log.info(
@@ -284,7 +305,11 @@ class VideoPublishService:
                 "(cached_at=%s), no vimo-ai call",
                 cluster_id, project_id, cached.get("updated_at"),
             )
-            return {"cluster_id": cluster_id, "scenes": cached["scenes"]}
+            return {
+                "cluster_id": cluster_id,
+                "cluster_images": cluster_images,
+                "scenes": cached["scenes"],
+            }
         log.info(
             "image_candidates[cluster=%s project=%s]: no cache -- calling "
             "vimo-ai search_scene_images",
@@ -319,6 +344,7 @@ class VideoPublishService:
         }
         result = {
             "cluster_id": cluster_id,
+            "cluster_images": cluster_images,
             "scenes": [
                 {
                     "scene_id": scene["scene_id"],

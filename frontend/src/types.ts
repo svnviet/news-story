@@ -353,6 +353,16 @@ export interface ImageCandidate {
   author?: string | null
   width?: number | null
   height?: number | null
+  // Set on cluster_images entries (see ImageCandidatesResponse) -- the
+  // source article's own caption/title for that photo.
+  description?: string | null
+}
+
+// Already collected from the cluster's own member articles (not a fresh
+// vimo-ai search) -- see ImageCandidatesResponse.cluster_images.
+export interface ClusterImage {
+  url: string
+  description?: string | null
 }
 
 export interface SceneImageCandidates {
@@ -369,6 +379,10 @@ export interface SceneImageCandidates {
 
 export interface ImageCandidatesResponse {
   cluster_id: string
+  // Cluster-wide, not per-scene -- images already collected from this
+  // cluster's own member articles, offered as a third pick alongside a
+  // scene's current image and vimo-ai's fresh web search.
+  cluster_images: ClusterImage[]
   scenes: SceneImageCandidates[]
 }
 

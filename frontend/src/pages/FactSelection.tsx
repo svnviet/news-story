@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ApiError, generateScriptPlan, getClusterDetail, listAutoPublishTemplates, previewStoryPlan } from '../api'
+import { ApiError, generateScriptPlan, getClusterDetail, getFactSelection, listAutoPublishTemplates, previewStoryPlan, saveFactSelection } from '../api'
 import type { AvailableTemplate, ClusterDetail, FactSheet, LegacyFact, ScriptPlan } from '../types'
 import ActionButton from '../components/ActionButton'
 
@@ -8,6 +8,12 @@ type LoadState =
   | { kind: 'loading' }
   | { kind: 'error'; message: string }
   | { kind: 'ready'; data: ClusterDetail }
+
+type SaveSelectionState =
+  | { kind: 'idle' }
+  | { kind: 'saving' }
+  | { kind: 'saved' }
+  | { kind: 'error'; message: string }
 
 function allFactIds(factSheet: FactSheet): string[] {
   return [...factSheet.confirmed_facts, ...factSheet.single_source_facts].map((f) => f.fact_id)
@@ -115,6 +121,12 @@ export default function FactSelection() {
   const [plan, setPlan] = useState<ScriptPlan | null>(null)
   const [planError, setPlanError] = useState<string | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  // One-shot: restore the previously saved fact selection on first load
+  // instead of clobbering it with the pipeline's default recommendation
+  // (see the effect below) -- a manual pick the editor already saved
+  // should survive reopening this page, same as templateId already does.
+  const [selectionRestored, setSelectionRestored] = useState(false)
+  const [saveSelectionState, setSaveSelectionState] = useState<SaveSelectionState>({ kind: 'idle' })
 
   useEffect(() => {
     let cancelled = false
@@ -142,15 +154,31 @@ export default function FactSelection() {
   // Rebuild the pipeline's rule-based recommendation whenever the template
   // changes -- different templates have different section limits/duration
   // budgets, so which facts the rules actually keep genuinely differs.
+  // Selection priority when a template loads: 1) a fact-selection explicitly
+  // saved for this exact (cluster, template) pair -- see "Lưu lựa chọn"
+  // below; 2) on first load only, whatever the last *submitted* story used
+  // (selectionRestored guard); 3) the pipeline's own recommendation.
   useEffect(() => {
     if (!factSheet || !templateInitialized) return
     let cancelled = false
     setPlanError(null)
-    generateScriptPlan(clusterId, templateId)
-      .then((generatedPlan) => {
+    setSaveSelectionState({ kind: 'idle' })
+    Promise.all([
+      generateScriptPlan(clusterId, templateId),
+      getFactSelection(clusterId, templateId).catch(() => null),
+    ])
+      .then(([generatedPlan, savedSelection]) => {
         if (cancelled) return
         setPlan(generatedPlan)
-        setSelected(planSelectedFactIds(generatedPlan))
+        if (savedSelection && savedSelection.fact_ids.length > 0) {
+          setSelected(new Set(savedSelection.fact_ids))
+        } else if (!selectionRestored) {
+          const savedFacts = (state.kind === 'ready' ? state.data.video_job?.story_plan_preview?.story_plan.facts : undefined) ?? []
+          setSelected(savedFacts.length > 0 ? new Set(savedFacts.map((fact) => fact.fact_id)) : planSelectedFactIds(generatedPlan))
+        } else {
+          setSelected(planSelectedFactIds(generatedPlan))
+        }
+        setSelectionRestored(true)
       })
       .catch((err: unknown) => {
         if (!cancelled) setPlanError(err instanceof ApiError ? err.message : 'Không lấy được đề xuất từ pipeline.')
@@ -165,6 +193,7 @@ export default function FactSelection() {
   const totalCount = useMemo(() => (factSheet ? allFactIds(factSheet).length : 0), [factSheet])
 
   function toggle(factId: string) {
+    setSaveSelectionState({ kind: 'idle' })
     setSelected((prev) => {
       const next = new Set(prev)
       if (next.has(factId)) next.delete(factId)
@@ -195,18 +224,18 @@ export default function FactSelection() {
             </div>
             <span>Đã chọn {selectedCount}/{totalCount} fact — mặc định theo đúng lựa chọn của pipeline (ScriptPlanner) cho định dạng này.</span>
             <div className="flex gap-2">
-              <button type="button" className="text-blue-700 hover:underline" onClick={() => setSelected(new Set(allFactIds(factSheet)))}>
+              <button type="button" className="text-blue-700 hover:underline" onClick={() => { setSaveSelectionState({ kind: 'idle' }); setSelected(new Set(allFactIds(factSheet))) }}>
                 Chọn tất cả
               </button>
               <button
                 type="button"
                 className="text-blue-700 hover:underline"
-                onClick={() => plan && setSelected(planSelectedFactIds(plan))}
+                onClick={() => { if (plan) { setSaveSelectionState({ kind: 'idle' }); setSelected(planSelectedFactIds(plan)) } }}
                 disabled={!plan}
               >
                 Về đề xuất của pipeline
               </button>
-              <button type="button" className="text-blue-700 hover:underline" onClick={() => setSelected(new Set())}>
+              <button type="button" className="text-blue-700 hover:underline" onClick={() => { setSaveSelectionState({ kind: 'idle' }); setSelected(new Set()) }}>
                 Bỏ chọn tất cả
               </button>
             </div>
@@ -218,8 +247,26 @@ export default function FactSelection() {
             <FactGroup label="Một nguồn" tone="text-amber-700" facts={factSheet.single_source_facts} selected={selected} reasons={reasons} onToggle={toggle} />
           </div>
 
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <ActionButton
+              label="Lưu lựa chọn"
+              pendingLabel="Đang lưu…"
+              onRun={() => {
+                setSaveSelectionState({ kind: 'saving' })
+                return saveFactSelection(clusterId, templateId, [...selected])
+                  .then(() => setSaveSelectionState({ kind: 'saved' }))
+                  .catch((err: unknown) => {
+                    setSaveSelectionState({ kind: 'error', message: err instanceof ApiError ? err.message : 'Không lưu được lựa chọn.' })
+                  })
+              }}
+            />
+            {saveSelectionState.kind === 'saved' && <span className="text-xs text-green-700">Đã lưu ✓</span>}
+            {saveSelectionState.kind === 'error' && <span className="text-xs text-red-600">{saveSelectionState.message}</span>}
+            <span className="text-xs text-gray-400">Lưu riêng lựa chọn fact cho định dạng "{templateId}" -- không tự tạo story.</span>
+          </div>
+
           <ActionButton
-            className="mt-4"
+            className="mt-3"
             label={state.data.video_job?.story_plan_preview ? 'Tạo lại Story với lựa chọn này' : 'Tạo Story với lựa chọn này'}
             pendingLabel="Đang build…"
             onRun={() =>
