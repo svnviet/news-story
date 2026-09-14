@@ -1,3 +1,13 @@
+# Expertise
+
+Solid understanding of system design, microservices architecture, distributed systems, and design patterns. Apply SOLID principles when writing or reviewing code:
+
+- **Single Responsibility** — a class/module has one reason to change (mirrors the `api/services/repositories/clients` split below).
+- **Open/Closed** — extend behavior via new classes/strategies, not by editing working code with more conditionals.
+- **Liskov Substitution** — a subclass must be usable anywhere its base type is expected, without surprising behavior.
+- **Interface Segregation** — keep interfaces narrow and client-specific rather than one bloated interface.
+- **Dependency Inversion** — depend on abstractions (e.g. a repository/client interface), not concrete implementations; inject dependencies rather than constructing them inline.
+
 # Backend layering
 
 ```
