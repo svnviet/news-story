@@ -297,14 +297,24 @@ class VideoJobRepository:
             "GENERATING",
         )
 
-    def record_rendered_image_mapping(self, cluster_id, mapping_signature, video_generation_id=None):
+    def record_rendered_image_mapping(self, cluster_id, mapping_signature, mappings, video_generation_id=None):
         """Remembers which scene->image mapping the last successful
-        render-assemble call actually submitted, so a later call with an
-        unchanged mapping can be recognized as a no-op instead of paying for
-        another render (see VideoPublishService.render_assemble_from_saved_image_selections)."""
+        render-assemble call actually submitted -- the signature (to
+        recognize a later unchanged-selection call as a no-op instead of
+        paying for another render) and the mapping itself (scene_id ->
+        image_url pairs). The mapping is what get_image_candidates now shows
+        as "current_image": vimo-ai's own media-plan reports the image under
+        `asset.storageUri`, which is a local vimo-ai filesystem path, never
+        browser-servable -- our own saved URLs are the only usable source.
+        Only set once render-assemble actually runs; an editor's saved-but-
+        not-yet-rendered draft (ScriptImageMappingRepository) intentionally
+        doesn't show here until they submit it."""
         return self._set_video(
             cluster_id,
-            {"rendered_image_mapping_signature": mapping_signature},
+            {
+                "rendered_image_mapping_signature": mapping_signature,
+                "rendered_image_mapping": mappings,
+            },
             video_generation_id,
         )
 

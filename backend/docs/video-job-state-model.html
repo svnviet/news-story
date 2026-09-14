@@ -333,6 +333,27 @@
         <p>Đổi 1 ảnh rồi bấm "Tạo video với ảnh đã chọn" — lần này gửi kèm <code class="inline">resolution</code> từ template.</p>
         <div class="state"><strong>video_status</strong>RENDERING → READY, verify bằng ffprobe thực tế</div>
       </div>
+      <div class="step bad">
+        <div class="step-n">7</div>
+        <h3>Bug phát hiện: render-assemble trả về project id khác</h3>
+        <p>Mỗi lần gọi render-assemble, response's <code class="inline">video_project_id</code> khác hẳn id trong URL --
+          vimo-ai tạo 1 tracking id riêng cho mỗi lần render, tách khỏi project gốc dùng cho script/approval. news-story
+          bỏ qua giá trị này, tiếp tục poll/stream qua id cũ đã COMPLETED từ lâu -- render mới chạy thật trên Vimo AI
+          nhưng phía này không bao giờ thấy được (checksum không đổi dù render mới đã xong).</p>
+        <div class="state"><strong>Triệu chứng</strong>"Vimo AI đã có video mới nhưng không được cập nhật"</div>
+      </div>
+      <div class="step good">
+        <div class="step-n">8</div>
+        <h3>Fix: track project id mới + đổi nguồn current_image</h3>
+        <p><code class="inline">mark_retrying(vimo_project_id=...)</code> cập nhật job sang id mới ngay sau mỗi
+          render-assemble -- polling/streaming/retry sau đó đều đúng. Đồng thời đổi nguồn <code class="inline">current_image</code>
+          từ media-plan's <code class="inline">storageUri</code> (path local, không hiển thị được) sang
+          <code class="inline">rendered_image_mapping</code> -- URL editor đã chọn, lưu lại đúng lúc render-assemble
+          thành công. Cũng phải sửa <code class="inline">get_image_candidates</code> đọc script từ
+          <code class="inline">script_snapshot</code> local thay vì gọi <code class="inline">get_script(project_id)</code>
+          live, vì project id mới không có script riêng.</p>
+        <div class="state"><strong>Verify</strong>checksum đổi thật, resolution 1920×1080, current_image = URL thật của editor cho cả 18 scene</div>
+      </div>
     </div>
   </section>
 

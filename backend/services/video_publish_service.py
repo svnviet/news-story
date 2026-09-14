@@ -289,25 +289,35 @@ class VideoPublishService:
 
     def get_image_candidates(self, cluster_id):
         """Old vs. new candidate images per scene, for the "Tạo video chi
-        tiết" manual review page. current_image comes from the latest
-        media plan's own scene assignment -- None when that scene only has
-        a generated text-card fallback (asset.storageUri unset). vimo-ai's
-        MediaPlan.assets stores each downloaded image's URL under
-        storageUri (an S3-compatible object URL, browser-servable -- see
-        vimo-ai's media.controller.ts's media() query); this used to read
-        a nonexistent "originalUrl" field instead, so current_image always
-        came back None regardless of what IMAGE_ACQUISITION actually
-        assigned. candidates come from vimo-ai's
-        search-only image-search endpoint, independent of whatever
-        IMAGE_ACQUISITION already picked -- cached in image_candidates
-        after the first call per vimo_project_id so reopening/reloading
-        this page doesn't re-run (and re-cost) the same search every time;
-        only search_images ("Tìm ảnh", an explicit re-search) hits vimo-ai
-        again after that. keywords is the editable starting query the
-        editor can tweak and resend via search_images. cluster_images (see
+        tiết" manual review page. current_image comes from
+        rendered_image_mapping -- the scene->image_url pairs actually
+        submitted by the *last successful render-assemble call*, recorded by
+        record_rendered_image_mapping. Deliberately NOT read from vimo-ai's
+        own media plan: MediaPlan.assets reports each image under
+        asset.storageUri, which is a local vimo-ai filesystem path, never
+        browser-servable, so it can never be shown here regardless of field-
+        name correctness. current_image is therefore None until render-
+        assemble has actually been called at least once for the current
+        script -- an editor's saved-but-not-yet-rendered draft (see
+        save_image_selection/ScriptImageMappingRepository) intentionally
+        doesn't show here until they submit it. candidates come from
+        vimo-ai's search-only image-search endpoint, independent of whatever
+        IMAGE_ACQUISITION already picked -- cached in image_candidates after
+        the first call per vimo_project_id so reopening/reloading this page
+        doesn't re-run (and re-cost) the same search every time; only
+        search_images ("Tìm ảnh", an explicit re-search) hits vimo-ai again
+        after that. keywords is the editable starting query the editor can
+        tweak and resend via search_images. cluster_images (see
         _cluster_image_pool) is a third, cluster-wide pool -- not part of
         this cache, always current."""
-        project_id = self._require_vimo_project(cluster_id)
+        job = self.jobs.get(cluster_id)
+        if not job or not job.get("vimo_project_id"):
+            raise VideoNotReady("Video project not found")
+        project_id = job["vimo_project_id"]
+        current_by_scene = {
+            mapping["scene_id"]: {"url": mapping["image_url"]}
+            for mapping in (job.get("rendered_image_mapping") or [])
+        }
         cluster_images = self._cluster_image_pool(cluster_id)
         cached = self.image_candidates.get(cluster_id, project_id)
         if cached:
@@ -326,21 +336,17 @@ class VideoPublishService:
             "vimo-ai search_scene_images",
             cluster_id, project_id,
         )
-        script = self.vimo_client.get_script(project_id)
+        # Local-first, same reasoning/pattern as routes_video.py's
+        # get_generated_script: script_snapshot is already durably saved
+        # (record_script, called the moment SCRIPT_GENERATION first
+        # succeeds) -- calling vimo-ai live here is also actively wrong once
+        # a render-assemble has swapped vimo_project_id to its own returned
+        # id (see mark_retrying's vimo_project_id param): that id was never
+        # the one SCRIPT_GENERATION ran on, so get_script(project_id) 404s
+        # on it even though the script itself hasn't changed.
+        script = job.get("script_snapshot") or self.vimo_client.get_script(project_id)
         if not script:
             raise VideoNotReady("Generated script not ready")
-        media_plan = self.vimo_client.get_media_plan(project_id)
-        current_by_scene = {}
-        for assignment in (media_plan or {}).get("assignments") or []:
-            asset = assignment.get("asset") or {}
-            scene_id = (assignment.get("scene") or {}).get("sceneId")
-            if scene_id and asset.get("storageUri"):
-                current_by_scene[scene_id] = {
-                    "url": asset["storageUri"],
-                    "provider": asset.get("provider"),
-                    "source_article_url": asset.get("sourceArticleUrl"),
-                    "license_status": asset.get("licenseStatus"),
-                }
         search_result = self.vimo_client.search_scene_images(
             [
                 {
@@ -562,7 +568,13 @@ class VideoPublishService:
             cluster_id, stage="VIDEO_RENDERING", vimo_project_id=new_project_id
         )
         self.jobs.record_rendered_image_mapping(
-            cluster_id, mapping_signature, job.get("video_generation_id")
+            cluster_id,
+            mapping_signature,
+            [
+                {"scene_id": mapping["scene_id"], "image_url": mapping["image_url"]}
+                for mapping in mappings
+            ],
+            job.get("video_generation_id"),
         )
         threading.Thread(
             target=self._run_poll,

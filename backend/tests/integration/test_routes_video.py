@@ -529,6 +529,12 @@ def test_get_image_candidates_merges_current_and_search_results(monkeypatch):
             "cluster_id": "cluster-1",
             "status": "SCRIPT_READY",
             "vimo_project_id": "vimo-project-1",
+            # current_image comes from the last successful render-assemble
+            # call's own recorded mapping (see record_rendered_image_mapping)
+            # -- scene_02 has none, so it must not appear as a current_image.
+            "rendered_image_mapping": [
+                {"scene_id": "scene_01", "image_url": "https://old.example/scene1.jpg"},
+            ],
         }
     )
     client, pipeline = build_test_client(db)
@@ -569,28 +575,6 @@ def test_get_image_candidates_merges_current_and_search_results(monkeypatch):
         ],
     }
     monkeypatch.setattr(pipeline.vimo_client, "get_script", lambda project_id: script)
-    media_plan = {
-        "assignments": [
-            {
-                "scene": {"sceneId": "scene_01"},
-                "asset": {
-                    "storageUri": "https://old.example/scene1.jpg",
-                    "provider": "google-custom-search",
-                    "sourceArticleUrl": "https://source.example/1",
-                    "licenseStatus": "unknown",
-                },
-            },
-            # scene_02 has no storageUri -- a generated text-card fallback,
-            # so it must not appear as a current_image.
-            {
-                "scene": {"sceneId": "scene_02"},
-                "asset": {"storageUri": None, "provider": "generated_information_card"},
-            },
-        ]
-    }
-    monkeypatch.setattr(
-        pipeline.vimo_client, "get_media_plan", lambda project_id: media_plan
-    )
 
     search_calls = []
 
