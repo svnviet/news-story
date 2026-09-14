@@ -547,7 +547,20 @@ class VideoPublishService:
                 f"{job['vimo_project_id']}:{uuid.uuid4()}"
             ),
         )
-        self.jobs.mark_retrying(cluster_id, stage="VIDEO_RENDERING")
+        # Confirmed empirically: vimo-ai's render-assemble response reports a
+        # DIFFERENT video_project_id than the one it was called with -- it
+        # creates a new tracking id per render-assemble call, distinct from
+        # the parent project used for script generation/approval. Polling
+        # the old id afterward silently re-confirms that project's stale,
+        # already-COMPLETED state forever, never observing the new render
+        # (this was the actual root cause of a "vimo-ai has a newer video
+        # but it's never reflected" report). Track the returned id going
+        # forward -- for polling here, and for every later retry/rebuild/
+        # streaming call that reads job.vimo_project_id.
+        new_project_id = response.get("video_project_id") or job["vimo_project_id"]
+        self.jobs.mark_retrying(
+            cluster_id, stage="VIDEO_RENDERING", vimo_project_id=new_project_id
+        )
         self.jobs.record_rendered_image_mapping(
             cluster_id, mapping_signature, job.get("video_generation_id")
         )
@@ -555,7 +568,7 @@ class VideoPublishService:
             target=self._run_poll,
             args=(
                 cluster_id,
-                job["vimo_project_id"],
+                new_project_id,
                 job.get("video_generation_id"),
                 False,
             ),

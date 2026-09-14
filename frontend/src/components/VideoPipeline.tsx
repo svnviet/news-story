@@ -148,9 +148,9 @@ export default function VideoPipeline({
   useEffect(() => {
     if (videoJob?.template_id) setTemplateId(videoJob.template_id)
   }, [videoJob?.template_id])
-  const hasPreview = Boolean(videoJob?.story_plan_preview)
   const scriptGenerating = scriptStatus === 'GENERATING'
   const scriptReady = scriptStatus === 'READY_FOR_REVIEW'
+  const scriptApproved = scriptStatus === 'APPROVED'
   const scriptFailed = scriptStatus === 'FAILED'
   const videoRendering = videoStatus === 'RENDERING'
   const videoReady = videoStatus === 'READY'
@@ -176,34 +176,23 @@ export default function VideoPipeline({
   return (
     <>
       <LayerCard
-        step={6}
-        title="Video Generation"
+        step={7}
+        title="Script"
         badgeLabel={
-          videoReady ? 'READY'
-            : videoFailed ? 'RENDER FAILED'
-            : videoRendering ? 'RENDERING'
-            : scriptFailed ? 'SCRIPT FAILED'
-            : scriptReady ? 'REVIEW SCRIPT'
-            : scriptGenerating ? 'GENERATING SCRIPT'
-            : hasPreview ? 'INPUT READY' : 'PENDING'
+          scriptFailed ? 'FAILED'
+            : scriptApproved ? 'APPROVED'
+            : scriptReady ? 'REVIEW'
+            : scriptGenerating ? 'GENERATING'
+            : status === 'DRAFT' ? 'INPUT READY' : 'PENDING'
         }
         badgeTone={
-          videoReady ? 'green'
-            : videoFailed || scriptFailed ? 'red'
-            : videoRendering || scriptGenerating ? 'blue'
-            : scriptReady ? 'amber' : 'gray'
+          scriptFailed ? 'red'
+            : scriptApproved ? 'green'
+            : scriptReady ? 'amber'
+            : scriptGenerating ? 'blue' : 'gray'
         }
       >
-        <div className="mb-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
-          <strong>Lịch sử:</strong> {videoJob?.story_generation_count ?? 0} story · {videoJob?.script_generation_count ?? 0} script · {videoJob?.video_generation_count ?? 0} video
-          {videoJob?.story_generated_at && <> · Story mới nhất {new Date(videoJob.story_generated_at).toLocaleString('vi-VN')}</>}
-          {videoJob?.video_started_at && <> · Video mới nhất {new Date(videoJob.video_started_at).toLocaleString('vi-VN')}</>}
-          {' · '}<Link className="font-semibold text-blue-700 hover:underline" to={`/clusters/${clusterId}/history`}>Xem lịch sử</Link>
-        </div>
-        <div className="grid gap-2 lg:grid-cols-2">
-
-          <div className={`rounded-lg border p-4 ${scriptReady ? 'border-amber-300 bg-amber-50' : scriptFailed ? 'border-red-300 bg-red-50' : 'border-gray-200'}`}>
-            <p className="text-xs font-semibold uppercase text-gray-500">2. Script Generation & Review</p>
+        <div className={`rounded-lg border p-4 ${scriptReady ? 'border-amber-300 bg-amber-50' : scriptFailed ? 'border-red-300 bg-red-50' : 'border-gray-200'}`}>
             {status === undefined ? (
               <p className="mt-2 text-xs text-gray-400">Cần tạo và review Vimo input trước.</p>
             ) : status === 'DRAFT' ? (
@@ -267,10 +256,24 @@ export default function VideoPipeline({
                 )}
               </div>
             )}
-          </div>
+        </div>
+      </LayerCard>
 
+      <LayerCard
+        step={8}
+        title="Video"
+        badgeLabel={
+          videoFailed ? 'FAILED'
+            : videoReady ? 'READY'
+            : videoRendering ? 'RENDERING' : 'PENDING'
+        }
+        badgeTone={
+          videoFailed ? 'red'
+            : videoReady ? 'green'
+            : videoRendering ? 'blue' : 'gray'
+        }
+      >
           <div className={`rounded-lg border p-4 ${videoReady ? 'border-green-200 bg-green-50/40' : videoFailed ? 'border-red-300 bg-red-50' : 'border-gray-200'}`}>
-            <p className="text-xs font-semibold uppercase text-gray-500">3. Render & validate</p>
             {videoRendering ? (
               <p className="mt-2 text-sm text-blue-700">Đang chạy: <strong>{videoJob?.current_stage ?? '...'}</strong></p>
             ) : videoFailed && videoJob ? (
@@ -301,11 +304,17 @@ export default function VideoPipeline({
               <p className="mt-2 text-xs text-gray-400">Chờ script được duyệt.</p>
             )}
           </div>
-        </div>
       </LayerCard>
 
+      <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
+        <strong>Lịch sử:</strong> {videoJob?.story_generation_count ?? 0} story · {videoJob?.script_generation_count ?? 0} script · {videoJob?.video_generation_count ?? 0} video
+        {videoJob?.story_generated_at && <> · Story mới nhất {new Date(videoJob.story_generated_at).toLocaleString('vi-VN')}</>}
+        {videoJob?.video_started_at && <> · Video mới nhất {new Date(videoJob.video_started_at).toLocaleString('vi-VN')}</>}
+        {' · '}<Link className="font-semibold text-blue-700 hover:underline" to={`/clusters/${clusterId}/history`}>Xem lịch sử →</Link>
+      </div>
+
       <LayerCard
-        step={7}
+        step={9}
         title="Upload"
         badgeLabel={status === 'PUBLISHED' ? 'PUBLISHED' : status === 'UPLOADING' ? 'UPLOADING' : status === 'UPLOAD_FAILED' ? 'FAILED' : 'PENDING'}
         badgeTone={status === 'PUBLISHED' ? 'green' : status === 'UPLOADING' ? 'blue' : status === 'UPLOAD_FAILED' ? 'red' : 'gray'}

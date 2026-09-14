@@ -341,7 +341,7 @@ class VideoJobRepository:
             )
         return self._set_video(cluster_id, changes, video_generation_id, "VIDEO_FAILED")
 
-    def mark_retrying(self, cluster_id, stage=None):
+    def mark_retrying(self, cluster_id, stage=None, vimo_project_id=None):
         """Resumes generation for the given stage attempt. render-assemble
         and /video/rebuild always retry a video-phase stage (VIDEO_RENDERING
         specifically), so they can omit `stage` and get the video-phase
@@ -354,8 +354,19 @@ class VideoJobRepository:
         still-valid prior render in this same generation is left alone
         either way until a new render succeeds (mark_video_ready) or fails
         (mark_video_failed) -- only a genuinely new submission
-        (set_generating) clears it."""
+        (set_generating) clears it.
+
+        vimo_project_id: render-assemble's response reports a DIFFERENT
+        video_project_id than the one it was called with (confirmed
+        empirically) -- vimo-ai creates a new tracking id per render-assemble
+        call, distinct from the parent project used for script generation/
+        approval. Passing it here updates the job so subsequent polling,
+        retry/rebuild, and video streaming all target the project actually
+        doing the rendering, instead of silently re-confirming a stale,
+        already-completed older project's last output forever."""
         changes = {"error_message": None}
+        if vimo_project_id:
+            changes["vimo_project_id"] = vimo_project_id
         if stage is not None and stage in SCRIPT_PHASE_STAGES:
             changes.update(
                 {
