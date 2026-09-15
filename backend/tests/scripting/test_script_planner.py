@@ -1,7 +1,7 @@
 from unittest.mock import Mock
 
 import mongomock
-from pipeline.scripting.script_planner import ScriptPlanner
+from pipeline.scripting.script_planner import RENDER_COMPRESSION_FACTOR, ScriptPlanner
 from pipeline.scripting.script_template import ScriptTemplateLoader
 from repositories.script_plan_repository import ScriptPlanRepository
 
@@ -740,7 +740,9 @@ def test_recommended_seconds_reflects_selected_word_count():
         for item in section["items"]
         if section["section"] != "hook"
     )
-    assert plan["duration"]["recommended_seconds"] == round(total_words / 2.2)
+    assert plan["duration"]["recommended_seconds"] == round(
+        total_words / 2.2 * RENDER_COMPRESSION_FACTOR
+    )
 
 
 def test_recommended_seconds_uses_vimo_ai_speaking_rate_when_available():
@@ -755,7 +757,9 @@ def test_recommended_seconds_uses_vimo_ai_speaking_rate_when_available():
     )
 
     # 150 wpm * 2.0 speaking_rate / 60 = 5.0 words/sec, not the 2.2 default.
-    assert plan["duration"]["recommended_seconds"] == round(total_words / 5.0)
+    assert plan["duration"]["recommended_seconds"] == round(
+        total_words / 5.0 * RENDER_COMPRESSION_FACTOR
+    )
 
 
 def test_recommended_seconds_falls_back_when_vimo_ai_is_unreachable():
@@ -769,7 +773,28 @@ def test_recommended_seconds_falls_back_when_vimo_ai_is_unreachable():
         if section["section"] != "hook"
     )
 
-    assert plan["duration"]["recommended_seconds"] == round(total_words / 2.2)
+    assert plan["duration"]["recommended_seconds"] == round(
+        total_words / 2.2 * RENDER_COMPRESSION_FACTOR
+    )
+
+
+def test_recommended_seconds_applies_render_compression_factor():
+    """Regression for the 2026-09-16 finding: raw word-count/wps
+    consistently overestimated the actual rendered video across 15 live
+    clusters (mean actual/target ratio 0.566) -- recommended_seconds must
+    apply RENDER_COMPRESSION_FACTOR, not just the raw formula, since it
+    both feeds target_duration_seconds sent to vimo-ai and the
+    auto-publish worker's AUTO_PUBLISH_MIN_SCRIPT_SECONDS floor."""
+    assert 0 < RENDER_COMPRESSION_FACTOR < 1
+    plan = ScriptPlanner().build(sheet())
+    total_words = sum(
+        len(item["sentence_raw"].split())
+        for section in plan["sections"]
+        for item in section["items"]
+        if section["section"] != "hook"
+    )
+    uncompressed = round(total_words / 2.2)
+    assert plan["duration"]["recommended_seconds"] < uncompressed
 
 
 def test_generate_is_idempotent_via_repository():

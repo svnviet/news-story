@@ -24,6 +24,24 @@ log = logging.getLogger("story_api.scripting")
 # used to convert its speaking_rate into an effective words-per-second.
 VIMO_BASE_WORDS_PER_MINUTE = 150
 
+# Raw selected-word-count / words-per-second consistently overestimates the
+# final rendered video: vimo-ai's own writer stage rewrites/tightens the
+# verbatim facts we send it (see story_plan.py -- facts are sent verbatim,
+# not pre-shortened), and its scene planner reliably targets whatever
+# target_duration_seconds we ask for (verified: a 106s request produced
+# scenes summing to exactly 106s of planned duration), so the shrink
+# happens downstream of both of those, presumably in TTS/render pacing.
+# Measured across 15 real rendered clusters (2026-09-16): actual/target
+# ratio mean 0.566, std 0.114, range 0.39-0.79 -- noisy per-cluster, but
+# every single sample came in under target, so a flat correction beats no
+# correction. 0.6 rounds up slightly from the 0.566 mean so an
+# under-compensated estimate is more likely to run a bit long than a bit
+# short -- consistent with prioritizing content completeness (see
+# _fit_duration_budget's removal above) over hitting an exact number.
+# Revisit if a larger sample shows the ratio drifting, or if vimo-ai's
+# writer/render behavior changes.
+RENDER_COMPRESSION_FACTOR = 0.6
+
 # predicate values that mean "someone is saying something" -- these facts
 # keep attribution.speaker and certainty "attributed"; anything else
 # single-sourced is plain reporting, certainty "single_source".
@@ -331,7 +349,11 @@ class ScriptPlanner:
 
         total_words = _narration_word_count(sections)
         recommended_seconds = (
-            round(total_words / validator.WORDS_PER_SECOND) if total_words else 0
+            round(
+                total_words / validator.WORDS_PER_SECOND * RENDER_COMPRESSION_FACTOR
+            )
+            if total_words
+            else 0
         )
 
         if not main_event_items:
