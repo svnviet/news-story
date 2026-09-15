@@ -108,6 +108,13 @@ class Config:
     AUTO_PUBLISH_MIN_SCRIPT_SECONDS = int(
         os.environ.get("AUTO_PUBLISH_MIN_SCRIPT_SECONDS", default="20")
     )
+    # ScriptPlanner.build()'s recommended_seconds (selected facts' word
+    # count / words-per-second) divided by this before use -- the raw
+    # word-count estimate consistently runs longer than vimo-ai's actual
+    # rendered video, so a value > 1 here shortens the estimate.
+    SCRIPT_DURATION_COMPRESSION_FACTOR = float(
+        os.environ.get("SCRIPT_DURATION_COMPRESSION_FACTOR", default="1.3")
+    )
     # How often api/app.py runs one AutoPublishWorker.run() tick, in-process
     # -- same "runs automatically as soon as story-api starts" model as
     # STORY_PIPELINE_INTERVAL_SECONDS above, so no separate cron/systemd
