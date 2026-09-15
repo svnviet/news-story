@@ -100,6 +100,14 @@ class Config:
     AUTO_PUBLISH_CONCURRENCY = int(
         os.environ.get("AUTO_PUBLISH_CONCURRENCY", default="1")
     )
+    # A script_plan whose own recommended_seconds (selected facts' word
+    # count at vimo-ai's real speaking rate) comes in under this is too
+    # thin to be worth a video -- pipeline/auto_publish/worker.py skips it
+    # and tries a different cluster next tick instead of generating/
+    # publishing something threadbare.
+    AUTO_PUBLISH_MIN_SCRIPT_SECONDS = int(
+        os.environ.get("AUTO_PUBLISH_MIN_SCRIPT_SECONDS", default="20")
+    )
     # How often api/app.py runs one AutoPublishWorker.run() tick, in-process
     # -- same "runs automatically as soon as story-api starts" model as
     # STORY_PIPELINE_INTERVAL_SECONDS above, so no separate cron/systemd

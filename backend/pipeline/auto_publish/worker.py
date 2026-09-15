@@ -229,6 +229,17 @@ class AutoPublishWorker:
         script_plan = self.pipeline.script_planner.generate(
             fact_sheet, template_id=slot.get("template_id") or "short-news"
         )
+        recommended_seconds = (script_plan.get("duration") or {}).get(
+            "recommended_seconds"
+        ) or 0
+        if recommended_seconds < Config.AUTO_PUBLISH_MIN_SCRIPT_SECONDS:
+            # Enough articles/images to be structurally eligible, but too
+            # little substantive content once facts are selected -- not a
+            # fit, try a different cluster next tick instead of publishing
+            # a video that's over almost as soon as it starts.
+            self.slots.add_tried_cluster(slot["_id"], cluster_id)
+            revert()
+            return
         try:
             plan = story_plan_builder.build_story_plan(self.db, cluster, script_plan)
         except ValueError:

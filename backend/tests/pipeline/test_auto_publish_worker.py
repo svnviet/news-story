@@ -32,58 +32,103 @@ _NOW = datetime(2026, 1, 1, 9, 0, tzinfo=VN_TZ)
 _NOW_HHMM = _NOW.strftime("%H:%M")
 
 
-def _seed_eligible_cluster(db):
+def _seed_eligible_cluster(
+    db, *, cluster_id="cluster-1", short_script=False, trend_score=1.0
+):
+    """short_script=True seeds only a single short fact -- at the fallback
+    2.2 words/second estimate (vimo-ai's tts-settings is unreachable in
+    tests, see ScriptPlanner._effective_words_per_second), its ~7 words
+    come in at ~3s, well under AUTO_PUBLISH_MIN_SCRIPT_SECONDS's default
+    20s. The default (short_script=False) seeds enough facts to clear that
+    bar comfortably, so existing tests unrelated to the duration gate keep
+    generating normally."""
     now = datetime.now(timezone.utc)
     db.source_items.insert_one(
         {
-            "_id": "a",
+            "_id": f"a-{cluster_id}",
             "source_id": "vnexpress",
             "title_raw": "Hà Nội tạm đóng tuyến đường X",
         }
     )
     db.story_clusters.insert_one(
         {
-            "cluster_id": "cluster-1",
+            "cluster_id": cluster_id,
             "canonical_title": "Hà Nội tạm đóng tuyến đường X",
-            "representative_item_id": "a",
+            "representative_item_id": f"a-{cluster_id}",
             "category_id": "thoi-su",
             "status": "developing",
             "article_count": 4,
             "first_published_at": now,
             "last_activity_at": now,
-            "trend": {"score": 1.0},
+            "trend": {"score": trend_score},
         }
     )
     for i in range(4):
         db.cluster_images.insert_one(
             {
-                "cluster_id": "cluster-1",
-                "content_hash": f"h{i}",
+                "cluster_id": cluster_id,
+                "content_hash": f"h-{cluster_id}-{i}",
                 "usage_status": "candidate",
             }
         )
+    if short_script:
+        confirmed_facts = [
+            {
+                "fact_id": "fact_001",
+                "sentence": "Tuyến đường X sẽ tạm đóng trong ba ngày.",
+                "citation_source_item_ids": [f"a-{cluster_id}"],
+                "independent_source_count": 2,
+            }
+        ]
+    else:
+        # ScriptContextBuilder may only select one of these into the plan
+        # (e.g. just main_event) -- each sentence alone must still clear
+        # AUTO_PUBLISH_MIN_SCRIPT_SECONDS (20s at the 2.2 words/second
+        # fallback used in tests, i.e. at least ~45 words), not just their
+        # combined total.
+        confirmed_facts = [
+            {
+                "fact_id": "fact_001",
+                "sentence": (
+                    "Tuyến đường X tại trung tâm Hà Nội sẽ tạm đóng trong ba "
+                    "ngày liên tiếp kể từ đầu tuần sau để phục vụ thi công "
+                    "hệ thống thoát nước ngầm và nâng cấp toàn bộ mặt đường "
+                    "theo kế hoạch chỉnh trang đô thị của Sở Giao thông Vận "
+                    "tải thành phố đã được phê duyệt trước đó."
+                ),
+                "citation_source_item_ids": [f"a-{cluster_id}"],
+                "independent_source_count": 2,
+            },
+            {
+                "fact_id": "fact_002",
+                "sentence": (
+                    "Các phương tiện được khuyến cáo di chuyển theo tuyến "
+                    "đường vòng qua phố Y và phố Z trong suốt thời gian thi "
+                    "công để tránh ùn tắc giao thông vào giờ cao điểm, đồng "
+                    "thời lực lượng chức năng sẽ bố trí thêm biển báo và "
+                    "người hướng dẫn tại các nút giao quan trọng."
+                ),
+                "citation_source_item_ids": [f"a-{cluster_id}"],
+                "independent_source_count": 2,
+            },
+        ]
     db.fact_sheets.insert_one(
         {
-            "cluster_id": "cluster-1",
+            "cluster_id": cluster_id,
             "revision": 1,
             "status": "draft",
             "event": {
                 "title": "Hà Nội tạm đóng tuyến đường X",
                 "category_id": "thoi-su",
             },
-            "confirmed_facts": [
-                {
-                    "fact_id": "fact_001",
-                    "sentence": "Tuyến đường X sẽ tạm đóng trong ba ngày.",
-                    "citation_source_item_ids": ["a"],
-                    "independent_source_count": 2,
-                }
-            ],
+            "confirmed_facts": confirmed_facts,
             "single_source_facts": [],
             "conflicting_facts": [],
             "unknowns": [],
             "timeline": [],
-            "source_summary": [{"source_item_id": "a", "source_id": "vnexpress"}],
+            "source_summary": [
+                {"source_item_id": f"a-{cluster_id}", "source_id": "vnexpress"}
+            ],
         }
     )
 
@@ -309,6 +354,54 @@ def test_no_eligible_cluster_leaves_slot_pending_for_retry(monkeypatch):
 
     assert counters["generation_started"] == 0
     assert db.auto_publish_slots.find_one({})["status"] == "pending_selection"
+
+
+def test_cluster_with_a_too_short_script_is_skipped_for_a_longer_one(monkeypatch):
+    """A cluster that clears the article/image bar but only has enough
+    substantive facts for a few seconds of narration must not be selected
+    -- AUTO_PUBLISH_MIN_SCRIPT_SECONDS (default 20s) makes worker.py try a
+    different cluster instead, same as the insufficient-fact-sheet path."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    # Distinct trend scores make selection order deterministic (find_eligible_
+    # cluster sorts by trend.score desc) instead of depending on two
+    # back-to-back datetime.now() calls landing in insertion order.
+    _seed_eligible_cluster(
+        db, cluster_id="cluster-short", short_script=True, trend_score=2.0
+    )
+    _seed_eligible_cluster(
+        db, cluster_id="cluster-long", short_script=False, trend_score=1.0
+    )
+    _enable_publisher(db)
+    worker, _pipeline = _build_worker(db, monkeypatch)
+
+    first = worker.run(now_vn=_NOW)  # picks cluster-short, too thin -- reverted + excluded
+    assert first["generation_started"] == 0
+    slot = db.auto_publish_slots.find_one({})
+    assert slot["status"] == "pending_selection"
+    assert "cluster-short" in (slot.get("tried_cluster_ids") or [])
+
+    second = worker.run(now_vn=_NOW)  # cluster-short now excluded -- picks cluster-long
+    assert second["generation_started"] == 1
+    slot = db.auto_publish_slots.find_one({})
+    assert slot["cluster_id"] == "cluster-long"
+
+
+def test_cluster_with_a_too_short_script_leaves_slot_pending_when_no_alternative(
+    monkeypatch,
+):
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seed_eligible_cluster(db, cluster_id="cluster-short", short_script=True)
+    _enable_publisher(db)
+    worker, _pipeline = _build_worker(db, monkeypatch)
+
+    counters = worker.run(now_vn=_NOW)
+
+    assert counters["generation_started"] == 0
+    slot = db.auto_publish_slots.find_one({})
+    assert slot["status"] == "pending_selection"
+    assert "cluster-short" in (slot.get("tried_cluster_ids") or [])
 
 
 def test_slot_pinned_to_a_category_ignores_a_cluster_of_a_different_category(
