@@ -71,20 +71,6 @@ DEFAULT_CONSTRAINTS = [
     "Không thay đổi modality",
 ]
 
-# Priority order for duration trimming, least important first. main_event is
-# deliberately absent -- it is never removable. timeline is here (and
-# trimmed first): a multi-date recap is the most skippable content under a
-# tight budget -- it was previously omitted, which let a rich timeline
-# alone blow well past max_seconds untrimmed (e.g. 2 events = ~99 words =
-# ~45s on its own), same failure mode `closing` is deliberately exempt from
-# but timeline never was meant to be.
-REMOVABLE_SECTIONS = [
-    "timeline",
-    "unknown",
-    "conflicting_information",
-    "explanation",
-    "key_details",
-]
 
 
 def _narration_word_count(sections):
@@ -294,13 +280,10 @@ class ScriptPlanner:
         unknown_items = _capped("unknown", unknown_facts, lambda f: "uncertain")
 
         # Closing is mandatory whenever there's real uncertainty to close on --
-        # never a placeholder/empty section. Captured as a copy *before*
-        # trimming so it survives even if its source section (conflicting_
-        # information/unknown) gets trimmed away below -- closing is exempt
-        # from the duration budget entirely ("cho phép kéo dài thời gian"):
-        # it's appended after trimming and can push the plan past
-        # max_seconds. Prefers a conflict (higher-priority uncertainty) over
-        # an unknown.
+        # never a placeholder/empty section. Captured as a copy so it doesn't
+        # alias conflict_items[0]/unknown_items[0] (both still get appended
+        # to `sections` as their own section too). Prefers a conflict
+        # (higher-priority uncertainty) over an unknown.
         # NOTE: deliberately NOT ctx["has_uncertainty"] -- that flag is
         # computed from the *raw* fact_sheet.conflicting_facts/unknowns
         # (script_context_builder.py), before _valid_conflict()/
@@ -335,8 +318,6 @@ class ScriptPlanner:
             if items
         ]
 
-        self._fit_duration_budget(sections, excluded, validator)
-
         if closing_items:
             sections.append(
                 {
@@ -368,6 +349,18 @@ class ScriptPlanner:
             "template_id": template_id,
             "category_id": category_id,
             "status": status,
+            # recommended_seconds is now purely informational (e.g. the
+            # auto-publish worker's AUTO_PUBLISH_MIN_SCRIPT_SECONDS floor
+            # reads it to skip a too-thin cluster) -- selection is no
+            # longer trimmed to fit preferred/max_seconds. Content
+            # selection (max_items per section, relevance scoring) already
+            # bounds what's included; a raw-word-count budget trim on top
+            # of that was cutting substantive facts from clusters whose raw
+            # fact sentences just happen to be long/verbose (e.g. dense
+            # procedural-language articles) even though the downstream
+            # writer rewrites each into a short sentence per the section's
+            # own word-cap instruction -- the raw length was never a good
+            # proxy for final narration length.
             "duration": {
                 "mode": duration_cfg.get("mode", "content_adaptive"),
                 "preferred_seconds": validator.target_seconds,
@@ -384,38 +377,6 @@ class ScriptPlanner:
             "excluded": excluded,
             "constraints": list(DEFAULT_CONSTRAINTS),
         }
-
-    @staticmethod
-    def _fit_duration_budget(sections, excluded, validator):
-        """Trim lowest-priority items until total selected word count fits
-        `validator.max_seconds`. main_event is never touched (absent from
-        REMOVABLE_SECTIONS) -- the only surviving lead fact is never
-        dropped."""
-        maximum_words = int(validator.max_seconds * validator.WORDS_PER_SECOND)
-        by_section = {section["section"]: section for section in sections}
-
-        def total_words():
-            return _narration_word_count(sections)
-
-        while total_words() > maximum_words:
-            removed = False
-            for role in REMOVABLE_SECTIONS:
-                section = by_section.get(role)
-                if not section or not section["items"]:
-                    continue
-                dropped = section["items"].pop()
-                excluded.append(
-                    {
-                        "fact_id": dropped.get("fact_id"),
-                        "section": role,
-                        "reason": "duration_budget_exceeded",
-                    }
-                )
-                removed = True
-                break
-            if not removed:
-                break
-        sections[:] = [section for section in sections if section["items"]]
 
     def generate(
         self, fact_sheet: dict, template_id: str = "short-news", force: bool = False

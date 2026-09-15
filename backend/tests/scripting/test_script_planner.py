@@ -118,11 +118,10 @@ def test_main_event_prefers_shorter_candidate_over_verbatim_padded_sentence():
     """Regression for cluster ce9e95cc: a 50+ word verbatim sentence loaded
     with titles/appositions ("Ngày 3/9, tại trụ sở... Phó Bí thư Thường
     trực Đảng ủy, Phó tổng Thanh tra...") used to win main_event purely on
-    priority score, even though ScriptPlanner._fit_duration_budget() can
-    never trim main_event afterward (it's absent from REMOVABLE_SECTIONS) --
-    so the long sentence alone ate most of the ~30s budget and starved every
-    other section, even when a materially shorter confirmed fact said the
-    same thing with equal title coverage."""
+    priority score, even though main_event is never re-trimmed once
+    selected -- so the long sentence rode all the way to the writer, even
+    when a materially shorter confirmed fact said the same thing with equal
+    title coverage."""
     title = "Thanh tra Chính phủ tiếp nhận 9 sĩ quan công an biệt phái"
     long_sentence = (
         "Ngày 3 tháng 9, tại trụ sở cơ quan Thanh tra Chính phủ ở Hà Nội, "
@@ -564,10 +563,11 @@ def test_closing_falls_back_to_unknown_when_no_conflict():
     assert closing["items"][0]["certainty"] == "uncertain"
 
 
-def test_closing_survives_duration_trimming_and_can_exceed_max_seconds():
-    """closing is exempt from the duration budget -- appended after trimming,
-    so it's never a candidate for removal and its words can push the plan
-    past max_seconds ("cho phép kéo dài thời gian")."""
+def test_closing_is_never_excluded_regardless_of_length():
+    """closing is appended straight from its own captured copy, not through
+    any section that content selection or length can exclude it from --
+    unlike every other section, closing's own item is never a candidate for
+    exclusion ("cho phép kéo dài thời gian")."""
     long_sentence = " ".join(["tin"] * 60) + "."
     data = sheet(
         confirmed_facts=[
@@ -686,7 +686,16 @@ def test_max_items_truncation_records_excluded_reason():
     assert max_items_excluded[0]["fact_id"] == "k5"
 
 
-def test_duration_budget_trims_lowest_priority_first_and_never_drops_main_event():
+def test_content_is_not_trimmed_to_fit_a_duration_budget():
+    """Regression for cluster b6de79b4 (2026-09-16): raw fact sentences
+    that are individually long (dense procedural-language articles) used
+    to get trimmed away by a raw-word-count duration budget even though
+    the downstream writer rewrites each into a short sentence per the
+    section's own word-cap instruction -- raw length was never a good
+    proxy for final narration length, and it collapsed real clusters down
+    to just hook+main_event. Content selection (relevance scoring,
+    max_items per section) is the only thing bounding what's included now;
+    recommended_seconds is informational only."""
     long_sentence = " ".join(["tin"] * 30) + "."
     data = sheet(
         confirmed_facts=[
@@ -717,22 +726,10 @@ def test_duration_budget_trims_lowest_priority_first_and_never_drops_main_event(
     plan = ScriptPlanner().build(data)
     sections_by_role = {s["section"]: s for s in plan["sections"]}
 
-    # hook mirrors main_event verbatim -- excluded here too, matching
-    # production's _narration_word_count (it's not additional content).
-    total_words = sum(
-        len(item["sentence_raw"].split())
-        for section in plan["sections"]
-        for item in section["items"]
-        if section["section"] != "hook"
-    )
-    assert total_words <= int(plan["duration"]["max_seconds"] * 2.2)
     assert len(sections_by_role["main_event"]["items"]) == 1
-    budget_excluded = [
-        e for e in plan["excluded"] if e["reason"] == "duration_budget_exceeded"
-    ]
-    assert budget_excluded
-    # explanation (lower priority than key_details) trimmed before key_details.
-    assert budget_excluded[0]["section"] == "explanation"
+    assert len(sections_by_role["key_details"]["items"]) == 3
+    assert len(sections_by_role["explanation"]["items"]) == 1
+    assert not any(e["reason"] == "duration_budget_exceeded" for e in plan["excluded"])
 
 
 def test_recommended_seconds_reflects_selected_word_count():

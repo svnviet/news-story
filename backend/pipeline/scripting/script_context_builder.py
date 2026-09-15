@@ -7,8 +7,8 @@ from .vietnamese_time_formatter import VietnameseTimeFormatter
 
 # short-news.yaml's key_details.max_items -- how many single-source facts
 # to promote when confirmed_facts is empty (see build()). Capped here so a
-# cluster with dozens of single-source facts doesn't hand the duration-budget
-# trimmer a huge key_details list it then has to chew through one by one.
+# cluster with dozens of single-source facts doesn't hand ScriptPlanner a
+# key_details list far past what the section's own max_items will use.
 KEY_DETAILS_FALLBACK_COUNT = 4
 
 # main_event's own instruction caps it at "~20 từ" for the eventual writer,
@@ -17,23 +17,21 @@ KEY_DETAILS_FALLBACK_COUNT = 4
 # fires, since score is a float. A verbatim source sentence loaded with
 # titles/appositions (e.g. "Ngày 3/9, tại trụ sở..., Phó Bí thư Thường trực
 # Đảng ủy, Phó tổng Thanh tra...") could run 50-100+ words and still win on
-# title overlap alone, then get selected as main_event -- which
-# ScriptPlanner._fit_duration_budget() can never trim away (main_event is
-# deliberately absent from REMOVABLE_SECTIONS), so it eats most or all of
-# the ~30s budget by itself and starves every other section. Penalize excess
-# length directly in the score instead, so a shorter corroborated candidate
-# saying the same thing wins when one exists -- without hard-excluding the
-# long sentence outright when it's genuinely the only viable candidate.
+# title overlap alone, then get selected as main_event -- and main_event is
+# never re-trimmed or dropped once selected, so an oversized pick stays
+# oversized all the way to the writer. Penalize excess length directly in
+# the score instead, so a shorter corroborated candidate saying the same
+# thing wins when one exists -- without hard-excluding the long sentence
+# outright when it's genuinely the only viable candidate.
 #
 # Threshold/penalty are in SECONDS, not raw words -- word count alone isn't
-# the thing that actually consumes the duration budget, estimated speaking
-# time is. vimo-ai's speaking_rate is configurable and has changed before
-# (fixed 2.2 wps -> ~3.25 wps at speaking_rate=1.3, see
+# the thing that actually costs speaking time, estimated speaking time is.
+# vimo-ai's speaking_rate is configurable and has changed before (fixed 2.2
+# wps -> ~3.25 wps at speaking_rate=1.3, see
 # ScriptPlanner._effective_words_per_second/short-news.yaml's own history of
 # this exact bug). A fixed word threshold silently drifts out of sync with
 # reality every time that rate changes; scoring off estimated_seconds (word
-# count / the same words_per_second _fit_duration_budget() actually uses)
-# stays correct automatically.
+# count / that same words_per_second) stays correct automatically.
 MAIN_EVENT_LENGTH_PENALTY_THRESHOLD_SECONDS = 6.5
 MAIN_EVENT_LENGTH_PENALTY_PER_SECOND = 0.05
 
