@@ -13,6 +13,17 @@ def _hashtag(text: str) -> str:
     return "#" + re.sub(r"[\s-]+", "", text.strip())
 
 
+def _tag_join_cost(tag: str) -> int:
+    """Bytes this tag adds to YouTube's ~500-byte combined-tags cap: the
+    tag's own UTF-8 length (diacritics are 2-3 bytes each -- a plain
+    len(tag) badly undercounts Vietnamese text), +2 for the quotes YouTube
+    wraps around any tag containing whitespace when it comma-joins the
+    tags property (a bare space would otherwise read as a delimiter
+    between two tags), +1 for that joining comma itself."""
+    quoted = 2 if any(ch.isspace() for ch in tag) else 0
+    return len(tag.encode("utf-8")) + quoted + 1
+
+
 def build_youtube_metadata(
     job: dict,
     cta_link: str | None = None,
@@ -54,9 +65,14 @@ def build_youtube_metadata(
         key = tag.casefold()
         if not tag or key in seen:
             continue
-        total_length += (
-            len(tag) + 1
-        )  # YouTube caps combined tag length around 500 chars
+        # YouTube caps the combined, comma-joined tags property around 500
+        # bytes (it rejects the whole upload with a generic "invalid video
+        # keywords" error past that, no per-tag signal) -- a tag set this
+        # code once measured as comfortably under 450 *characters* came out
+        # to 643 real quoted-join bytes and got every upload for that
+        # cluster permanently rejected (see cluster 2e9b85ed, job 176,
+        # 2026-09-15). 450 stays a safety margin under the real ~500 cap.
+        total_length += _tag_join_cost(tag)
         if total_length > 450:
             break
         seen.add(key)

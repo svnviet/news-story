@@ -1,4 +1,4 @@
-from pipeline.video.youtube_metadata import build_youtube_metadata
+from pipeline.video.youtube_metadata import _tag_join_cost, build_youtube_metadata
 
 
 def _job(**overrides):
@@ -48,6 +48,76 @@ def test_trend_keywords_are_appended_to_platform_tags_without_replacing_script_k
     assert tags[:2] == ["phap-luat", "ha-noi"]
     assert "cao tốc Long Thành" in tags
     assert tags.count("ha-noi") == 1
+
+
+def test_tag_length_cap_is_measured_in_utf8_bytes_not_characters():
+    """Regression for the 2026-09-15 incident: a real cluster's 28
+    Vietnamese diacritic-heavy tags measured well under the 450-character
+    safety margin by len(tag) alone, but came out to 643 UTF-8 bytes --
+    over YouTube's real ~500-byte cap on the combined tags property --
+    and every upload for that cluster was rejected outright with a generic
+    400 "invalid video keywords" error. Diacritics are 2-3 bytes each in
+    UTF-8, so byte length must be what's capped, not character count."""
+    diacritic_heavy_tags = [
+        "hội nghị Trung ương",
+        "Trụ sở Trung ương Đảng",
+        "lý luận Đảng",
+        "đổi mới tư duy",
+        "kinh tế tư nhân",
+        "phạm vi điều chỉnh",
+        "kinh tế hợp pháp",
+        "nhóm đảng viên",
+        "giới hạn kinh doanh",
+        "nghĩa vụ thuế",
+        "an toàn lao động",
+        "trách nhiệm xã hội",
+        "quyền lợi người lao động",
+        "nguồn gốc tài sản",
+        "đối xử lao động",
+        "tiềm lực quốc gia",
+        "đội ngũ doanh nhân",
+        "bản lĩnh chính trị",
+        "kinh doanh trung thực",
+        "rủi ro nghiên cứu",
+        "phân biệt vụ lợi",
+    ]
+
+    _, tags = build_youtube_metadata(_job(), trend_keywords=diacritic_heavy_tags)
+
+    total_cost = sum(_tag_join_cost(tag) for tag in tags)
+    assert total_cost <= 450
+    # The old character-counting bug would have let all of these through.
+    assert len(tags) < len(diacritic_heavy_tags) + 2  # +2 for category/scene keyword
+
+
+def test_tag_length_cap_accounts_for_quoting_overhead_on_multi_word_tags():
+    """YouTube wraps any tag containing whitespace in quotes when it
+    comma-joins the tags property (otherwise the space would read as a
+    delimiter between two separate tags) -- those 2 quote bytes count
+    against the ~500-byte cap same as the tag's own bytes, so a run of
+    multi-word tags must be capped tighter than single-word tags of the
+    same total character count."""
+    single_word = "x" * 20
+    multi_word = "y" * 9 + " " + "y" * 10  # same length as single_word, one space
+
+    assert _tag_join_cost(multi_word) == _tag_join_cost(single_word) + 2
+
+    # Distinct (deduping collapses repeats before length even matters) and
+    # each over the 30-char per-tag cap, so every one costs the max: 30
+    # bytes + 2 quotes + 1 comma = 33. 20 of them is 660 bytes uncapped,
+    # well past the 450 safety margin, so the cap must kick in before all
+    # 20 fit.
+    distinct_multi_word_tags = [
+        f"unique tag {i} " + "x" * 20 for i in range(20)  # index within the
+        # first 30 chars (build_youtube_metadata truncates each tag there)
+        # so distinct tags stay distinct after truncation instead of all
+        # colliding on an identical prefix and deduping to one.
+    ]
+    _, tags = build_youtube_metadata(_job(), trend_keywords=distinct_multi_word_tags)
+
+    total_cost = sum(_tag_join_cost(tag) for tag in tags)
+    assert total_cost <= 450
+    assert len(tags) < len(distinct_multi_word_tags) + 2  # +2 for category/scene keyword
 
 
 def test_article_and_trend_keywords_are_both_uploaded_without_duplicates():
