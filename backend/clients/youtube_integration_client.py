@@ -155,6 +155,32 @@ class YouTubeIntegrationClient:
         except requests.HTTPError:
             pass
 
+    def nudge_upload_worker(self, job_id: str) -> None:
+        """yb-integration's upload worker only ever runs when something
+        pokes it -- publish() does this once, right after creating a job,
+        but that single POST /ops/jobs/{id}/run claims whichever
+        READY/SCHEDULED/UPLOAD_FAILED job is *oldest and due* (strict FIFO,
+        see yb-integration's queue.claim_due_job), not necessarily the job
+        that was just created. If an older job happens to be due at that
+        exact moment -- including one that will keep failing forever on
+        the same bad payload -- it wins the claim instead, and the job we
+        actually care about is left sitting at READY with zero attempts
+        and nothing left to ever give it another turn (observed in
+        production 2026-09-15/16: two separate mornings where new uploads
+        sat untouched for hours behind one old permanently-failing job).
+        Callers should invoke this every time they poll an upload that
+        hasn't started yet (status == "READY") so it keeps getting nudged
+        until the queue works its way to it, instead of only ever getting
+        the one shot at creation time. job_id is only used to build the
+        redirect target in yb-integration's response -- /run always
+        processes whatever's due next, never a specific job -- but is
+        still required and passed through so a call here reads the same
+        as every other job-scoped call on this client."""
+        try:
+            self.http.request_optional_json("POST", f"/ops/jobs/{job_id}/run")
+        except requests.HTTPError:
+            pass
+
     def poll_publication_job(self, job_id: str, on_update) -> dict:
         deadline = time.monotonic() + self.poll_timeout_seconds
         while True:

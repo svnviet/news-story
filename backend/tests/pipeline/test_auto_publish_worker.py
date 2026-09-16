@@ -235,6 +235,41 @@ def test_full_lifecycle_across_ticks(monkeypatch):
     assert pipeline.video_jobs.get("cluster-1")["status"] == "PUBLISHED"
 
 
+def test_check_upload_renudges_the_upload_worker_while_job_is_still_ready(monkeypatch):
+    """Regression for production incidents 2026-09-15 and 2026-09-16:
+    publish()'s one-time POST /ops/jobs/{id}/run at job creation can lose
+    yb-integration's strict-FIFO claim to an older due job (even one that
+    will fail forever on a stale bad payload) -- the job we actually care
+    about is then stuck at READY with zero attempts and, before this fix,
+    nothing left to ever give it another turn. _check_upload must keep
+    nudging the upload worker every tick while status is still READY."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seed_eligible_cluster(db)
+    _enable_publisher(db)
+    worker, pipeline = _build_worker(db, monkeypatch)
+    monkeypatch.setattr(
+        pipeline.youtube_client,
+        "get_publication_job",
+        lambda job_id: {"status": "READY"},
+    )
+    nudge_calls = []
+    monkeypatch.setattr(
+        pipeline.youtube_client,
+        "nudge_upload_worker",
+        lambda job_id: nudge_calls.append(job_id),
+    )
+
+    worker.run(now_vn=_NOW)  # pending_selection -> generating
+    worker.run(now_vn=_NOW)  # generating -> ready
+    worker.run(now_vn=_NOW)  # ready -> uploading
+    worker.run(now_vn=_NOW)  # uploading: still READY -- must nudge again
+
+    assert nudge_calls == ["yb-job-1"]
+    slot = db.auto_publish_slots.find_one({})
+    assert slot["status"] == "uploading"  # not stuck silently -- still being retried
+
+
 def test_check_generation_approves_from_media_ready_not_just_script_ready(monkeypatch):
     """Regression: vimo-ai's IMAGE_ACQUISITION runs before the approval gate
     as of its 71e367a, and finishes in seconds -- so by the time this polls

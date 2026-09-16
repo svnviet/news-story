@@ -404,6 +404,16 @@ class AutoPublishWorker:
         pub_job = self.youtube_client.get_publication_job(job_id)
         self.jobs.record_upload_progress(cluster_id, pub_job["status"])
 
+        if pub_job["status"] == "READY":
+            # Upload never actually started -- publish()'s one-time
+            # /ops/jobs/{id}/run call at creation can lose the FIFO claim
+            # to an older due job (see nudge_upload_worker's docstring),
+            # leaving this job stuck with zero attempts and no other path
+            # to ever get one. Keep nudging every tick until it's this
+            # job's turn -- cheap when there's nothing to claim, and the
+            # only way this job moves forward if it lost that first race.
+            self.youtube_client.nudge_upload_worker(job_id)
+
         if pub_job["status"] in self.youtube_client.TERMINAL_STATUSES:
             youtube_url = (pub_job.get("published_video") or {}).get("youtube_url")
             self.jobs.mark_published(cluster_id, youtube_url)
