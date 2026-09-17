@@ -1,10 +1,15 @@
 """Durable worker for normalized article → story cluster assignment."""
 
+from opentelemetry.trace import Status, StatusCode
+
 from job_worker import MongoJobWorker, enqueue_latest
 from pipeline.features import ArticleExtractionService
 from repositories import ClusterRepository, MembershipRepository, SourceItemRepository
+from tracing import get_tracer
 
 from .cluster_service import ClusterService
+
+tracer = get_tracer(__name__)
 
 
 class ClusterWorker(MongoJobWorker):
@@ -25,33 +30,43 @@ class ClusterWorker(MongoJobWorker):
             job = self.claim()
             if not job:
                 break
-            try:
-                item = self.items.get(job["source_item_id"])
-                reason = self._ineligible_reason(item, job)
-                if reason:
-                    self.finish(job, "ineligible", error=reason)
-                    counters["ineligible"] += 1
-                    continue
-                snapshot = self.db.source_snapshots.find_one(
-                    {"source_item_id": item.get("source_item_key")}
-                )
-                self.features.extract_item(item, snapshot)
-                result = self.service.process_source_item(item["_id"])
-                enqueue_latest(
-                    self.db.verification_jobs,
-                    {"cluster_id": result["cluster_id"]},
-                    {
-                        "trigger_source_item_id": item["_id"],
-                        "cluster_job_id": job["_id"],
-                        "input_version": "cluster-v1",
-                        "priority": job.get("priority", 0),
-                    },
-                )
-                self.finish(job, "completed", result=result)
-                counters["completed"] += 1
-            except Exception as exc:
-                self.finish(job, "failed", error=f"{type(exc).__name__}: {exc}")
-                counters["failed"] += 1
+            with tracer.start_as_current_span("story.clustering") as span:
+                span.set_attribute("job.id", str(job["_id"]))
+                span.set_attribute("source_item.id", str(job["source_item_id"]))
+                try:
+                    item = self.items.get(job["source_item_id"])
+                    reason = self._ineligible_reason(item, job)
+                    if reason:
+                        self.finish(job, "ineligible", error=reason)
+                        counters["ineligible"] += 1
+                        span.set_attribute("clustering.outcome", "ineligible")
+                        continue
+                    snapshot = self.db.source_snapshots.find_one(
+                        {"source_item_id": item.get("source_item_key")}
+                    )
+                    with tracer.start_as_current_span("story.fact_extraction") as x_span:
+                        x_span.set_attribute("source_item.id", str(item["_id"]))
+                        self.features.extract_item(item, snapshot)
+                    result = self.service.process_source_item(item["_id"])
+                    span.set_attribute("story.id", result["cluster_id"])
+                    span.set_attribute("clustering.outcome", "completed")
+                    enqueue_latest(
+                        self.db.verification_jobs,
+                        {"cluster_id": result["cluster_id"]},
+                        {
+                            "trigger_source_item_id": item["_id"],
+                            "cluster_job_id": job["_id"],
+                            "input_version": "cluster-v1",
+                            "priority": job.get("priority", 0),
+                        },
+                    )
+                    self.finish(job, "completed", result=result)
+                    counters["completed"] += 1
+                except Exception as exc:
+                    self.finish(job, "failed", error=f"{type(exc).__name__}: {exc}")
+                    counters["failed"] += 1
+                    span.record_exception(exc)
+                    span.set_status(Status(StatusCode.ERROR, str(exc)))
         return counters
 
     def _ineligible_reason(self, item, job):

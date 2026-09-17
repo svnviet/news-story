@@ -9,8 +9,9 @@ which passes auto_approve=True to skip the human script-review pause)."""
 import hashlib
 import json
 import logging
-import threading
 import uuid
+
+from opentelemetry.trace import Status, StatusCode
 
 from pipeline.video import story_plan as story_plan_builder
 from pipeline.video.youtube_metadata import build_youtube_metadata
@@ -23,6 +24,7 @@ from repositories import (
 )
 from settings import Config
 from settings.exceptions import ClusterNotFound
+from tracing import get_tracer, start_traced_thread
 
 
 # Only templates promising more than a Shorts-length minimum (matches
@@ -38,6 +40,7 @@ from settings.exceptions import ClusterNotFound
 LONG_FORM_MIN_SECONDS_THRESHOLD = 60
 
 log = logging.getLogger("story_api.video_publish")
+tracer = get_tracer(__name__)
 
 
 class VideoNotReady(Exception):
@@ -171,17 +174,29 @@ class VideoPublishService:
         # below). `plan` itself (with resolution, when the template set
         # one) is still what gets stored as story_plan_preview via
         # set_generating, so render-assemble can read it back later.
-        created = self.vimo_client.create_video_project(
-            {"story_plan": plan["story_plan"]},
-            idempotency_key=f"story-intelligence:{cluster_id}:{story_generation_id}:{plan_hash}",
-        )
-        project_id = created["video_project_id"]
+        with tracer.start_as_current_span("story.video_generation_request") as span:
+            span.set_attribute("story.id", cluster_id)
+            span.set_attribute("provider.name", "vimo-ai")
+            try:
+                created = self.vimo_client.create_video_project(
+                    {"story_plan": plan["story_plan"]},
+                    idempotency_key=f"story-intelligence:{cluster_id}:{story_generation_id}:{plan_hash}",
+                )
+            except Exception as exc:
+                span.record_exception(exc)
+                span.set_status(Status(StatusCode.ERROR, str(exc)))
+                raise
+            project_id = created["video_project_id"]
+            span.set_attribute("video.project_id", project_id)
         job = self.jobs.set_generating(cluster_id, project_id, plan)
-        threading.Thread(
-            target=self._run_poll,
-            args=(cluster_id, project_id, job["video_generation_id"], auto_approve),
+        start_traced_thread(
+            self._run_poll,
+            cluster_id,
+            project_id,
+            job["video_generation_id"],
+            auto_approve,
             daemon=True,
-        ).start()
+        )
         return job
 
     def _run_poll(
@@ -228,11 +243,14 @@ class VideoPublishService:
         vimo-ai's side (e.g. routes_video.py::retry_video's
         retry_video_project call) that this service didn't itself trigger,
         so there's no existing poll thread already covering it."""
-        threading.Thread(
-            target=self._run_poll,
-            args=(cluster_id, project_id, video_generation_id, auto_approve),
+        start_traced_thread(
+            self._run_poll,
+            cluster_id,
+            project_id,
+            video_generation_id,
+            auto_approve,
             daemon=True,
-        ).start()
+        )
 
     def approve_script(self, cluster_id):
         """Human-triggered approval -- mirrors routes_video.py::approve_script.
@@ -576,16 +594,14 @@ class VideoPublishService:
             ],
             job.get("video_generation_id"),
         )
-        threading.Thread(
-            target=self._run_poll,
-            args=(
-                cluster_id,
-                new_project_id,
-                job.get("video_generation_id"),
-                False,
-            ),
+        start_traced_thread(
+            self._run_poll,
+            cluster_id,
+            new_project_id,
+            job.get("video_generation_id"),
+            False,
             daemon=True,
-        ).start()
+        )
         return {"job": self.jobs.get(cluster_id), "vimo": response, "rendered": True}
 
     def _approve(self, cluster_id, *, continue_inline):
@@ -614,11 +630,14 @@ class VideoPublishService:
                 cluster_id, project_id, video_generation_id, auto_approve=True
             )
         else:
-            threading.Thread(
-                target=self._run_poll,
-                args=(cluster_id, project_id, video_generation_id, False),
+            start_traced_thread(
+                self._run_poll,
+                cluster_id,
+                project_id,
+                video_generation_id,
+                False,
                 daemon=True,
-            ).start()
+            )
         return job
 
     # Platforms with an actual working upload integration. yb-integration
@@ -686,28 +705,37 @@ class VideoPublishService:
         self.jobs.mark_uploading(cluster_id)
 
         def run():
-            try:
-                job_id = self.youtube_client.publish(
-                    cluster_id,
-                    job["vimo_project_id"],
-                    headline,
-                    file_url,
-                    job.get("video_checksum"),
-                    job.get("video_file_size"),
-                    job.get("duration_seconds"),
-                    channel_id=channel_id,
-                    description=description,
-                    tags=tags,
-                )
-                self.jobs.link_upload_job(cluster_id, job_id)
-                self.publications.mark_uploading(publication["publication_id"], job_id)
-            except Exception as exc:
-                self.jobs.mark_upload_failed(cluster_id, str(exc))
-                self.publications.mark_failed(publication["publication_id"], exc)
-                return
+            with tracer.start_as_current_span("story.publish") as span:
+                span.set_attribute("story.id", cluster_id)
+                span.set_attribute("provider.name", "youtube")
+                span.set_attribute("platform", platform)
+                try:
+                    job_id = self.youtube_client.publish(
+                        cluster_id,
+                        job["vimo_project_id"],
+                        headline,
+                        file_url,
+                        job.get("video_checksum"),
+                        job.get("video_file_size"),
+                        job.get("duration_seconds"),
+                        channel_id=channel_id,
+                        description=description,
+                        tags=tags,
+                    )
+                    self.jobs.link_upload_job(cluster_id, job_id)
+                    self.publications.mark_uploading(
+                        publication["publication_id"], job_id
+                    )
+                    span.set_attribute("job.id", str(job_id))
+                except Exception as exc:
+                    span.record_exception(exc)
+                    span.set_status(Status(StatusCode.ERROR, str(exc)))
+                    self.jobs.mark_upload_failed(cluster_id, str(exc))
+                    self.publications.mark_failed(publication["publication_id"], exc)
+                    return
             self._poll_upload(cluster_id, job_id, publication["publication_id"])
 
-        threading.Thread(target=run, daemon=True).start()
+        start_traced_thread(run, daemon=True)
         return job
 
     def _poll_upload(self, cluster_id, yb_job_id, publication_id=None):
@@ -747,11 +775,9 @@ class VideoPublishService:
         generation. See resume_pending."""
         publication = self.publications.get(cluster_id, "youtube")
         publication_id = publication.get("publication_id") if publication else None
-        threading.Thread(
-            target=self._poll_upload,
-            args=(cluster_id, yb_job_id, publication_id),
-            daemon=True,
-        ).start()
+        start_traced_thread(
+            self._poll_upload, cluster_id, yb_job_id, publication_id, daemon=True
+        )
 
     def resume_pending(self):
         """Call once at startup (see api/app.py's lifespan). A job stuck in

@@ -38,6 +38,9 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
+from opentelemetry import context as otel_context
+from opentelemetry.trace import Status, StatusCode
+
 from pipeline.video import story_plan as story_plan_builder
 from pipeline.video.youtube_metadata import build_youtube_metadata
 from repositories import (
@@ -46,10 +49,12 @@ from repositories import (
     ClusterPublicationRepository,
 )
 from settings import Config
+from tracing import get_tracer
 
 from .selector import find_eligible_cluster
 
 VN_TZ = timezone(timedelta(hours=7))
+tracer = get_tracer(__name__)
 
 # How far ahead of a slot's clock time generation is allowed to start.
 # Generation (script -> images -> TTS -> render) isn't instant; slots
@@ -105,15 +110,37 @@ class AutoPublishWorker:
                 )
                 counters["slots_ensured"] += 1
 
+        # ThreadPoolExecutor.submit()/map() do NOT carry the calling
+        # thread's contextvars into the worker thread (unlike
+        # asyncio.to_thread, which does) -- without explicitly attaching
+        # it, any span started inside process() would come up parentless
+        # even when run() itself was called from within an active trace.
+        caller_context = otel_context.get_current()
+
         def process(slot):
+            token = otel_context.attach(caller_context)
             try:
-                self._advance_slot(slot, now_vn, counters, counters_lock)
-            except Exception as exc:
-                with counters_lock:
-                    counters["errors"] += 1
-                self.slots.update(
-                    slot["_id"], {"last_error": f"{type(exc).__name__}: {exc}"}
-                )
+                with tracer.start_as_current_span("job.auto_publish_slot") as span:
+                    span.set_attribute("job.id", str(slot["_id"]))
+                    span.set_attribute("queue.name", "auto_publish_slots")
+                    span.set_attribute("slot.status", slot.get("status") or "")
+                    if slot.get("schedule_id"):
+                        span.set_attribute("schedule.id", str(slot["schedule_id"]))
+                    if slot.get("cluster_id"):
+                        span.set_attribute("story.id", str(slot["cluster_id"]))
+                    try:
+                        self._advance_slot(slot, now_vn, counters, counters_lock)
+                    except Exception as exc:
+                        with counters_lock:
+                            counters["errors"] += 1
+                        self.slots.update(
+                            slot["_id"],
+                            {"last_error": f"{type(exc).__name__}: {exc}"},
+                        )
+                        span.record_exception(exc)
+                        span.set_status(Status(StatusCode.ERROR, str(exc)))
+            finally:
+                otel_context.detach(token)
 
         # A slow/stuck slot must not hold up another slot's own progress --
         # each work item is an independent slot, so they're safe to fan out
@@ -226,9 +253,17 @@ class AutoPublishWorker:
             self.slots.add_tried_cluster(slot["_id"], cluster_id)
             revert()
             return
-        script_plan = self.pipeline.script_planner.generate(
-            fact_sheet, template_id=slot.get("template_id") or "short-news"
-        )
+        with tracer.start_as_current_span("story.script_generation") as span:
+            span.set_attribute("story.id", cluster_id)
+            span.set_attribute("template.id", slot.get("template_id") or "short-news")
+            script_plan = self.pipeline.script_planner.generate(
+                fact_sheet, template_id=slot.get("template_id") or "short-news"
+            )
+            span.set_attribute("script.status", script_plan.get("status") or "")
+            span.set_attribute(
+                "script.recommended_seconds",
+                (script_plan.get("duration") or {}).get("recommended_seconds") or 0,
+            )
         recommended_seconds = (script_plan.get("duration") or {}).get(
             "recommended_seconds"
         ) or 0
@@ -253,19 +288,26 @@ class AutoPublishWorker:
                 plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False
             ).encode("utf-8")
         ).hexdigest()[:16]
-        try:
-            # vimo-ai's create-video-project endpoint rejects an
-            # unrecognized "resolution" key outright (400 UNRECOGNIZED_KEYS)
-            # -- resolution only applies at the render step. `plan` itself
-            # (with resolution, when the template set one) is still what
-            # gets stored as story_plan_preview via set_generating below.
-            created = self.vimo_client.create_video_project(
-                {"story_plan": plan["story_plan"]},
-                idempotency_key=f"story-intelligence:auto:{cluster_id}:{job['story_generation_id']}:{plan_hash}",
-            )
-        except Exception:
-            revert()
-            raise
+        with tracer.start_as_current_span("story.video_generation_request") as span:
+            span.set_attribute("story.id", cluster_id)
+            span.set_attribute("provider.name", "vimo-ai")
+            try:
+                # vimo-ai's create-video-project endpoint rejects an
+                # unrecognized "resolution" key outright (400
+                # UNRECOGNIZED_KEYS) -- resolution only applies at the
+                # render step. `plan` itself (with resolution, when the
+                # template set one) is still what gets stored as
+                # story_plan_preview via set_generating below.
+                created = self.vimo_client.create_video_project(
+                    {"story_plan": plan["story_plan"]},
+                    idempotency_key=f"story-intelligence:auto:{cluster_id}:{job['story_generation_id']}:{plan_hash}",
+                )
+            except Exception as exc:
+                span.record_exception(exc)
+                span.set_status(Status(StatusCode.ERROR, str(exc)))
+                revert()
+                raise
+            span.set_attribute("video.project_id", created["video_project_id"])
         self.jobs.set_generating(cluster_id, created["video_project_id"], plan)
         self.slots.update(
             slot["_id"], {"cluster_id": cluster_id, "status": "generating"}
@@ -370,25 +412,34 @@ class AutoPublishWorker:
         # non-YouTube integration exists yet; scheduling is platform-aware
         # ahead of there being anywhere else to actually publish to.
 
-        try:
-            yb_job_id = self.youtube_client.publish(
-                cluster_id,
-                job["vimo_project_id"],
-                headline,
-                file_url,
-                job.get("video_checksum"),
-                job.get("video_file_size"),
-                job.get("duration_seconds"),
-                channel_id=slot.get("channel_id"),
-                description=description,
-                tags=tags,
-            )
-        except Exception:
-            self.publications.mark_failed(
-                publication["publication_id"], "YouTube publish request failed"
-            )
-            self.slots.claim(slot["_id"], from_status="uploading", to_status="ready")
-            raise
+        with tracer.start_as_current_span("story.publish") as span:
+            span.set_attribute("story.id", cluster_id)
+            span.set_attribute("provider.name", "youtube")
+            span.set_attribute("platform", slot["platform"])
+            try:
+                yb_job_id = self.youtube_client.publish(
+                    cluster_id,
+                    job["vimo_project_id"],
+                    headline,
+                    file_url,
+                    job.get("video_checksum"),
+                    job.get("video_file_size"),
+                    job.get("duration_seconds"),
+                    channel_id=slot.get("channel_id"),
+                    description=description,
+                    tags=tags,
+                )
+            except Exception as exc:
+                span.record_exception(exc)
+                span.set_status(Status(StatusCode.ERROR, str(exc)))
+                self.publications.mark_failed(
+                    publication["publication_id"], "YouTube publish request failed"
+                )
+                self.slots.claim(
+                    slot["_id"], from_status="uploading", to_status="ready"
+                )
+                raise
+            span.set_attribute("job.id", str(yb_job_id))
         self.jobs.mark_uploading(cluster_id)
         self.jobs.link_upload_job(cluster_id, yb_job_id)
         self.publications.mark_uploading(publication["publication_id"], yb_job_id)

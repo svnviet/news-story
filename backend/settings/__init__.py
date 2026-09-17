@@ -133,6 +133,17 @@ class Config:
     GOOGLE_TRENDS_TIMEOUT_SECONDS = float(
         os.environ.get("GOOGLE_TRENDS_TIMEOUT_SECONDS", "20")
     )
+    # OpenTelemetry tracing -- see tracing.py. OTEL_EXPORTER_OTLP_ENDPOINT
+    # empty (the default) is how tracing stays off: init_tracing() no-ops
+    # rather than pointing at a guessed default collector, so nothing here
+    # is a hardcoded endpoint/credential -- both must be supplied by the
+    # deployment environment.
+    OTEL_SERVICE_NAME = os.environ.get("OTEL_SERVICE_NAME", default="story-api")
+    OTEL_EXPORTER_OTLP_ENDPOINT = os.environ.get(
+        "OTEL_EXPORTER_OTLP_ENDPOINT", default=""
+    )
+    OTEL_TOKEN = os.environ.get("OTEL_TOKEN", default="")
+    APP_ENV = os.environ.get("APP_ENV", default="production")
     LOG_LEVEL = logging.DEBUG
     LOG_FORMAT = "('%(asctime)s - %(levelname)s - %(message)s')"
     logging.basicConfig(

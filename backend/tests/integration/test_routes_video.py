@@ -6,6 +6,7 @@ assertions can run immediately after the request completes."""
 from datetime import datetime, timezone
 
 import mongomock
+import tracing
 from api import routes_video
 from repositories import ensure_indexes
 from services import video_publish_service
@@ -360,7 +361,7 @@ def test_create_video_polls_to_ready(monkeypatch):
     _seed_fact_sheet(db)
     client, pipeline = build_test_client(db)
 
-    monkeypatch.setattr(video_publish_service.threading, "Thread", _SyncThread)
+    monkeypatch.setattr(tracing.threading, "Thread", _SyncThread)
     monkeypatch.setattr(
         pipeline.vimo_client,
         "create_video_project",
@@ -426,7 +427,7 @@ def test_story_and_video_can_be_regenerated_without_overwriting_history(monkeypa
     _seeded_cluster(db)
     _seed_fact_sheet(db)
     client, pipeline = build_test_client(db)
-    monkeypatch.setattr(video_publish_service.threading, "Thread", _NoStartThread)
+    monkeypatch.setattr(tracing.threading, "Thread", _NoStartThread)
 
     project_ids = iter(("vimo-project-1", "vimo-project-2"))
     monkeypatch.setattr(
@@ -502,7 +503,7 @@ def test_script_can_be_reviewed_and_approved_before_rendering(monkeypatch):
             (project_id, idempotency_key)
         ),
     )
-    monkeypatch.setattr(video_publish_service.threading, "Thread", _NoStartThread)
+    monkeypatch.setattr(tracing.threading, "Thread", _NoStartThread)
 
     approved = client.post(
         "/story-intelligence/clusters/cluster-1/video/approve-script"
@@ -984,7 +985,7 @@ def test_upload_youtube_publishes_and_marks_published(monkeypatch):
     )
     client, pipeline = build_test_client(db)
 
-    monkeypatch.setattr(video_publish_service.threading, "Thread", _SyncThread)
+    monkeypatch.setattr(tracing.threading, "Thread", _SyncThread)
     monkeypatch.setattr(
         pipeline.youtube_client,
         "publish",

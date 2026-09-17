@@ -23,6 +23,8 @@ from settings import Config
 from settings.db import get_db
 from settings.exceptions import StoryIntelligenceError
 
+from tracing import init_tracing, instrument_app, instrument_libraries
+
 from . import create_router
 from .responses import MongoJSONResponse
 from .routes_auto_publish import create_auto_publish_router
@@ -30,6 +32,14 @@ from .routes_dashboard import create_dashboard_router
 from .routes_google_trends import create_google_trends_router
 from .routes_verification import create_verification_router
 from .routes_video import create_video_router
+
+# Must run before anything below makes an outbound `requests` call or a
+# pymongo query (get_db() two lines down does exactly that) -- both
+# instrumentors patch their target library in place, so tracing them
+# retroactively after calls have already started wouldn't miss much in
+# practice, but there's no reason to race it.
+init_tracing()
+instrument_libraries()
 
 config = Config()
 
@@ -106,6 +116,7 @@ app = FastAPI(
     lifespan=lifespan,
     redirect_slashes=False,
 )
+instrument_app(app)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=(
