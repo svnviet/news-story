@@ -695,11 +695,14 @@ class VideoPublishService:
         )
 
         publication = self.publications.reserve(
-            cluster_id, platform, destination_id=channel_id
+            cluster_id,
+            platform,
+            video_generation_id=job.get("video_generation_id"),
+            destination_id=channel_id,
         )
         if not publication:
             raise PublicationAlreadyExists(
-                f"Cluster {cluster_id!r} already has a {platform} publication"
+                f"This video is already being published to {platform}"
             )
 
         self.jobs.mark_uploading(cluster_id)

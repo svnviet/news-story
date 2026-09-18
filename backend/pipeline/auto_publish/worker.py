@@ -397,12 +397,13 @@ class AutoPublishWorker:
         publication = self.publications.reserve(
             cluster_id,
             slot["platform"],
+            video_generation_id=job.get("video_generation_id"),
             destination_id=slot.get("channel_id"),
             schedule_id=slot.get("schedule_id"),
             schedule_item_id=slot.get("schedule_item_id"),
         )
         if not publication:
-            error = f"Cluster already has a {slot['platform']} publication"
+            error = f"This video is already being published to {slot['platform']}"
             self.slots.update(slot["_id"], {"status": "failed", "last_error": error})
             return
 
