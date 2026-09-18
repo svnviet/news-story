@@ -110,6 +110,40 @@ def test_vimo_client_creates_project_with_deterministic_idempotency_key():
     )
 
 
+def test_get_video_project_accepts_fields_vimo_ai_added_without_a_version_bump():
+    """Regression for 2026-09-18: vimo-ai started including output_profile/
+    resolution_auto_detect/source_duration_seconds on GET
+    /video-projects/:id without warning -- StrictDto's extra="forbid" made
+    every poll of an in-flight generation raise ValidationError instead of
+    the usual "still rendering" no-op, silently stalling every active
+    auto-publish slot (caught via a manual end-to-end test against the real
+    project, not a report)."""
+    http = Mock(spec=HttpServiceClient)
+    http.request_json.return_value = {
+        "video_project_id": "project-1",
+        "story_plan_id": "story-1",
+        "story_plan_version": 1,
+        "status": "RENDERING",
+        "current_stage": "VIDEO_RENDERING",
+        "failure_code": None,
+        "failure_message": None,
+        "script_approved": True,
+        "created_at": "2026-09-18T00:00:00Z",
+        "updated_at": "2026-09-18T00:05:00Z",
+        "completed_at": None,
+        "stage_runs": [],
+        "output_profile": "youtube_landscape_long@1920x1080x30",
+        "resolution_auto_detect": True,
+        "source_duration_seconds": None,
+    }
+    client = VimoClient("https://vimo.test", http=http)
+
+    project = client.get_video_project("project-1")
+
+    assert project["status"] == "RENDERING"
+    assert project["output_profile"] == "youtube_landscape_long@1920x1080x30"
+
+
 def test_youtube_client_returns_only_active_channels_from_active_accounts():
     http = Mock(spec=HttpServiceClient)
     http.request_json.side_effect = [

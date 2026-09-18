@@ -145,6 +145,18 @@ class VideoProjectStatus(StrictDto):
     updated_at: str
     completed_at: str | None
     stage_runs: list[StageRun]
+    # vimo-ai started including these on GET /video-projects/:id sometime
+    # around 2026-09-18 without a version bump -- StrictDto's extra="forbid"
+    # meant every poll of an in-flight generation started throwing
+    # ValidationError instead of the usual "still rendering, check again
+    # next tick" (caught the outage via a manual end-to-end test, not a
+    # report -- worth checking this DTO first if generation polling starts
+    # failing again). Optional/defaulted since older or differently-shaped
+    # responses (a project that predates this vimo-ai change) may still
+    # omit them.
+    output_profile: str | None = None
+    resolution_auto_detect: bool | None = None
+    source_duration_seconds: float | None = None
 
 
 class VideoProjectOutput(StrictDto):
