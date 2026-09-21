@@ -42,7 +42,7 @@ from opentelemetry import context as otel_context
 from opentelemetry.trace import Status, StatusCode
 
 from pipeline.video import story_plan as story_plan_builder
-from pipeline.video.youtube_metadata import build_youtube_metadata
+from pipeline.video.youtube_metadata import build_youtube_metadata, thumbnail_url_for
 from repositories import (
     AutoPublishScheduleRepository,
     AutoPublishSlotRepository,
@@ -433,7 +433,7 @@ class AutoPublishWorker:
                     channel_id=slot.get("channel_id"),
                     description=description,
                     tags=tags,
-                    thumbnail_url=job.get("thumbnail_url"),
+                    thumbnail_url=thumbnail_url_for(job),
                 )
             except Exception as exc:
                 span.record_exception(exc)

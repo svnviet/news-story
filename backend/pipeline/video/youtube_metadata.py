@@ -6,6 +6,14 @@ script/StoryPlan snapshot. Shared by the manual upload route
 import re
 
 
+def thumbnail_url_for(job: dict) -> str | None:
+    """The finished thumbnail vimo-ai produced for this video: the
+    thumbnail_image_url on the script snapshot (GET :id/script, vimo-ai
+    commit 1770e69). None when vimo-ai didn't return one -- yb-integration
+    then simply gets no thumbnail_url and YouTube picks its own frame."""
+    return (job.get("script_snapshot") or {}).get("thumbnail_image_url") or None
+
+
 def _hashtag(text: str) -> str:
     """A tag/category string -> a single hashtag token: strip whitespace and
     hyphens (category slugs are hyphenated, e.g. "phap-luat"), no spaces

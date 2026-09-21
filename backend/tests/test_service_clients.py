@@ -1,6 +1,6 @@
 from unittest.mock import Mock
 
-from clients import ThumbnailClient, VimoClient, YouTubeIntegrationClient
+from clients import VimoClient, YouTubeIntegrationClient
 from clients.http_service_client import HttpServiceClient
 
 
@@ -270,30 +270,6 @@ def test_youtube_client_publish_omits_thumbnail_url_when_not_given():
     assert "thumbnail_url" not in first_call.kwargs["json"]
 
 
-def test_thumbnail_client_create_resolves_composited_image_url():
-    http = Mock(spec=HttpServiceClient)
-    http.base_url = "https://im.vimob.sbs"
-    http.request_json.return_value = {
-        "id": "thumb-1",
-        "status": "completed",
-        "width": 1280,
-        "height": 720,
-        "format": "jpeg",
-        "image_id": "img-1",
-    }
-    client = ThumbnailClient("https://im.vimob.sbs", http=http)
-
-    result = client.create(b"fake-bytes", "Tin nong: ...", width=1280, height=720)
-
-    assert result["url"] == "https://im.vimob.sbs/api/v1/images/img-1"
-    http.request_json.assert_called_once_with(
-        "POST",
-        "/api/v1/thumbnails",
-        data={"text": "Tin nong: ...", "width": "1280", "height": "720"},
-        files={"image": ("source.jpg", b"fake-bytes", "image/jpeg")},
-    )
-
-
 def test_vimo_poll_returns_when_script_is_waiting_for_human_approval():
     client = VimoClient("https://vimo.test")
     client.get_video_project = Mock(
@@ -347,3 +323,41 @@ def test_get_script_accepts_thumbnail_fields_vimo_ai_added_without_a_version_bum
 
     assert script["thumbnail_text"] == "Mưa kỷ lục 399mm"
     assert script["thumbnail_image_id"] == "6aae851cfc62ad16a56b72b7:0"
+    assert script["thumbnail_image_url"] is None
+
+
+def test_get_script_accepts_thumbnail_image_url():
+    """vimo-ai commit 1770e69: GET :id/script also returns the picked
+    image's URL. Without the field on StructuredScript, StrictDto would
+    reject it and stall every generation poll again."""
+    http = Mock(spec=HttpServiceClient)
+    http.request_optional_json.return_value = {
+        "story_plan_id": "story-1",
+        "version": 1,
+        "language": "vi-VN",
+        "estimated_duration_seconds": 42.0,
+        "scenes": [
+            {
+                "scene_id": "scene_01",
+                "order": 1,
+                "narration": "Xin chào.",
+                "headline": "Mưa kỷ lục",
+                "subtitle": "Mưa kỷ lục 399mm trong 8 giờ",
+                "fact_ids": ["fact_001"],
+                "target_duration_seconds": 10,
+                "visual_intent": {
+                    "type": "documentary_image",
+                    "subject": "Mưa lớn",
+                    "keywords": ["mưa"],
+                },
+            }
+        ],
+        "thumbnail_text": "Mưa kỷ lục 399mm",
+        "thumbnail_image_id": "src-1:0",
+        "thumbnail_image_url": "https://cdn.example/rain.jpg",
+    }
+    client = VimoClient("https://vimo.test", http=http)
+
+    script = client.get_script("project-1")
+
+    assert script["thumbnail_image_url"] == "https://cdn.example/rain.jpg"

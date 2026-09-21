@@ -418,7 +418,8 @@ export interface ThumbnailInfo {
   image_id: string | null
   // image_id resolved to the actual source image.
   image_url: string | null
-  // The composited thumbnail, once one has been produced and recorded.
+  // The finished thumbnail vimo-ai produced (its script's thumbnail_image_url)
+  // -- the same URL sent to YouTube. Null until vimo-ai returns one.
   thumbnail_url: string | null
 }
 

@@ -572,7 +572,7 @@ def test_run_now_flag_bypasses_every_clock_gate(monkeypatch):
     assert worker.run(now_vn=_NOW)["published"] == 1
 
 
-def test_upload_passes_the_jobs_thumbnail_url_to_youtube(monkeypatch):
+def test_upload_passes_vimo_ais_thumbnail_image_url_to_youtube(monkeypatch):
     db = mongomock.MongoClient().db
     ensure_indexes(db)
     _seed_eligible_cluster(db)
@@ -586,11 +586,14 @@ def test_upload_passes_the_jobs_thumbnail_url_to_youtube(monkeypatch):
     )
     worker.run(now_vn=_NOW)  # generation started
     worker.run(now_vn=_NOW)  # generating -> ready
-    pipeline.video_jobs.record_thumbnail("cluster-1", "https://im.example/api/v1/images/t1")
+    db.cluster_video_jobs.update_one(
+        {"cluster_id": "cluster-1"},
+        {"$set": {"script_snapshot": {"thumbnail_image_url": "https://vimo.example/t1.jpg"}}},
+    )
 
     worker.run(now_vn=_NOW)  # ready -> uploading
 
-    assert published[0]["thumbnail_url"] == "https://im.example/api/v1/images/t1"
+    assert published[0]["thumbnail_url"] == "https://vimo.example/t1.jpg"
 
 
 def test_run_now_revives_a_missed_slot(monkeypatch):

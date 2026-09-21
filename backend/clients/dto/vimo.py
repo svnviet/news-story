@@ -216,6 +216,9 @@ class StructuredScript(StrictDto):
     # generated before this change omit them.
     thumbnail_text: str | None = None
     thumbnail_image_id: str | None = None
+    # vimo-ai commit 1770e69: the picked image's own URL, returned alongside
+    # the id so callers needn't resolve "<source_id>:<index>" themselves.
+    thumbnail_image_url: str | None = None
 
 
 # POST /v1/media/image-search's own field names are camelCase (sceneId,

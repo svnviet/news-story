@@ -213,7 +213,6 @@ class VideoJobRepository:
                 "completed_at": None,
                 "video_failed_at": None,
                 "video_error_message": None,
-                "thumbnail_url": None,
             },
         )
         return job
@@ -265,11 +264,6 @@ class VideoJobRepository:
             },
             video_generation_id,
             "VIDEO_READY",
-        )
-
-    def record_thumbnail(self, cluster_id, thumbnail_url, video_generation_id=None):
-        return self._set_video(
-            cluster_id, {"thumbnail_url": thumbnail_url}, video_generation_id
         )
 
     def mark_script_ready(self, cluster_id, video_generation_id=None):

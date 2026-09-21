@@ -1077,6 +1077,31 @@ def test_get_image_candidates_exposes_the_thumbnail_vimo_ai_picked(monkeypatch):
     }
 
 
+def test_thumbnail_info_reports_vimo_ais_thumbnail_image_url_as_the_thumbnail():
+    from services.video_publish_service import VideoPublishService
+
+    info = VideoPublishService._thumbnail_info(
+        {
+            "story_plan_preview": {
+                "story_plan": {
+                    "sources": [{"source_id": "s", "image_urls": ["https://plan.example/0.jpg"]}]
+                }
+            },
+            "script_snapshot": {
+                "thumbnail_image_id": "s:0",
+                "thumbnail_image_url": "https://vimo.example/picked.jpg",
+                "thumbnail_text": "t",
+            },
+        }
+    )
+
+    # The finished thumbnail and the source image it was made from are
+    # reported separately.
+    assert info["thumbnail_url"] == "https://vimo.example/picked.jpg"
+    assert info["image_url"] == "https://plan.example/0.jpg"
+    assert info["image_id"] == "s:0"
+
+
 def test_thumbnail_info_is_all_none_when_nothing_is_recorded_or_resolvable():
     from services.video_publish_service import VideoPublishService
 

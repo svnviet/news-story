@@ -14,7 +14,7 @@ import uuid
 from opentelemetry.trace import Status, StatusCode
 
 from pipeline.video import story_plan as story_plan_builder
-from pipeline.video.youtube_metadata import build_youtube_metadata
+from pipeline.video.youtube_metadata import build_youtube_metadata, thumbnail_url_for
 from repositories import (
     ClusterImageCandidatesRepository,
     ClusterImageRepository,
@@ -58,7 +58,6 @@ class VideoPublishService:
         self.jobs = pipeline.video_jobs
         self.vimo_client = pipeline.vimo_client
         self.youtube_client = pipeline.youtube_client
-        self.thumbnail_client = pipeline.thumbnail_client
         self.publications = ClusterPublicationRepository(db)
         self.publications.ensure_indexes()
         self.image_selections = ClusterImageSelectionRepository(db)
@@ -312,9 +311,10 @@ class VideoPublishService:
         review page: thumbnail_text / thumbnail_image_id come from the
         script snapshot (vimo-ai's GET :id/script), image_url resolves
         thumbnail_image_id -- "<source_id>:<index into that source's
-        image_urls>" in the job's own story plan -- to the actual source
-        image, and thumbnail_url is the composited thumbnail if one was ever
-        recorded (record_thumbnail). Every field is None when it doesn't
+        image_urls>" -- to the actual source image in the job's own story
+        plan, and thumbnail_url is the finished thumbnail vimo-ai returned
+        (thumbnail_image_url, see youtube_metadata.thumbnail_url_for) --
+        the same URL that's sent to YouTube. Every field is None when it doesn't
         exist yet or can't be resolved, never an error: the page just shows
         an empty state."""
         script = job.get("script_snapshot") or {}
@@ -333,7 +333,7 @@ class VideoPublishService:
             "text": script.get("thumbnail_text"),
             "image_id": image_id,
             "image_url": image_url,
-            "thumbnail_url": job.get("thumbnail_url"),
+            "thumbnail_url": thumbnail_url_for(job),
         }
 
     def get_image_candidates(self, cluster_id):
@@ -757,7 +757,7 @@ class VideoPublishService:
                         channel_id=channel_id,
                         description=description,
                         tags=tags,
-                        thumbnail_url=job.get("thumbnail_url"),
+                        thumbnail_url=thumbnail_url_for(job),
                     )
                     self.jobs.link_upload_job(cluster_id, job_id)
                     self.publications.mark_uploading(

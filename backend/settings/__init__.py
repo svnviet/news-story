@@ -76,14 +76,6 @@ class Config:
     )
     # Bearer token (JWT or lfk_... API key) for LinkFlow -- empty until issued.
     SHORTLINK_API_KEY = os.environ.get("SHORTLINK_API_KEY", default="")
-    # Thumbnail-compositing service (see clients/thumbnail_client.py) --
-    # takes a source image + short overlay text, returns a composited
-    # YouTube-thumbnail-ready image. Own setting (not reused from another
-    # *_URL) for the same reason as SHORTLINK_SERVICE_URL: swapping
-    # providers later is a config change, not a code change.
-    THUMBNAIL_SERVICE_URL = os.environ.get(
-        "THUMBNAIL_SERVICE_URL", default="https://im.vimob.sbs"
-    )
     # Shared volume vimo-ai renders land in (same one yb-integration reads
     # from to upload to YouTube, and news-collection's Flask app mounts
     # under the same env var name). video_uri on a job doc is an absolute
