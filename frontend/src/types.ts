@@ -409,8 +409,22 @@ export interface SceneImageCandidates {
   candidates: ImageCandidate[]
 }
 
+// What vimo-ai picked for the video's thumbnail (see
+// video_publish_service.py::_thumbnail_info). Every field is null until it
+// exists / can be resolved.
+export interface ThumbnailInfo {
+  text: string | null
+  // "<source_id>:<index>" into the story plan's sources[].image_urls.
+  image_id: string | null
+  // image_id resolved to the actual source image.
+  image_url: string | null
+  // The composited thumbnail, once one has been produced and recorded.
+  thumbnail_url: string | null
+}
+
 export interface ImageCandidatesResponse {
   cluster_id: string
+  thumbnail: ThumbnailInfo
   // Cluster-wide, not per-scene -- images already collected from this
   // cluster's own member articles, offered as a third pick alongside a
   // scene's current image and vimo-ai's fresh web search.
@@ -557,6 +571,9 @@ export interface AutoPublishSlot {
   template_id?: string
   youtube_url?: string | null
   last_error?: string | null
+  // Set by the "Chạy ngay" button -- the worker then ignores this slot's
+  // clock-time gates.
+  run_now?: boolean
   // Bumped on every status change -- for a terminal slot (published/failed)
   // this is effectively when that happened, since nothing touches it after.
   updated_at?: string

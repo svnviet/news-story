@@ -181,7 +181,11 @@ class AutoPublishWorker:
         # None of them advance further here.
 
     def _select_and_start(self, slot, now_vn, slot_at, counters, counters_lock):
-        if now_vn > slot_at:
+        # run_now (set by the "Chạy ngay" button, see
+        # AutoPublishSlotRepository.request_run_now) bypasses every
+        # clock-time gate so the flow can be exercised on demand.
+        run_now = bool(slot.get("run_now"))
+        if now_vn > slot_at and not run_now:
             # A schedule enabled (or a slot first created) after its own
             # clock time has already passed today must not "catch up" by
             # generating/publishing for it late -- e.g. enabling a schedule
@@ -200,7 +204,7 @@ class AutoPublishWorker:
                 },
             )
             return
-        if now_vn < slot_at - LEAD_TIME:
+        if now_vn < slot_at - LEAD_TIME and not run_now:
             return  # too early to start generating for this slot yet
         claimed = self.slots.claim(
             slot["_id"], from_status="pending_selection", to_status="selecting"
@@ -365,7 +369,7 @@ class AutoPublishWorker:
         # else: still rendering -- checked again next tick.
 
     def _maybe_upload(self, slot, now_vn, slot_at, counters, counters_lock):
-        if now_vn < slot_at:
+        if now_vn < slot_at and not slot.get("run_now"):
             return  # video's ready early -- hold until the configured clock time
         claimed = self.slots.claim(
             slot["_id"], from_status="ready", to_status="uploading"
@@ -429,6 +433,7 @@ class AutoPublishWorker:
                     channel_id=slot.get("channel_id"),
                     description=description,
                     tags=tags,
+                    thumbnail_url=job.get("thumbnail_url"),
                 )
             except Exception as exc:
                 span.record_exception(exc)

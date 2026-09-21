@@ -84,7 +84,10 @@ async def lifespan(app: FastAPI):
     # services/auto_publish_worker_loop.py.
     auto_publish_task = asyncio.create_task(
         run_auto_publish_worker_forever(
-            story_services, db, config.AUTO_PUBLISH_INTERVAL_SECONDS
+            story_services,
+            db,
+            config.AUTO_PUBLISH_INTERVAL_SECONDS,
+            wakeup=story_services.auto_publish_wakeup,
         )
     )
     google_trends_task = None
@@ -180,7 +183,10 @@ app.include_router(
 app.include_router(
     create_video_router(story_services, db), dependencies=[Depends(verify_token)]
 )
-app.include_router(create_auto_publish_router(db), dependencies=[Depends(verify_token)])
+app.include_router(
+    create_auto_publish_router(db, wakeup=story_services.auto_publish_wakeup),
+    dependencies=[Depends(verify_token)],
+)
 app.include_router(
     create_google_trends_router(story_services.google_trends),
     dependencies=[Depends(verify_token)],

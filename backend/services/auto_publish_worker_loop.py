@@ -11,12 +11,22 @@ from pipeline.auto_publish import AutoPublishWorker
 logger = logging.getLogger(__name__)
 
 
-async def run_auto_publish_worker_forever(pipeline, db, interval_seconds):
+async def run_auto_publish_worker_forever(
+    pipeline, db, interval_seconds, *, wakeup=None
+):
     worker = AutoPublishWorker(pipeline, db)
+    wakeup = wakeup or asyncio.Event()
     while True:
         try:
             counters = await asyncio.to_thread(worker.run)
             logger.info("[auto-publish] %s", counters)
         except Exception:
             logger.exception("[auto-publish] worker cycle failed")
-        await asyncio.sleep(interval_seconds)
+        # Woken early by the slot "run now" endpoint so the button takes
+        # effect immediately instead of waiting out the interval.
+        try:
+            await asyncio.wait_for(wakeup.wait(), timeout=interval_seconds)
+        except TimeoutError:
+            pass
+        finally:
+            wakeup.clear()

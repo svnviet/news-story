@@ -55,6 +55,7 @@ class YouTubeIntegrationClient:
         channel_id=None,
         description="",
         tags=None,
+        thumbnail_url=None,
     ) -> str:
         """file_url must be an http(s) URL yb-integration can fetch the
         render from -- since it moved off this host's shared artifact
@@ -76,6 +77,12 @@ class YouTubeIntegrationClient:
             "file_size": file_size,
             "duration_seconds": duration_seconds,
         }
+        # yb-integration's VideoProjectIn schema declares thumbnail_url as
+        # its own optional attribute (confirmed live at yt.vimob.sbs/api/docs-json,
+        # 2026-09-19), separate from file_url -- omit entirely rather than
+        # send null when no thumbnail was produced for this video.
+        if thumbnail_url:
+            payload["thumbnail_url"] = thumbnail_url
         try:
             self.http.request_optional_json(
                 "POST", "/video-projects", json={"project_id": yb_project_id, **payload}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ApiError, getImageCandidates, getImageSelection, renderAssembleFromSavedImageSelections, saveImageSelection, searchImageCandidates } from '../api'
-import type { ClusterImage, ImageCandidate, ImageCandidatesResponse, SceneImageCandidates } from '../types'
+import type { ClusterImage, ImageCandidate, ImageCandidatesResponse, SceneImageCandidates, ThumbnailInfo } from '../types'
 
 // Per-scene state for the keyword edit + "Tìm ảnh" re-search action --
 // separate from `state`/`selection` below since it's UI-only, never part
@@ -81,6 +81,43 @@ function Thumb({
         </span>
       )}
     </button>
+  )
+}
+
+// Read-only: shows what vimo-ai picked for the video's thumbnail -- the
+// overlay text and the source image (or the composited thumbnail, once one
+// exists). Nothing here is saved back; it's for reviewing alongside the
+// per-scene picks below.
+function ThumbnailCard({ thumbnail }: { thumbnail: ThumbnailInfo }) {
+  const imageUrl = thumbnail.thumbnail_url ?? thumbnail.image_url
+  return (
+    <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+      <p className="text-xs font-semibold uppercase text-gray-500">Thumbnail</p>
+      <div className="mt-3 grid gap-4 md:grid-cols-[220px_1fr]">
+        <div>
+          <p className="mb-1 text-[11px] font-medium text-gray-500">
+            {thumbnail.thumbnail_url ? 'Ảnh thumbnail' : 'Ảnh nguồn Vimo AI chọn'}
+          </p>
+          {imageUrl ? (
+            <a href={imageUrl} target="_blank" rel="noopener noreferrer" className="block aspect-video w-full overflow-hidden rounded-lg border border-gray-200">
+              <img src={imageUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
+            </a>
+          ) : (
+            <div className="flex aspect-video w-full items-center justify-center rounded-lg border border-dashed border-gray-300 bg-gray-50 text-center text-xs text-gray-400">
+              {thumbnail.image_id ? 'Không tìm thấy ảnh cho id này' : 'Vimo AI chưa chọn ảnh thumbnail'}
+            </div>
+          )}
+          {thumbnail.image_id && <p className="mt-1 break-all font-mono text-[10px] text-gray-400">{thumbnail.image_id}</p>}
+          {!thumbnail.thumbnail_url && <p className="mt-1 text-[11px] text-gray-400">Chưa tạo ảnh thumbnail hoàn chỉnh.</p>}
+        </div>
+        <div>
+          <p className="mb-1 text-[11px] font-medium text-gray-500">Thumbnail text</p>
+          <div className="min-h-[2.25rem] rounded-lg border border-gray-300 bg-gray-50 px-3 py-1.5 text-sm text-gray-900">
+            {thumbnail.text ?? <span className="text-gray-400">Vimo AI chưa tạo thumbnail text</span>}
+          </div>
+        </div>
+      </div>
+    </section>
   )
 }
 
@@ -317,6 +354,7 @@ export default function ImageMapping() {
             </div>
           </div>
           <div className="mt-4 space-y-4">
+            <ThumbnailCard thumbnail={state.data.thumbnail} />
             {state.data.scenes.map((scene) => (
               <SceneRow
                 key={scene.scene_id}

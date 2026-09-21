@@ -2,6 +2,8 @@
 schedule item can pin a category, an unknown category_id is rejected, and
 GET /categories lists the same set ScriptTemplateLoader's overlays cover."""
 
+import asyncio
+
 import mongomock
 from api.routes_auto_publish import create_auto_publish_router
 from fastapi import FastAPI
@@ -88,3 +90,42 @@ def test_schedule_item_category_id_defaults_to_none():
 
     assert response.status_code == 200
     assert response.json()["items"][0]["category_id"] is None
+
+
+def test_run_slot_now_flags_todays_slot_and_wakes_the_worker():
+    from datetime import datetime
+
+    from api.routes_auto_publish import VN_TZ
+
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    wakeup = asyncio.Event()
+    api = FastAPI()
+    api.include_router(create_auto_publish_router(db, wakeup=wakeup))
+    client = TestClient(api)
+    today = datetime.now(VN_TZ).date().isoformat()
+    slot_id = db.auto_publish_slots.insert_one(
+        {"date": today, "slot_time": "23:00", "status": "pending_selection"}
+    ).inserted_id
+
+    response = client.post(f"/story-intelligence/auto-publish/slots/{slot_id}/run-now")
+
+    assert response.status_code == 200
+    assert db.auto_publish_slots.find_one({"_id": slot_id})["run_now"] is True
+    assert wakeup.is_set()
+
+
+def test_run_slot_now_rejects_unknown_ineligible_and_malformed_slots():
+    from datetime import datetime
+
+    from api.routes_auto_publish import VN_TZ
+
+    client, db = _client()
+    today = datetime.now(VN_TZ).date().isoformat()
+    published = db.auto_publish_slots.insert_one(
+        {"date": today, "slot_time": "08:00", "status": "published"}
+    ).inserted_id
+
+    assert client.post(f"/story-intelligence/auto-publish/slots/{published}/run-now").status_code == 409
+    assert client.post("/story-intelligence/auto-publish/slots/000000000000000000000000/run-now").status_code == 409
+    assert client.post("/story-intelligence/auto-publish/slots/not-an-id/run-now").status_code == 404

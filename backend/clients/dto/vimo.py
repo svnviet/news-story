@@ -208,6 +208,14 @@ class StructuredScript(StrictDto):
     # already generated and rendered fine, turning a display-layer bug into
     # a hard 502 on /video/script for every dense long-form story.
     scenes: list[ScriptScene] = Field(min_length=1)
+    # vimo-ai started including these on GET /video-projects/:id/script
+    # (2026-09-20) -- it generates the thumbnail overlay text and picks the
+    # source image itself -- again without a version bump, so StrictDto's
+    # extra="forbid" made every generation poll throw ValidationError and
+    # left slots stuck at "generating". Optional since scripts vimo-ai
+    # generated before this change omit them.
+    thumbnail_text: str | None = None
+    thumbnail_image_id: str | None = None
 
 
 # POST /v1/media/image-search's own field names are camelCase (sceneId,

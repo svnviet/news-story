@@ -989,7 +989,7 @@ def test_upload_youtube_publishes_and_marks_published(monkeypatch):
     monkeypatch.setattr(
         pipeline.youtube_client,
         "publish",
-        lambda cluster_id, project_id, headline, path, checksum, size, duration, channel_id=None, description="", tags=None: "yb-job-1",
+        lambda cluster_id, project_id, headline, path, checksum, size, duration, channel_id=None, description="", tags=None, thumbnail_url=None: "yb-job-1",
     )
 
     def fake_poll(job_id, on_update):
@@ -1023,3 +1023,79 @@ def test_upload_youtube_409_when_not_ready():
     )
 
     assert response.status_code == 409
+
+
+def test_get_image_candidates_exposes_the_thumbnail_vimo_ai_picked(monkeypatch):
+    """thumbnail_text/thumbnail_image_id come from the script snapshot;
+    "<source_id>:<index>" resolves against the job's own story plan."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seeded_cluster(db)
+    db.cluster_video_jobs.insert_one(
+        {
+            "cluster_id": "cluster-1",
+            "status": "SCRIPT_READY",
+            "vimo_project_id": "vimo-project-1",
+            "thumbnail_url": None,
+            "story_plan_preview": {
+                "story_plan": {
+                    "sources": [
+                        {"source_id": "src-a", "image_urls": ["https://a.example/0.jpg"]},
+                        {
+                            "source_id": "src-b",
+                            "image_urls": ["https://b.example/0.jpg", "https://b.example/1.jpg"],
+                        },
+                    ]
+                }
+            },
+            "script_snapshot": {
+                "story_plan_id": "cluster-1",
+                "version": 1,
+                "language": "vi-VN",
+                "estimated_duration_seconds": 15,
+                "scenes": [],
+                "thumbnail_text": "Khánh thành Tượng đài",
+                "thumbnail_image_id": "src-b:1",
+            },
+        }
+    )
+    client, pipeline = build_test_client(db)
+    monkeypatch.setattr(
+        pipeline.vimo_client, "search_scene_images", lambda scenes: {"scenes": []}
+    )
+
+    response = client.get(
+        "/story-intelligence/clusters/cluster-1/video/images/candidates"
+    )
+
+    assert response.status_code == 200
+    assert response.json()["thumbnail"] == {
+        "text": "Khánh thành Tượng đài",
+        "image_id": "src-b:1",
+        "image_url": "https://b.example/1.jpg",
+        "thumbnail_url": None,
+    }
+
+
+def test_thumbnail_info_is_all_none_when_nothing_is_recorded_or_resolvable():
+    from services.video_publish_service import VideoPublishService
+
+    assert VideoPublishService._thumbnail_info({}) == {
+        "text": None,
+        "image_id": None,
+        "image_url": None,
+        "thumbnail_url": None,
+    }
+    # Unknown source / out-of-range index / malformed id: image_url stays
+    # None but the id and text are still reported as-is.
+    plan = {"story_plan": {"sources": [{"source_id": "s", "image_urls": ["u0"]}]}}
+    for image_id in ("other:0", "s:5", "s:x", "no-colon"):
+        info = VideoPublishService._thumbnail_info(
+            {
+                "story_plan_preview": plan,
+                "script_snapshot": {"thumbnail_image_id": image_id, "thumbnail_text": "t"},
+            }
+        )
+        assert info["image_url"] is None
+        assert info["image_id"] == image_id
+        assert info["text"] == "t"

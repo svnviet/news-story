@@ -6,9 +6,12 @@ optionally pin a category_id (see list_categories()/selector.py), so a
 schedule with several daily slots can spread them across topics instead of
 every slot competing purely on trend score."""
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 
 import yaml
+from bson import ObjectId
+from bson.errors import InvalidId
 from fastapi import APIRouter, HTTPException
 from pipeline.scripting.script_template import ScriptTemplateLoader
 from pydantic import BaseModel, Field
@@ -107,7 +110,7 @@ class ScheduleRequest(BaseModel):
                 )
 
 
-def create_auto_publish_router(db) -> APIRouter:
+def create_auto_publish_router(db, *, wakeup: asyncio.Event | None = None) -> APIRouter:
     router = APIRouter()
     schedules = AutoPublishScheduleRepository(db)
     slots = AutoPublishSlotRepository(db)
@@ -163,6 +166,28 @@ def create_auto_publish_router(db) -> APIRouter:
                 )
             )
         )
+
+    @router.post("/story-intelligence/auto-publish/slots/{slot_id}/run-now")
+    async def run_slot_now(slot_id: str):
+        """Test hook for the schedule flow: pulls today's slot forward past
+        its clock-time gates (select/generate now, upload as soon as the
+        render is ready) and wakes the worker instead of waiting out its
+        interval. This really publishes to the slot's channel."""
+        try:
+            oid = ObjectId(slot_id)
+        except InvalidId:
+            raise HTTPException(404, f"Slot {slot_id!r} not found")
+        today = datetime.now(VN_TZ).date().isoformat()
+        slot = await asyncio.to_thread(slots.request_run_now, oid, today)
+        if not slot:
+            raise HTTPException(
+                409,
+                "Slot can't be run now -- only today's slots that haven't "
+                "started uploading yet (pending/generating/ready/missed) qualify",
+            )
+        if wakeup:
+            wakeup.set()
+        return MongoJSONResponse(slot)
 
     @router.get("/story-intelligence/auto-publish/templates")
     def list_templates():

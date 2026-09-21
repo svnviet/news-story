@@ -1,6 +1,6 @@
 from unittest.mock import Mock
 
-from clients import VimoClient, YouTubeIntegrationClient
+from clients import ThumbnailClient, VimoClient, YouTubeIntegrationClient
 from clients.http_service_client import HttpServiceClient
 
 
@@ -216,6 +216,84 @@ def test_vimo_client_render_assemble_uses_the_mockable_scene_image_dto():
     )
 
 
+def test_youtube_client_publish_includes_thumbnail_url_when_given():
+    http = Mock(spec=HttpServiceClient)
+    http.request_optional_json.side_effect = [None, None, None, None]
+    http.request_json.side_effect = [
+        {"id": "job-1"},
+        {"validation_result": {"passed": True}},
+    ]
+    client = YouTubeIntegrationClient("https://youtube.test", http=http)
+
+    job_id = client.publish(
+        "cluster-1",
+        "vimo-project-1",
+        "Tiêu đề",
+        "https://story-api.test/video/file",
+        "checksum-1",
+        1024,
+        15.0,
+        channel_id="channel-1",
+        thumbnail_url="https://im.vimob.sbs/api/v1/images/thumb-1",
+    )
+
+    assert job_id == "job-1"
+    first_call = http.request_optional_json.call_args_list[0]
+    assert first_call.args == ("POST", "/video-projects")
+    assert (
+        first_call.kwargs["json"]["thumbnail_url"]
+        == "https://im.vimob.sbs/api/v1/images/thumb-1"
+    )
+
+
+def test_youtube_client_publish_omits_thumbnail_url_when_not_given():
+    http = Mock(spec=HttpServiceClient)
+    http.request_optional_json.side_effect = [None, None, None, None]
+    http.request_json.side_effect = [
+        {"id": "job-1"},
+        {"validation_result": {"passed": True}},
+    ]
+    client = YouTubeIntegrationClient("https://youtube.test", http=http)
+
+    client.publish(
+        "cluster-1",
+        "vimo-project-1",
+        "Tiêu đề",
+        "https://story-api.test/video/file",
+        "checksum-1",
+        1024,
+        15.0,
+        channel_id="channel-1",
+    )
+
+    first_call = http.request_optional_json.call_args_list[0]
+    assert "thumbnail_url" not in first_call.kwargs["json"]
+
+
+def test_thumbnail_client_create_resolves_composited_image_url():
+    http = Mock(spec=HttpServiceClient)
+    http.base_url = "https://im.vimob.sbs"
+    http.request_json.return_value = {
+        "id": "thumb-1",
+        "status": "completed",
+        "width": 1280,
+        "height": 720,
+        "format": "jpeg",
+        "image_id": "img-1",
+    }
+    client = ThumbnailClient("https://im.vimob.sbs", http=http)
+
+    result = client.create(b"fake-bytes", "Tin nong: ...", width=1280, height=720)
+
+    assert result["url"] == "https://im.vimob.sbs/api/v1/images/img-1"
+    http.request_json.assert_called_once_with(
+        "POST",
+        "/api/v1/thumbnails",
+        data={"text": "Tin nong: ...", "width": "1280", "height": "720"},
+        files={"image": ("source.jpg", b"fake-bytes", "image/jpeg")},
+    )
+
+
 def test_vimo_poll_returns_when_script_is_waiting_for_human_approval():
     client = VimoClient("https://vimo.test")
     client.get_video_project = Mock(
@@ -231,3 +309,41 @@ def test_vimo_poll_returns_when_script_is_waiting_for_human_approval():
 
     assert result["status"] == "SCRIPT_READY"
     on_update.assert_called_once_with(result)
+
+
+def test_get_script_accepts_thumbnail_fields_vimo_ai_added_without_a_version_bump():
+    """Regression for 2026-09-20: vimo-ai started returning thumbnail_text/
+    thumbnail_image_id on GET /video-projects/:id/script -- StrictDto's
+    extra="forbid" made _check_generation raise ValidationError on every
+    tick, leaving auto-publish slots stuck at "generating"."""
+    http = Mock(spec=HttpServiceClient)
+    http.request_optional_json.return_value = {
+        "story_plan_id": "story-1",
+        "version": 1,
+        "language": "vi-VN",
+        "estimated_duration_seconds": 42.0,
+        "scenes": [
+            {
+                "scene_id": "scene_01",
+                "order": 1,
+                "narration": "Xin chào.",
+                "headline": "Mưa kỷ lục",
+                "subtitle": "Mưa kỷ lục 399mm trong 8 giờ",
+                "fact_ids": ["fact_001"],
+                "target_duration_seconds": 10,
+                "visual_intent": {
+                    "type": "documentary_image",
+                    "subject": "Mưa lớn",
+                    "keywords": ["mưa"],
+                },
+            }
+        ],
+        "thumbnail_text": "Mưa kỷ lục 399mm",
+        "thumbnail_image_id": "6aae851cfc62ad16a56b72b7:0",
+    }
+    client = VimoClient("https://vimo.test", http=http)
+
+    script = client.get_script("project-1")
+
+    assert script["thumbnail_text"] == "Mưa kỷ lục 399mm"
+    assert script["thumbnail_image_id"] == "6aae851cfc62ad16a56b72b7:0"

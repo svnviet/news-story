@@ -550,3 +550,77 @@ def test_cluster_with_an_existing_video_job_is_not_reselected_for_another_platfo
     statuses = sorted(s["status"] for s in slots)
     assert statuses == ["generating", "pending_selection"]
     assert counters["generation_started"] == 1
+
+
+def test_run_now_flag_bypasses_every_clock_gate(monkeypatch):
+    """The "Chạy ngay" button (request_run_now) must let a slot generate
+    despite being far ahead of its clock time (LEAD_TIME hold) and upload
+    the moment the render is ready instead of holding until slot_time."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seed_eligible_cluster(db)
+    _enable_publisher(db, slot_time="20:00")  # _NOW is 09:00 -- well outside LEAD_TIME
+    worker, pipeline = _build_worker(db, monkeypatch)
+
+    assert worker.run(now_vn=_NOW)["generation_started"] == 0  # too early, as usual
+    slot = db.auto_publish_slots.find_one({})
+    assert AutoPublishSlotRepository(db).request_run_now(slot["_id"], "2026-01-01")
+
+    assert worker.run(now_vn=_NOW)["generation_started"] == 1
+    worker.run(now_vn=_NOW)  # generating -> ready
+    assert worker.run(now_vn=_NOW)["uploads_started"] == 1  # 11h before slot_time
+    assert worker.run(now_vn=_NOW)["published"] == 1
+
+
+def test_upload_passes_the_jobs_thumbnail_url_to_youtube(monkeypatch):
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seed_eligible_cluster(db)
+    _enable_publisher(db)
+    worker, pipeline = _build_worker(db, monkeypatch)
+    published = []
+    monkeypatch.setattr(
+        pipeline.youtube_client,
+        "publish",
+        lambda *args, **kwargs: published.append(kwargs) or "yb-job-1",
+    )
+    worker.run(now_vn=_NOW)  # generation started
+    worker.run(now_vn=_NOW)  # generating -> ready
+    pipeline.video_jobs.record_thumbnail("cluster-1", "https://im.example/api/v1/images/t1")
+
+    worker.run(now_vn=_NOW)  # ready -> uploading
+
+    assert published[0]["thumbnail_url"] == "https://im.example/api/v1/images/t1"
+
+
+def test_run_now_revives_a_missed_slot(monkeypatch):
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seed_eligible_cluster(db)
+    _enable_publisher(db, slot_time="07:00")  # _NOW is 09:00 -- already past
+    worker, _pipeline = _build_worker(db, monkeypatch)
+    worker.run(now_vn=_NOW)
+    slot = db.auto_publish_slots.find_one({})
+    assert slot["status"] == "missed"
+
+    revived = AutoPublishSlotRepository(db).request_run_now(slot["_id"], "2026-01-01")
+
+    assert revived["status"] == "pending_selection"
+    assert revived["last_error"] is None
+    assert worker.run(now_vn=_NOW)["generation_started"] == 1
+
+
+def test_run_now_rejects_other_days_and_terminal_slots(monkeypatch):
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _enable_publisher(db)
+    worker, _pipeline = _build_worker(db, monkeypatch)
+    worker.run(now_vn=_NOW)
+    slots = AutoPublishSlotRepository(db)
+    slot = db.auto_publish_slots.find_one({})
+
+    assert slots.request_run_now(slot["_id"], "2025-12-31") is None  # not today
+    slots.update(slot["_id"], {"status": "uploading"})
+    assert slots.request_run_now(slot["_id"], "2026-01-01") is None  # already uploading
+    slots.update(slot["_id"], {"status": "failed"})
+    assert slots.request_run_now(slot["_id"], "2026-01-01") is None

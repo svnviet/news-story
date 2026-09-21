@@ -6,6 +6,9 @@ from pymongo import ReturnDocument
 # is never picked twice while its video is in flight or already uploading.
 ACTIVE_STATUSES = ("generating", "selecting", "ready", "uploading")
 
+# Statuses request_run_now() can pull forward without reviving anything.
+RUN_NOW_STATUSES = ("pending_selection", "generating", "ready")
+
 
 class AutoPublishSlotRepository:
     """One row per (VN calendar date, schedule item) -- the autonomous
@@ -86,6 +89,42 @@ class AutoPublishSlotRepository:
         self.collection.update_one(
             {"_id": slot_id},
             {"$set": {**changes, "updated_at": datetime.now(timezone.utc)}},
+        )
+
+    def request_run_now(self, slot_id, date):
+        """Flags today's slot to skip the clock-time gates -- the "too early"
+        LEAD_TIME hold, the "already passed" miss, and the hold-until-slot-time
+        before upload -- so the whole flow can be tested without waiting for
+        the schedule's configured time. Only a slot that hasn't started
+        uploading can still be pulled forward: a "missed" slot is revived to
+        pending_selection; pending_selection/generating/ready keep their
+        status and just gain the flag. `date` must be today's VN date -- the
+        worker only ever advances today's slots, so flagging any other day's
+        slot would silently do nothing. Returns the updated slot, or None if
+        it doesn't exist / isn't eligible."""
+        now = datetime.now(timezone.utc)
+        revived = self.collection.find_one_and_update(
+            {"_id": slot_id, "date": date, "status": "missed"},
+            {
+                "$set": {
+                    "status": "pending_selection",
+                    "run_now": True,
+                    "last_error": None,
+                    "updated_at": now,
+                }
+            },
+            return_document=ReturnDocument.AFTER,
+        )
+        if revived:
+            return revived
+        return self.collection.find_one_and_update(
+            {
+                "_id": slot_id,
+                "date": date,
+                "status": {"$in": RUN_NOW_STATUSES},
+            },
+            {"$set": {"run_now": True, "updated_at": now}},
+            return_document=ReturnDocument.AFTER,
         )
 
     def claim(self, slot_id, *, from_status, to_status):

@@ -345,6 +345,12 @@ export function getAutoPublishSlots(params: { date?: string; days?: number } = {
   return request(`/story-intelligence/auto-publish/slots${qs ? `?${qs}` : ''}`)
 }
 
+// Test hook: skips the slot's clock-time gates and wakes the worker -- this
+// really publishes to the slot's channel (see routes_auto_publish.py).
+export function runAutoPublishSlotNow(slotId: string): Promise<AutoPublishSlot> {
+  return request(`/story-intelligence/auto-publish/slots/${encodeURIComponent(slotId)}/run-now`, { method: 'POST' })
+}
+
 export function listAutoPublishTemplates(): Promise<AvailableTemplate[]> {
   return request('/story-intelligence/auto-publish/templates')
 }

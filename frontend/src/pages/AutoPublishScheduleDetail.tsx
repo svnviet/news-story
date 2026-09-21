@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ApiError, deleteAutoPublishSchedule, getAutoPublishSchedule, getAutoPublishSlots, listAutoPublishCategories, listAutoPublishTemplates, listYoutubeChannels, updateAutoPublishSchedule } from '../api'
+import { ApiError, deleteAutoPublishSchedule, getAutoPublishSchedule, getAutoPublishSlots, listAutoPublishCategories, listAutoPublishTemplates, listYoutubeChannels, runAutoPublishSlotNow, updateAutoPublishSchedule } from '../api'
 import type { AutoPublishSlot, AutoPublishSlotStatus, AvailableTemplate, ScheduleConfig, YoutubeChannel } from '../types'
+import ActionButton from '../components/ActionButton'
 import ScheduleItemsEditor from '../components/ScheduleItemsEditor'
 import StatusBadge from '../components/StatusBadge'
 
@@ -20,6 +21,11 @@ const SLOT_STATUS_TONE: Record<AutoPublishSlotStatus, 'green' | 'amber' | 'red' 
 // filtered client-side to this schedule since the endpoint isn't
 // schedule-scoped.
 const HISTORY_DAYS = 14
+
+// Slots "Chạy ngay" can still pull forward -- mirrors
+// AutoPublishSlotRepository.request_run_now (today's only; the server
+// enforces that, this just hides the button where it can't apply).
+const RUN_NOW_STATUSES: AutoPublishSlotStatus[] = ['pending_selection', 'generating', 'ready', 'missed']
 
 export default function AutoPublishScheduleDetail() {
   const { scheduleId = '' } = useParams()
@@ -53,11 +59,21 @@ export default function AutoPublishScheduleDetail() {
     listYoutubeChannels().then(setChannels).catch(() => setChannels([]))
     // Not schedule-scoped server-side -- filtered to this schedule_id below,
     // once loaded.
-    getAutoPublishSlots({ days: HISTORY_DAYS })
-      .then(setHistory)
-      .catch((err: unknown) => setHistoryError(err instanceof ApiError ? err.message : 'Không tải được lịch sử.'))
+    reloadHistory()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-running on scheduleId change is intentional
   }, [scheduleId])
+
+  function reloadHistory() {
+    return getAutoPublishSlots({ days: HISTORY_DAYS })
+      .then(setHistory)
+      .catch((err: unknown) => setHistoryError(err instanceof ApiError ? err.message : 'Không tải được lịch sử.'))
+  }
+
+  async function handleRunNow(slot: AutoPublishSlot) {
+    if (!window.confirm(`Chạy ngay slot ${slot.slot_time}? Video sẽ được đăng công khai lên YouTube ngay khi render xong.`)) return
+    await runAutoPublishSlotNow(slot._id)
+    await reloadHistory()
+  }
 
   const scheduleHistory = (history ?? [])
     .filter((slot) => slot.schedule_id === scheduleId)
@@ -187,6 +203,10 @@ export default function AutoPublishScheduleDetail() {
                     Xem video ↗
                   </a>
                 )}
+                {RUN_NOW_STATUSES.includes(slot.status) && !slot.run_now && (
+                  <ActionButton label="Chạy ngay" pendingLabel="Đang chạy…" variant="secondary" className="w-24" onRun={() => handleRunNow(slot)} />
+                )}
+                {slot.run_now && RUN_NOW_STATUSES.includes(slot.status) && <span className="text-blue-600">Đã yêu cầu chạy ngay</span>}
                 {slot.status === 'failed' && slot.last_error && <span className="text-red-600">{slot.last_error}</span>}
                 {slot.status === 'missed' && slot.last_error && <span className="text-gray-500">{slot.last_error}</span>}
               </div>

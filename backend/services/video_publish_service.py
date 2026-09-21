@@ -58,6 +58,7 @@ class VideoPublishService:
         self.jobs = pipeline.video_jobs
         self.vimo_client = pipeline.vimo_client
         self.youtube_client = pipeline.youtube_client
+        self.thumbnail_client = pipeline.thumbnail_client
         self.publications = ClusterPublicationRepository(db)
         self.publications.ensure_indexes()
         self.image_selections = ClusterImageSelectionRepository(db)
@@ -305,6 +306,36 @@ class VideoPublishService:
             if image.get("usage_status") != "rejected"
         ]
 
+    @staticmethod
+    def _thumbnail_info(job):
+        """What vimo-ai picked for this video's thumbnail, for the image
+        review page: thumbnail_text / thumbnail_image_id come from the
+        script snapshot (vimo-ai's GET :id/script), image_url resolves
+        thumbnail_image_id -- "<source_id>:<index into that source's
+        image_urls>" in the job's own story plan -- to the actual source
+        image, and thumbnail_url is the composited thumbnail if one was ever
+        recorded (record_thumbnail). Every field is None when it doesn't
+        exist yet or can't be resolved, never an error: the page just shows
+        an empty state."""
+        script = job.get("script_snapshot") or {}
+        image_id = script.get("thumbnail_image_id")
+        image_url = None
+        if image_id and ":" in image_id:
+            source_id, _, index = image_id.rpartition(":")
+            plan = (job.get("story_plan_preview") or {}).get("story_plan") or {}
+            for source in plan.get("sources") or []:
+                if source.get("source_id") == source_id and index.isdigit():
+                    urls = source.get("image_urls") or []
+                    if int(index) < len(urls):
+                        image_url = urls[int(index)]
+                    break
+        return {
+            "text": script.get("thumbnail_text"),
+            "image_id": image_id,
+            "image_url": image_url,
+            "thumbnail_url": job.get("thumbnail_url"),
+        }
+
     def get_image_candidates(self, cluster_id):
         """Old vs. new candidate images per scene, for the "Tạo video chi
         tiết" manual review page. current_image comes from
@@ -347,6 +378,7 @@ class VideoPublishService:
             return {
                 "cluster_id": cluster_id,
                 "cluster_images": cluster_images,
+                "thumbnail": self._thumbnail_info(job),
                 "scenes": cached["scenes"],
             }
         log.info(
@@ -380,6 +412,7 @@ class VideoPublishService:
         result = {
             "cluster_id": cluster_id,
             "cluster_images": cluster_images,
+            "thumbnail": self._thumbnail_info(job),
             "scenes": [
                 {
                     "scene_id": scene["scene_id"],
@@ -724,6 +757,7 @@ class VideoPublishService:
                         channel_id=channel_id,
                         description=description,
                         tags=tags,
+                        thumbnail_url=job.get("thumbnail_url"),
                     )
                     self.jobs.link_upload_job(cluster_id, job_id)
                     self.publications.mark_uploading(
