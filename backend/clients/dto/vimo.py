@@ -219,6 +219,11 @@ class StructuredScript(StrictDto):
     # vimo-ai commit 1770e69: the picked image's own URL, returned alongside
     # the id so callers needn't resolve "<source_id>:<index>" themselves.
     thumbnail_image_url: str | None = None
+    # SEO-optimized YouTube title (proper noun/location first, "[event] +
+    # [angle/consequence]" structure) -- observed live 2026-09-23, no
+    # announced commit. Optional for the same reason as the thumbnail
+    # fields: older/in-flight scripts predate it.
+    video_title: str | None = None
 
 
 # POST /v1/media/image-search's own field names are camelCase (sceneId,

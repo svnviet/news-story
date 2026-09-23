@@ -19,8 +19,11 @@ sections:
     max_items: 1
     instruction: >
       Nêu ngay diễn biến mới hoặc đáng chú ý nhất trong một câu, tối đa
-      khoảng 15 từ. Không dùng khung mở đầu chung chung kiểu "đang được
-      nhiều báo đài quan tâm".
+      khoảng 8-10 từ (khoảng 3 giây khi đọc). Không dùng khung mở đầu
+      chung chung kiểu "đang được nhiều báo đài quan tâm". Tuyệt đối
+      không mở đầu bằng lời chào, giới thiệu kênh hay dẫn nhập -- vào
+      thẳng chi tiết kịch tính nhất hoặc một câu hỏi gây tò mò ngay
+      trong 3 giây đầu.
   main_event:
     required: true
     max_items: 1
@@ -35,7 +38,10 @@ sections:
       Trình bày các chi tiết quan trọng theo đúng trình tự diễn biến, giúp
       người xem hiểu đầy đủ sự kiện chứ không chỉ lướt qua. Tránh lặp lại
       main event. Mỗi câu tối đa khoảng 18-20 từ, mang thông tin mới --
-      không lặp ý giữa các chi tiết với nhau.
+      không lặp ý giữa các chi tiết với nhau. Đây là đoạn cao trào của
+      video -- ở khoảng giữa danh sách, đặt ít nhất một chi tiết mang tính
+      gợi mở, hé lộ sẽ có thông tin đáng chú ý hơn ngay sau, để giữ người
+      xem tiếp tục theo dõi.
   explanation:
     required: false
     max_items: 10
@@ -43,6 +49,8 @@ sections:
       Trình bày lý do, mục đích, bối cảnh và tác động liên quan nếu có --
       video dài hơn nên có thể đi sâu hơn short-news, mỗi câu tối đa
       khoảng 20 từ, giữ nguyên attribution cho từng nhận định/phát biểu.
+      Đây là phần giải đáp cho câu hỏi/sự tò mò đặt ra ở hook -- trả lời
+      rõ ràng, không bỏ lửng.
   timeline:
     required: false
     max_items: 5

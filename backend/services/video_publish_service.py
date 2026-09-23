@@ -14,7 +14,11 @@ import uuid
 from opentelemetry.trace import Status, StatusCode
 
 from pipeline.video import story_plan as story_plan_builder
-from pipeline.video.youtube_metadata import build_youtube_metadata, thumbnail_url_for
+from pipeline.video.youtube_metadata import (
+    build_youtube_metadata,
+    thumbnail_url_for,
+    video_title_for,
+)
 from repositories import (
     ClusterImageCandidatesRepository,
     ClusterImageRepository,
@@ -698,7 +702,7 @@ class VideoPublishService:
         ):
             raise VideoNotReady("Video not ready to upload")
         cluster = self.pipeline.clusters.get(cluster_id) or {}
-        headline = (cluster.get("canonical_title") or "Untitled")[:100]
+        headline = video_title_for(cluster, job)
         file_url = f"{Config.STORY_API_PUBLIC_URL.rstrip('/')}/story-intelligence/clusters/{cluster_id}/video/file"
 
         # Re-verify against vimo-ai's current output rather than trusting the

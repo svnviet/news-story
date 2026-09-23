@@ -9,13 +9,18 @@ sections:
   hook:
     instruction: >
       Nêu ngay diễn biến mới hoặc đáng chú ý nhất trong một câu, tối đa
-      khoảng 15 từ. Không dùng khung mở đầu chung chung kiểu "đang được
-      nhiều báo đài quan tâm".
+      khoảng 8-10 từ (khoảng 3 giây khi đọc). Không dùng khung mở đầu
+      chung chung kiểu "đang được nhiều báo đài quan tâm". Tuyệt đối
+      không mở đầu bằng lời chào, giới thiệu kênh hay dẫn nhập -- vào
+      thẳng diễn biến đáng chú ý nhất trong 3 giây đầu.
   key_details:
     instruction: >
       Ưu tiên phạm vi tác động, đối tượng liên quan và phản hồi của cơ quan
-      chức năng.
+      chức năng. Đây là đoạn cao trào của video -- ở khoảng giữa danh
+      sách, đặt ít nhất một chi tiết mang tính gợi mở, hé lộ sẽ có thông
+      tin đáng chú ý hơn ngay sau, để giữ người xem tiếp tục theo dõi.
   explanation:
     instruction: >
       Giữ bối cảnh trung lập, không suy diễn nguyên nhân ngoài những gì
-      nguồn đã nêu.
+      nguồn đã nêu. Đây là phần giải đáp cho câu hỏi/sự tò mò đặt ra ở
+      hook -- trả lời rõ ràng, không bỏ lửng.

@@ -14,6 +14,18 @@ def thumbnail_url_for(job: dict) -> str | None:
     return (job.get("script_snapshot") or {}).get("thumbnail_image_url") or None
 
 
+def video_title_for(cluster: dict, job: dict) -> str:
+    """The YouTube upload title: vimo-ai's own SEO-optimized video_title on
+    the script snapshot when present (proper noun/location first, "[event]
+    + [angle/consequence]" structure -- observed live 2026-09-23), else the
+    cluster's raw source-article headline (canonical_title) as before.
+    Truncated to YouTube's title limit either way."""
+    title = (job.get("script_snapshot") or {}).get("video_title") or cluster.get(
+        "canonical_title"
+    )
+    return (title or "Untitled")[:100]
+
+
 def _hashtag(text: str) -> str:
     """A tag/category string -> a single hashtag token: strip whitespace and
     hyphens (category slugs are hyphenated, e.g. "phap-luat"), no spaces

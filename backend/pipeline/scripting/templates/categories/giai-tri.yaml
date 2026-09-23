@@ -5,12 +5,20 @@ sections:
   hook:
     instruction: >
       Nêu ngay chi tiết hoặc phát biểu đáng chú ý nhất trong một câu, tối
-      đa khoảng 15 từ, giữ giọng cuốn hút nhưng không giật gân sai sự thật.
+      đa khoảng 8-10 từ (khoảng 3 giây khi đọc), giữ giọng cuốn hút nhưng
+      không giật gân sai sự thật. Tuyệt đối không mở đầu bằng lời chào,
+      giới thiệu kênh hay dẫn nhập -- vào thẳng chi tiết cuốn hút nhất
+      trong 3 giây đầu.
   key_details:
     instruction: >
       Ưu tiên chi tiết đáng chú ý và phản ứng công chúng. Phân biệt rõ tin
-      đồn với thông tin đã xác nhận chính thức.
+      đồn với thông tin đã xác nhận chính thức. Đây là đoạn cao trào của
+      video -- ở khoảng giữa danh sách, đặt ít nhất một chi tiết mang tính
+      gợi mở, hé lộ sẽ có thông tin đáng chú ý hơn ngay sau, để giữ người
+      xem tiếp tục theo dõi.
   explanation:
     instruction: >
       Giữ attribution cho phát biểu của nghệ sĩ/đơn vị liên quan, không
-      biến nguồn tin không chính thức thành khẳng định.
+      biến nguồn tin không chính thức thành khẳng định. Đây là phần giải
+      đáp cho câu hỏi/sự tò mò đặt ra ở hook -- trả lời rõ ràng, không bỏ
+      lửng.

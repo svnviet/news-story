@@ -131,3 +131,31 @@ def test_article_and_trend_keywords_are_both_uploaded_without_duplicates():
     assert "trí tuệ nhân tạo" in tags
     assert "TIME100 AI" in tags
     assert tags.count("VinFuture") == 1
+
+
+def test_video_title_for_prefers_vimo_ais_seo_title():
+    from pipeline.video.youtube_metadata import video_title_for
+
+    cluster = {"canonical_title": "Nguyên văn tiêu đề báo gốc"}
+    job = {"script_snapshot": {"video_title": "Đà Nẵng mưa lớn diện rộng, cảnh báo lốc xoáy"}}
+
+    assert video_title_for(cluster, job) == "Đà Nẵng mưa lớn diện rộng, cảnh báo lốc xoáy"
+
+
+def test_video_title_for_falls_back_to_canonical_title():
+    from pipeline.video.youtube_metadata import video_title_for
+
+    cluster = {"canonical_title": "Nguyên văn tiêu đề báo gốc"}
+
+    assert video_title_for(cluster, {}) == "Nguyên văn tiêu đề báo gốc"
+    assert video_title_for(cluster, {"script_snapshot": {}}) == "Nguyên văn tiêu đề báo gốc"
+    assert video_title_for({}, {}) == "Untitled"
+
+
+def test_video_title_for_truncates_to_youtube_limit():
+    from pipeline.video.youtube_metadata import video_title_for
+
+    long_title = "X" * 150
+    job = {"script_snapshot": {"video_title": long_title}}
+
+    assert len(video_title_for({}, job)) == 100

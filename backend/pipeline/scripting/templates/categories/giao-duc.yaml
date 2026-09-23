@@ -6,15 +6,21 @@ sections:
   hook:
     instruction: >
       Nêu ngay quyết định hoặc thay đổi giáo dục đáng chú ý nhất trong
-      một câu, tối đa khoảng 15 từ, giữ đúng mức độ chính thức (đề xuất
-      hay đã ban hành).
+      một câu, tối đa khoảng 8-10 từ (khoảng 3 giây khi đọc), giữ đúng
+      mức độ chính thức (đề xuất hay đã ban hành). Tuyệt đối không mở đầu
+      bằng lời chào, giới thiệu kênh hay dẫn nhập -- vào thẳng nội dung
+      đáng chú ý nhất trong 3 giây đầu.
   key_details:
     instruction: >
       Ưu tiên trường/cấp học, cơ quan quản lý giáo dục liên quan và quyết
       định hoặc thay đổi cụ thể (lịch thi, tuyển sinh, học phí, chương
-      trình). Phân biệt đề xuất/dự thảo với quyết định đã ban hành.
+      trình). Phân biệt đề xuất/dự thảo với quyết định đã ban hành. Đây là
+      đoạn cao trào của video -- ở khoảng giữa danh sách, đặt ít nhất một
+      chi tiết mang tính gợi mở, hé lộ sẽ có thông tin đáng chú ý hơn ngay
+      sau, để giữ người xem tiếp tục theo dõi.
   explanation:
     instruction: >
       Nêu tác động thực tế tới học sinh, phụ huynh hoặc giáo viên; giữ
       attribution cho phát biểu của nhà trường/sở, không suy diễn ngoài
-      những gì nguồn đã nêu.
+      những gì nguồn đã nêu. Đây là phần giải đáp cho câu hỏi/sự tò mò đặt
+      ra ở hook -- trả lời rõ ràng, không bỏ lửng.

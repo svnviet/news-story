@@ -6,12 +6,20 @@ sections:
   hook:
     instruction: >
       Nêu ngay phát hiện hoặc khuyến cáo y tế đáng chú ý nhất trong một
-      câu, tối đa khoảng 15 từ, không phóng đại mức độ nguy hiểm.
+      câu, tối đa khoảng 8-10 từ (khoảng 3 giây khi đọc), không phóng đại
+      mức độ nguy hiểm. Tuyệt đối không mở đầu bằng lời chào, giới thiệu
+      kênh hay dẫn nhập -- vào thẳng phát hiện đáng chú ý nhất trong 3
+      giây đầu.
   key_details:
     instruction: >
       Ưu tiên dữ liệu/phát hiện đã xác nhận chính thức. Phân biệt kết quả
-      sơ bộ với kết luận chính thức.
+      sơ bộ với kết luận chính thức. Đây là đoạn cao trào của video -- ở
+      khoảng giữa danh sách, đặt ít nhất một chi tiết mang tính gợi mở, hé
+      lộ sẽ có thông tin đáng chú ý hơn ngay sau, để giữ người xem tiếp
+      tục theo dõi.
   explanation:
     instruction: >
       Giữ nguồn y tế/chuyên gia rõ ràng; không biến liên hệ thành nguyên
-      nhân, không đưa lời khuyên điều trị thiếu căn cứ.
+      nhân, không đưa lời khuyên điều trị thiếu căn cứ. Đây là phần giải
+      đáp cho câu hỏi/sự tò mò đặt ra ở hook -- trả lời rõ ràng, không bỏ
+      lửng.

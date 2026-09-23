@@ -5,13 +5,20 @@ sections:
   hook:
     instruction: >
       Nêu ngay công nghệ, sản phẩm hoặc thành tựu đáng chú ý nhất trong
-      một câu, tối đa khoảng 15 từ. Không dùng khung "diễn biến mới" cho
-      một công bố/thành tựu đã hoàn tất -- nêu thẳng sự việc.
+      một câu, tối đa khoảng 8-10 từ (khoảng 3 giây khi đọc). Không dùng
+      khung "diễn biến mới" cho một công bố/thành tựu đã hoàn tất -- nêu
+      thẳng sự việc. Tuyệt đối không mở đầu bằng lời chào, giới thiệu kênh
+      hay dẫn nhập -- vào thẳng chi tiết đáng chú ý nhất trong 3 giây đầu.
   key_details:
     instruction: >
       Ưu tiên công nghệ, sản phẩm, tổ chức hoặc nhà nghiên cứu liên quan và
       điểm mới có thể kiểm chứng. Phân biệt công bố với sản phẩm đã phát hành.
+      Đây là đoạn cao trào của video -- ở khoảng giữa danh sách, đặt ít
+      nhất một chi tiết mang tính gợi mở, hé lộ sẽ có thông tin đáng chú ý
+      hơn ngay sau, để giữ người xem tiếp tục theo dõi.
   explanation:
     instruction: >
       Giải thích tác động thực tế và giới hạn kỹ thuật bằng ngôn ngữ dễ hiểu;
       giữ attribution cho dự báo, tuyên bố doanh nghiệp và kết quả nghiên cứu.
+      Đây là phần giải đáp cho câu hỏi/sự tò mò đặt ra ở hook -- trả lời rõ
+      ràng, không bỏ lửng.

@@ -42,7 +42,11 @@ from opentelemetry import context as otel_context
 from opentelemetry.trace import Status, StatusCode
 
 from pipeline.video import story_plan as story_plan_builder
-from pipeline.video.youtube_metadata import build_youtube_metadata, thumbnail_url_for
+from pipeline.video.youtube_metadata import (
+    build_youtube_metadata,
+    thumbnail_url_for,
+    video_title_for,
+)
 from repositories import (
     AutoPublishScheduleRepository,
     AutoPublishSlotRepository,
@@ -386,7 +390,7 @@ class AutoPublishWorker:
             self.slots.claim(slot["_id"], from_status="uploading", to_status="ready")
             return
         cluster = self.pipeline.clusters.get(cluster_id) or {}
-        headline = (cluster.get("canonical_title") or "Untitled")[:100]
+        headline = video_title_for(cluster, job)
         # yb-integration fetches the render over HTTP from story-api's own
         # video/file route -- see routes_video.py's get_video_file.
         file_url = f"{Config.STORY_API_PUBLIC_URL.rstrip('/')}/story-intelligence/clusters/{cluster_id}/video/file"
