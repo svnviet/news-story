@@ -174,6 +174,12 @@ def _build_worker(db, monkeypatch, *, video_status="COMPLETED", max_concurrency=
         "get_video_project",
         lambda project_id: {"status": video_status, "script_approved": True},
     )
+    # refresh_thumbnail_from_script's re-read at COMPLETED (see
+    # pipeline/video/youtube_metadata.py) -- None by default so tests that
+    # don't care about this exercise the "nothing new" no-op path instead of
+    # a real network call. test_completed_status_refreshes_a_late_thumbnail
+    # overrides this to a script that actually has thumbnail fields.
+    monkeypatch.setattr(pipeline.vimo_client, "get_script", lambda project_id: None)
     monkeypatch.setattr(
         pipeline.vimo_client,
         "get_video_project_output",
@@ -627,3 +633,30 @@ def test_run_now_rejects_other_days_and_terminal_slots(monkeypatch):
     assert slots.request_run_now(slot["_id"], "2026-01-01") is None  # already uploading
     slots.update(slot["_id"], {"status": "failed"})
     assert slots.request_run_now(slot["_id"], "2026-01-01") is None
+
+
+def test_completed_status_refreshes_a_late_arriving_thumbnail(monkeypatch):
+    """The only get_script() call in the SCRIPT_READY/MEDIA_READY branch
+    happens before rendering even starts -- vimo-ai only fills in
+    thumbnail_text/thumbnail_image_id/thumbnail_image_url once
+    TIMELINE_ASSEMBLY (after TTS) has run, so that first read is usually too
+    early. COMPLETED must re-read the script once to pick up whatever
+    arrived late (see refresh_thumbnail_from_script)."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seed_eligible_cluster(db)
+    _enable_publisher(db)
+    worker, pipeline = _build_worker(db, monkeypatch)
+    late_script = {
+        "scenes": [],
+        "thumbnail_text": "Mưa lớn diện rộng",
+        "thumbnail_image_id": "src-1:0",
+        "thumbnail_image_url": "https://im.example/late.jpg",
+    }
+    monkeypatch.setattr(pipeline.vimo_client, "get_script", lambda project_id: late_script)
+
+    worker.run(now_vn=_NOW)  # pending_selection -> generating
+    worker.run(now_vn=_NOW)  # generating: COMPLETED -> ready, refresh happens here
+
+    job = pipeline.video_jobs.get("cluster-1")
+    assert job["script_snapshot"]["thumbnail_image_url"] == "https://im.example/late.jpg"

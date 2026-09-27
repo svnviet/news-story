@@ -44,6 +44,7 @@ from opentelemetry.trace import Status, StatusCode
 from pipeline.video import story_plan as story_plan_builder
 from pipeline.video.youtube_metadata import (
     build_youtube_metadata,
+    refresh_thumbnail_from_script,
     thumbnail_url_for,
     video_title_for,
 )
@@ -333,6 +334,13 @@ class AutoPublishWorker:
         self.jobs.record_poll_progress(cluster_id, project, video_generation_id)
 
         if project["status"] == "COMPLETED":
+            # TIMELINE_ASSEMBLY (after TTS) is guaranteed to have run by now
+            # -- the one script read at SCRIPT_READY/MEDIA_READY below is too
+            # early to see a thumbnail vimo-ai fills in only after that
+            # stage (see refresh_thumbnail_from_script's docstring).
+            refresh_thumbnail_from_script(
+                self.vimo_client, self.jobs, cluster_id, project_id, video_generation_id
+            )
             self.jobs.mark_video_ready(
                 cluster_id,
                 self.vimo_client.get_video_project_output(project_id),

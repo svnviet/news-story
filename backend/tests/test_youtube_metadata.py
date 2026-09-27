@@ -159,3 +159,75 @@ def test_video_title_for_truncates_to_youtube_limit():
     job = {"script_snapshot": {"video_title": long_title}}
 
     assert len(video_title_for({}, job)) == 100
+
+
+def test_refresh_thumbnail_from_script_stores_the_late_arriving_fields():
+    from unittest.mock import Mock
+
+    from pipeline.video.youtube_metadata import refresh_thumbnail_from_script
+
+    vimo_client = Mock()
+    vimo_client.get_script.return_value = {
+        "scenes": [],
+        "thumbnail_text": "Mưa lớn diện rộng",
+        "thumbnail_image_id": "src-1:0",
+        "thumbnail_image_url": "https://im.example/late.jpg",
+    }
+    jobs = Mock()
+
+    refresh_thumbnail_from_script(vimo_client, jobs, "cluster-1", "project-1", "video-1")
+
+    vimo_client.get_script.assert_called_once_with("project-1")
+    jobs.record_script.assert_called_once_with(
+        "cluster-1", vimo_client.get_script.return_value, "video-1"
+    )
+
+
+def test_refresh_thumbnail_from_script_does_not_clobber_a_good_snapshot_with_an_all_null_one():
+    from unittest.mock import Mock
+
+    from pipeline.video.youtube_metadata import refresh_thumbnail_from_script
+
+    vimo_client = Mock()
+    vimo_client.get_script.return_value = {
+        "scenes": [],
+        "thumbnail_text": None,
+        "thumbnail_image_id": None,
+        "thumbnail_image_url": None,
+    }
+    jobs = Mock()
+
+    refresh_thumbnail_from_script(vimo_client, jobs, "cluster-1", "project-1", "video-1")
+
+    jobs.record_script.assert_not_called()
+
+
+def test_refresh_thumbnail_from_script_ignores_a_missing_script():
+    from unittest.mock import Mock
+
+    from pipeline.video.youtube_metadata import refresh_thumbnail_from_script
+
+    vimo_client = Mock()
+    vimo_client.get_script.return_value = None
+    jobs = Mock()
+
+    refresh_thumbnail_from_script(vimo_client, jobs, "cluster-1", "project-1", "video-1")
+
+    jobs.record_script.assert_not_called()
+
+
+def test_refresh_thumbnail_from_script_swallows_a_get_script_failure():
+    from unittest.mock import Mock
+
+    from pipeline.video.youtube_metadata import refresh_thumbnail_from_script
+
+    vimo_client = Mock()
+    vimo_client.get_script.side_effect = Exception("404 project not found")
+    jobs = Mock()
+
+    # Must not raise -- a retried render-assemble's project id was never the
+    # one SCRIPT_GENERATION ran on, and 404ing here must not fail the whole
+    # COMPLETED transition.
+    refresh_thumbnail_from_script(vimo_client, jobs, "cluster-1", "project-1", "video-1")
+
+    jobs.record_script.assert_not_called()

@@ -16,6 +16,7 @@ from opentelemetry.trace import Status, StatusCode
 from pipeline.video import story_plan as story_plan_builder
 from pipeline.video.youtube_metadata import (
     build_youtube_metadata,
+    refresh_thumbnail_from_script,
     thumbnail_url_for,
     video_title_for,
 )
@@ -214,6 +215,13 @@ class VideoPublishService:
                 ),
             )
             if project["status"] == "COMPLETED":
+                # See refresh_thumbnail_from_script's docstring -- the one
+                # script read below (AWAITING_APPROVAL_STATUSES branch) is
+                # too early to see a thumbnail vimo-ai only fills in after
+                # TIMELINE_ASSEMBLY, which is guaranteed to have run by now.
+                refresh_thumbnail_from_script(
+                    self.vimo_client, self.jobs, cluster_id, project_id, video_generation_id
+                )
                 self.jobs.mark_video_ready(
                     cluster_id,
                     self.vimo_client.get_video_project_output(project_id),
@@ -722,6 +730,21 @@ class VideoPublishService:
                 )
         except Exception:
             pass
+
+        # Same "out-of-band retry" edge case as above -- if this job never
+        # passed through _run_poll's own COMPLETED handling (see
+        # refresh_thumbnail_from_script's docstring), thumbnail_url_for(job)
+        # just below would still see whatever the one early SCRIPT_READY-time
+        # script read left behind, almost always null. Re-fetch job after so
+        # both this and the metadata below see whatever this just stored.
+        refresh_thumbnail_from_script(
+            self.vimo_client,
+            self.jobs,
+            cluster_id,
+            job["vimo_project_id"],
+            job.get("video_generation_id"),
+        )
+        job = self.jobs.get(cluster_id)
 
         cta_link = self.pipeline.build_youtube_cta_link(cluster_id)
         description, tags = build_youtube_metadata(

@@ -3,7 +3,10 @@ script/StoryPlan snapshot. Shared by the manual upload route
 (api/routes_video.py) and the autonomous publisher
 (services/video_publish_service.py) so both produce identical metadata."""
 
+import logging
 import re
+
+log = logging.getLogger("story_api.video_metadata")
 
 
 def thumbnail_url_for(job: dict) -> str | None:
@@ -12,6 +15,47 @@ def thumbnail_url_for(job: dict) -> str | None:
     commit 1770e69). None when vimo-ai didn't return one -- yb-integration
     then simply gets no thumbnail_url and YouTube picks its own frame."""
     return (job.get("script_snapshot") or {}).get("thumbnail_image_url") or None
+
+
+def refresh_thumbnail_from_script(
+    vimo_client, jobs, cluster_id, project_id, video_generation_id
+) -> None:
+    """Vimo-ai only fills in thumbnail_text/thumbnail_image_id/
+    thumbnail_image_url on GET :id/script once TIMELINE_ASSEMBLY (which runs
+    after TTS) has picked the image's real dimensions -- confirmed with
+    vimo-ai 2026-09-27. The one and only get_script() call in the poll loop
+    (worker.py::_check_generation / video_publish_service.py::_run_poll)
+    happens at SCRIPT_READY/MEDIA_READY, before rendering even starts, so
+    those fields were usually still null in the stored script_snapshot from
+    then on -- nothing re-read the script afterward. Call this once more at
+    COMPLETED, when TIMELINE_ASSEMBLY is guaranteed to have already run, to
+    pick up whatever arrived late.
+
+    Best-effort and silent on failure: a 404 (a render-assemble retry's
+    project id was never the one SCRIPT_GENERATION ran on, see
+    video_publish_service.py's own get_generated_script docstring) or a
+    script that still has every thumbnail field null just leaves the
+    earlier snapshot as the best available answer -- never worth failing
+    the whole COMPLETED transition over."""
+    try:
+        script = vimo_client.get_script(project_id)
+    except Exception:
+        log.warning(
+            "refresh_thumbnail_from_script: get_script failed for cluster=%s "
+            "project=%s -- keeping the earlier snapshot",
+            cluster_id,
+            project_id,
+            exc_info=True,
+        )
+        return
+    if not script:
+        return
+    if not any(
+        script.get(field)
+        for field in ("thumbnail_text", "thumbnail_image_id", "thumbnail_image_url")
+    ):
+        return  # nothing new -- don't clobber a populated snapshot with an all-null one
+    jobs.record_script(cluster_id, script, video_generation_id)
 
 
 def video_title_for(cluster: dict, job: dict) -> str:

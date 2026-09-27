@@ -1124,3 +1124,77 @@ def test_thumbnail_info_is_all_none_when_nothing_is_recorded_or_resolvable():
         assert info["image_url"] is None
         assert info["image_id"] == image_id
         assert info["text"] == "t"
+
+
+def test_upload_youtube_refreshes_a_late_arriving_thumbnail_from_an_out_of_band_completion(
+    monkeypatch,
+):
+    """upload()'s own re-verify-against-vimo-ai step (for a job that reached
+    VIDEO_READY through a retry this poller never tracked, see its own
+    comment) must also pick up a thumbnail that only became available after
+    the one script read this job's script_snapshot was last written from."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seeded_cluster(db)
+    db.cluster_video_jobs.insert_one(
+        {
+            "cluster_id": "cluster-1",
+            "status": "VIDEO_READY",
+            "vimo_project_id": "vimo-project-1",
+            "video_uri": "/tmp/video.mp4",
+            "video_checksum": "abc123",
+            "video_file_size": 1024,
+            "duration_seconds": 15.0,
+            "script_snapshot": {
+                "scenes": [],
+                "thumbnail_text": None,
+                "thumbnail_image_id": None,
+                "thumbnail_image_url": None,
+            },
+        }
+    )
+    client, pipeline = build_test_client(db)
+    monkeypatch.setattr(tracing.threading, "Thread", _SyncThread)
+    monkeypatch.setattr(
+        pipeline.vimo_client,
+        "get_video_project_output",
+        lambda project_id: {
+            "videoUri": "/tmp/video.mp4",
+            "contentHash": "abc123",  # unchanged -- mark_video_ready must not be the thing that triggers the refresh
+            "fileSize": 1024,
+            "durationMs": 15000,
+        },
+    )
+    monkeypatch.setattr(
+        pipeline.vimo_client,
+        "get_script",
+        lambda project_id: {
+            "scenes": [],
+            "thumbnail_text": "Mưa lớn diện rộng",
+            "thumbnail_image_id": "src-1:0",
+            "thumbnail_image_url": "https://im.example/late.jpg",
+        },
+    )
+    published_kwargs = {}
+    monkeypatch.setattr(
+        pipeline.youtube_client,
+        "publish",
+        lambda cluster_id, project_id, headline, path, checksum, size, duration, channel_id=None, description="", tags=None, thumbnail_url=None: (
+            published_kwargs.update(thumbnail_url=thumbnail_url) or "yb-job-1"
+        ),
+    )
+    monkeypatch.setattr(
+        pipeline.youtube_client,
+        "poll_publication_job",
+        lambda job_id, on_update: on_update({"status": "PUBLISHED", "published_video": {}})
+        or {"status": "PUBLISHED", "published_video": {}},
+    )
+
+    response = client.post(
+        "/story-intelligence/clusters/cluster-1/video/upload-youtube"
+    )
+
+    assert response.status_code == 200
+    assert published_kwargs["thumbnail_url"] == "https://im.example/late.jpg"
+    job = db.cluster_video_jobs.find_one({"cluster_id": "cluster-1"})
+    assert job["script_snapshot"]["thumbnail_image_url"] == "https://im.example/late.jpg"
