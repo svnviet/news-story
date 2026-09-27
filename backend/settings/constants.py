@@ -35,12 +35,22 @@ PERSON_TITLE_PREFIXES = (
     "Phó Giám đốc",
     "Tổng Giám đốc",
     "Chủ nhiệm",
+    "Thường trực Ban Bí thư",
+    "Tổng Bí thư",
     "Bí thư",
     "Phó Bí thư",
-    "Đại tá",
-    "Thiếu tướng",
+    "Trưởng Ban",
+    "Chánh án",
+    "Viện trưởng",
+    "Đại sứ",
+    "Đại tướng",
+    "Thượng tướng",
     "Trung tướng",
+    "Thiếu tướng",
+    "Đại tá",
     "Thượng tá",
+    "Trung tá",
+    "Thiếu tá",
     "Tiến sĩ",
     "Bác sĩ",
     "Luật sư",
@@ -75,6 +85,20 @@ PERSON_ROLE_CONTINUATIONS = (
     "Văn phòng",
     "Phủ Thủ tướng",
     "Bộ Tài chính",
+    # Full compound body names -- same reasoning as "Quốc hội Lào" above: real,
+    # unique official bodies, not a freestanding word another entity could
+    # absorb, so listed whole rather than as bare interior words.
+    "Ủy ban Trung ương Mặt trận Tổ quốc Việt Nam",
+    "Tòa án nhân dân tối cao",
+    "Viện kiểm sát nhân dân tối cao",
+    # Bare and safe per the convention above -- each is a Party Central
+    # Committee department name (Ban Tổ chức/Tuyên giáo/Nội chính/Dân vận
+    # Trung ương), never itself a standalone person/org/location, only ever
+    # a modifier after "Trưởng Ban ... Trung ương".
+    "Tổ chức",
+    "Tuyên giáo",
+    "Nội chính",
+    "Dân vận",
 )
 
 # Modifiers that precede a title prefix and belong in the ROLE span, not treated as a
