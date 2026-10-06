@@ -183,6 +183,7 @@ export default function Dashboard() {
         <div className="flex items-center gap-4">
           <Link to="/google-trends/review" className="text-sm text-blue-600 hover:underline">Google Trends review →</Link>
           <Link to="/jobs" className="text-sm text-blue-600 hover:underline">Hàng đợi xử lý →</Link>
+          <Link to="/cluster-groups" className="text-sm text-blue-600 hover:underline">Cluster Groups →</Link>
           <Link to="/auto-publish" className="text-sm text-blue-600 hover:underline">Tự động đăng video →</Link>
         </div>
       </div>

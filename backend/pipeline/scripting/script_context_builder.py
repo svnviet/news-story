@@ -27,9 +27,11 @@ KEY_DETAILS_FALLBACK_COUNT = 4
 # Threshold/penalty are in SECONDS, not raw words -- word count alone isn't
 # the thing that actually costs speaking time, estimated speaking time is.
 # vimo-ai's speaking_rate is configurable and has changed before (fixed 2.2
-# wps -> ~3.25 wps at speaking_rate=1.3, see
-# ScriptPlanner._effective_words_per_second/short-news.yaml's own history of
-# this exact bug). A fixed word threshold silently drifts out of sync with
+# wps -> ~3.25 wps at speaking_rate=1.3 -> ~4.81 wps after the 2026-10-05
+# empirical recalibration, see
+# ScriptPlanner.VIMO_SPEAKING_RATE_CORRECTION/_effective_words_per_second
+# and short-news.yaml's own history of this exact bug). A fixed word
+# threshold silently drifts out of sync with
 # reality every time that rate changes; scoring off estimated_seconds (word
 # count / that same words_per_second) stays correct automatically.
 MAIN_EVENT_LENGTH_PENALTY_THRESHOLD_SECONDS = 6.5

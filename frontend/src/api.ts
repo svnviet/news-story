@@ -1,4 +1,4 @@
-import type { AutoPublishSlot, AvailableTemplate, ClusterDetail, DashboardResponse, GeneratedVideoScript, GoogleTrendReviewResponse, ImageCandidatesResponse, ImageSearchResponse, ImageSelection, Job, JobListResponse, JobQueue, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, StoryStructurePreview, VerificationResult, VideoJob, YoutubeChannel } from './types'
+import type { AutoPublishSlot, AvailableTemplate, ClusterDetail, ClusterGroup, DashboardResponse, GeneratedVideoScript, GoogleTrendReviewResponse, ImageCandidatesResponse, ImageSearchResponse, ImageSelection, Job, JobListResponse, JobQueue, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, StoryStructurePreview, VerificationResult, VideoJob, YoutubeChannel } from './types'
 
 // Calls story_intelligence's FastAPI service (CORS enabled server-side in
 // story_intelligence/api/app.py). See .env.example. window.__ENV__ (public/
@@ -225,6 +225,38 @@ export function uploadVideo(clusterId: string, platform: UploadPlatform, channel
     method: 'POST',
     body: JSON.stringify({ channel_id: channelId || null, platform }),
   })
+}
+
+// pipeline/grouping/ -- combines same-event clusters into one synthetic
+// cluster for a long-form video. seedClusterId is any existing cluster;
+// the backend finds other open clusters that look like the same event
+// (entity/keyword overlap) and proposes them as members for a human to
+// review before approve() actually merges their fact sheets.
+export function proposeClusterGroup(seedClusterId: string): Promise<ClusterGroup> {
+  return request('/story-intelligence/cluster-groups', {
+    method: 'POST',
+    body: JSON.stringify({ seed_cluster_id: seedClusterId }),
+  })
+}
+
+export function listClusterGroups(status?: ClusterGroup['status'] | ''): Promise<ClusterGroup[]> {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : ''
+  return request(`/story-intelligence/cluster-groups${qs}`)
+}
+
+export function getClusterGroup(groupId: string): Promise<ClusterGroup> {
+  return request(`/story-intelligence/cluster-groups/${encodeURIComponent(groupId)}`)
+}
+
+// Merges every member's latest fact sheet into one synthetic cluster +
+// fact sheet (GroupMaterializer) and folds the members so auto-publish
+// stops offering them standalone. Idempotent once already materialized.
+export function approveClusterGroup(groupId: string): Promise<ClusterGroup> {
+  return request(`/story-intelligence/cluster-groups/${encodeURIComponent(groupId)}/approve`, { method: 'POST' })
+}
+
+export function rejectClusterGroup(groupId: string): Promise<ClusterGroup> {
+  return request(`/story-intelligence/cluster-groups/${encodeURIComponent(groupId)}/reject`, { method: 'POST' })
 }
 
 export function recalculateVerification(clusterId: string): Promise<VerificationResult> {

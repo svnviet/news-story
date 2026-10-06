@@ -28,6 +28,7 @@ from tracing import init_tracing, instrument_app, instrument_libraries
 from . import create_router
 from .responses import MongoJSONResponse
 from .routes_auto_publish import create_auto_publish_router
+from .routes_cluster_groups import create_cluster_groups_router
 from .routes_dashboard import create_dashboard_router
 from .routes_google_trends import create_google_trends_router
 from .routes_verification import create_verification_router
@@ -179,6 +180,9 @@ app.include_router(
 )
 app.include_router(
     create_verification_router(story_services), dependencies=[Depends(verify_token)]
+)
+app.include_router(
+    create_cluster_groups_router(story_services), dependencies=[Depends(verify_token)]
 )
 app.include_router(
     create_video_router(story_services, db), dependencies=[Depends(verify_token)]

@@ -131,3 +131,18 @@ ORIGINALITY_CONSECUTIVE_TOKEN_FAIL = _int_env(
 ORIGINALITY_NGRAM_REVIEW_THRESHOLD = _float_env("SI_ORIGINALITY_NGRAM_REVIEW", 0.6)
 
 DEFAULT_TEMPLATE_ID = os.environ.get("SI_DEFAULT_TEMPLATE_ID", "short-news")
+
+# Cluster grouping (pipeline/grouping/) -- combining same-event clusters
+# into one long-form video when no single cluster has enough fact-sheet
+# material on its own. A seed cluster's candidate pool is any other open
+# cluster in the same category active within GROUP_WINDOW_DAYS of it;
+# GROUP_MATCH_THRESHOLD is the entity/keyword-overlap score (0..1, same
+# scale as clustering's own similarity) a candidate must clear to be
+# proposed as a member. Separate from AUTO_MERGE_THRESHOLD/REVIEW_THRESHOLD
+# above -- those score one new ARTICLE against a cluster's member articles;
+# this scores already-recomputed CLUSTER-level aggregates (entities/
+# candidate_tokens) against each other, a coarser signal appropriate for a
+# human-reviewed proposal rather than an automatic merge.
+GROUP_WINDOW_DAYS = _int_env("SI_GROUP_WINDOW_DAYS", 14)
+GROUP_MATCH_THRESHOLD = _float_env("SI_GROUP_MATCH_THRESHOLD", 0.35)
+GROUP_MAX_CANDIDATES = _int_env("SI_GROUP_MAX_CANDIDATES", 50)

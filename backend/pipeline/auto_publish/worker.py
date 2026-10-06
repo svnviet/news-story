@@ -44,6 +44,7 @@ from opentelemetry.trace import Status, StatusCode
 from pipeline.video import story_plan as story_plan_builder
 from pipeline.video.youtube_metadata import (
     build_youtube_metadata,
+    merge_scene_timing,
     refresh_thumbnail_from_script,
     thumbnail_url_for,
     video_title_for,
@@ -341,11 +342,21 @@ class AutoPublishWorker:
             refresh_thumbnail_from_script(
                 self.vimo_client, self.jobs, cluster_id, project_id, video_generation_id
             )
-            self.jobs.mark_video_ready(
+            output = self.vimo_client.get_video_project_output(project_id)
+            # Re-fetch rather than reuse the `job` loaded at the top of this
+            # method: refresh_thumbnail_from_script may have just written a
+            # newer script_snapshot, and merge_scene_timing must start from
+            # that, not a stale copy, or its own write would silently
+            # undo the thumbnail refresh.
+            latest_job = self.jobs.get(cluster_id)
+            merge_scene_timing(
+                self.jobs,
                 cluster_id,
-                self.vimo_client.get_video_project_output(project_id),
                 video_generation_id,
+                latest_job.get("script_snapshot"),
+                output,
             )
+            self.jobs.mark_video_ready(cluster_id, output, video_generation_id)
             self.slots.update(slot["_id"], {"status": "ready"})
         elif project[
             "status"

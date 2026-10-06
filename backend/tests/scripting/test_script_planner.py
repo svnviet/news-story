@@ -742,7 +742,7 @@ def test_recommended_seconds_reflects_selected_word_count():
         if section["section"] != "hook"
     )
     assert plan["duration"]["recommended_seconds"] == round(
-        total_words / 2.2 / Config.SCRIPT_DURATION_COMPRESSION_FACTOR
+        total_words / 4.8 / Config.SCRIPT_DURATION_COMPRESSION_FACTOR
     )
 
 
@@ -757,9 +757,11 @@ def test_recommended_seconds_uses_vimo_ai_speaking_rate_when_available():
         if section["section"] != "hook"
     )
 
-    # 150 wpm * 2.0 speaking_rate / 60 = 5.0 words/sec, not the 2.2 default.
+    # 150 wpm * 2.0 speaking_rate * 1.48 correction / 60 = 7.4 words/sec,
+    # not the 4.8 default (see VIMO_SPEAKING_RATE_CORRECTION's own comment
+    # for why vimo-ai's documented formula alone isn't trusted anymore).
     assert plan["duration"]["recommended_seconds"] == round(
-        total_words / 5.0 / Config.SCRIPT_DURATION_COMPRESSION_FACTOR
+        total_words / 7.4 / Config.SCRIPT_DURATION_COMPRESSION_FACTOR
     )
 
 
@@ -775,7 +777,7 @@ def test_recommended_seconds_falls_back_when_vimo_ai_is_unreachable():
     )
 
     assert plan["duration"]["recommended_seconds"] == round(
-        total_words / 2.2 / Config.SCRIPT_DURATION_COMPRESSION_FACTOR
+        total_words / 4.8 / Config.SCRIPT_DURATION_COMPRESSION_FACTOR
     )
 
 
@@ -792,7 +794,7 @@ def test_recommended_seconds_applies_script_duration_compression_factor(monkeypa
         for item in section["items"]
         if section["section"] != "hook"
     )
-    assert plan["duration"]["recommended_seconds"] == round(total_words / 2.2 / 2.0)
+    assert plan["duration"]["recommended_seconds"] == round(total_words / 4.8 / 2.0)
 
 
 def test_generate_is_idempotent_via_repository():

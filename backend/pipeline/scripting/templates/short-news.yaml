@@ -9,8 +9,9 @@ format: youtube_short
 # two bugs since fixed: hook's mirrored sentence was double-counted against
 # the budget (see _narration_word_count in script_planner.py), and the
 # words/second estimate was a fixed 2.2 guess instead of vimo-ai's real,
-# faster speaking rate (~3.25 wps at speaking_rate=1.3, see
-# ScriptPlanner._effective_words_per_second). With both fixed, 30s now
+# faster speaking rate (~4.81 wps at speaking_rate=1.3 as of the 2026-10-05
+# empirical recalibration, see ScriptPlanner.VIMO_SPEAKING_RATE_CORRECTION
+# and _effective_words_per_second). With both fixed, 30s now
 # leaves real headroom for 2-4 content items beyond hook+main_event on most
 # clusters, verified against 5 live clusters. Per-sentence word caps in
 # each section's instruction below keep phrasing tight so what survives

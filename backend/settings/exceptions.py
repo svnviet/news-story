@@ -12,3 +12,7 @@ class ClusterNotFound(StoryIntelligenceError):  # noqa: N818
 
 class TemplateNotFound(StoryIntelligenceError):  # noqa: N818
     pass
+
+
+class ClusterGroupNotFound(StoryIntelligenceError):  # noqa: N818
+    pass

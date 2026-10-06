@@ -16,6 +16,7 @@ from opentelemetry.trace import Status, StatusCode
 from pipeline.video import story_plan as story_plan_builder
 from pipeline.video.youtube_metadata import (
     build_youtube_metadata,
+    merge_scene_timing,
     refresh_thumbnail_from_script,
     thumbnail_url_for,
     video_title_for,
@@ -222,11 +223,20 @@ class VideoPublishService:
                 refresh_thumbnail_from_script(
                     self.vimo_client, self.jobs, cluster_id, project_id, video_generation_id
                 )
-                self.jobs.mark_video_ready(
+                output = self.vimo_client.get_video_project_output(project_id)
+                # Re-fetch: refresh_thumbnail_from_script may have just
+                # written a newer script_snapshot, and merge_scene_timing
+                # must build on that, not a stale copy, or its own write
+                # would silently undo the thumbnail refresh.
+                latest_job = self.jobs.get(cluster_id)
+                merge_scene_timing(
+                    self.jobs,
                     cluster_id,
-                    self.vimo_client.get_video_project_output(project_id),
                     video_generation_id,
+                    latest_job.get("script_snapshot"),
+                    output,
                 )
+                self.jobs.mark_video_ready(cluster_id, output, video_generation_id)
             elif project[
                 "status"
             ] in self.vimo_client.AWAITING_APPROVAL_STATUSES and not project.get(
@@ -722,6 +732,7 @@ class VideoPublishService:
         # catch and fix. Falls back to the cached record if this check
         # itself fails (e.g. vimo-ai unreachable) rather than blocking
         # upload on it.
+        output = None
         try:
             output = self.vimo_client.get_video_project_output(job["vimo_project_id"])
             if output["contentHash"] != job.get("video_checksum"):
@@ -745,6 +756,17 @@ class VideoPublishService:
             job.get("video_generation_id"),
         )
         job = self.jobs.get(cluster_id)
+        if output:
+            # Mutates job["script_snapshot"]["scenes"][...] in place -- no
+            # further re-fetch needed for build_youtube_metadata below to
+            # see the merged timing.
+            merge_scene_timing(
+                self.jobs,
+                cluster_id,
+                job.get("video_generation_id"),
+                job.get("script_snapshot"),
+                output,
+            )
 
         cta_link = self.pipeline.build_youtube_cta_link(cluster_id)
         description, tags = build_youtube_metadata(

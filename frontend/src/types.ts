@@ -466,6 +466,45 @@ export interface ClusterDetail {
   verification: VerificationResult
 }
 
+export type ClusterGroupStatus = 'proposed' | 'approved' | 'rejected' | 'materialized'
+
+export interface ClusterGroupMatch {
+  cluster_id: string
+  score: number
+  reason_codes: string[]
+}
+
+// Just enough of a member cluster for the review UI -- never includes the
+// full Cluster shape, so a stale/deleted member (missing: true) can't crash
+// the page. See ClusterGroupingService._member_summary.
+export interface ClusterGroupMember {
+  cluster_id: string
+  canonical_title: string | null
+  category_id: string | null
+  article_count: number | null
+  status: string | null
+  missing?: boolean
+}
+
+// pipeline/grouping/ -- a proposed/approved merge of same-event clusters
+// into one synthetic cluster for a long-form video (see
+// services/cluster_grouping_service.py). materialized_cluster_id, once set,
+// is a real cluster_id usable anywhere a Cluster is -- e.g. navigate to
+// `/clusters/${materialized_cluster_id}` to see its generated video.
+export interface ClusterGroup {
+  group_id: string
+  status: ClusterGroupStatus
+  seed_cluster_id: string
+  member_cluster_ids: string[]
+  canonical_title: string | null
+  category_id: string | null
+  match_details: ClusterGroupMatch[]
+  materialized_cluster_id: string | null
+  created_at: string
+  updated_at: string
+  members: ClusterGroupMember[]
+}
+
 export interface ClusterPublication {
   publication_id: string
   cluster_id: string

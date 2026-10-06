@@ -36,12 +36,13 @@ def _seed_eligible_cluster(
     db, *, cluster_id="cluster-1", short_script=False, trend_score=1.0
 ):
     """short_script=True seeds only a single short fact -- at the fallback
-    2.2 words/second estimate (vimo-ai's tts-settings is unreachable in
-    tests, see ScriptPlanner._effective_words_per_second), its ~7 words
-    come in at ~3s, well under AUTO_PUBLISH_MIN_SCRIPT_SECONDS's default
-    20s. The default (short_script=False) seeds enough facts to clear that
-    bar comfortably, so existing tests unrelated to the duration gate keep
-    generating normally."""
+    4.8 words/second estimate (vimo-ai's tts-settings is unreachable in
+    tests, see ScriptPlanner._effective_words_per_second/
+    ScriptDurationValidator's 2026-10-05 empirical recalibration), its ~7
+    words come in at ~1.5s, well under AUTO_PUBLISH_MIN_SCRIPT_SECONDS's
+    default 20s. The default (short_script=False) seeds enough facts to
+    clear that bar comfortably, so existing tests unrelated to the duration
+    gate keep generating normally."""
     now = datetime.now(timezone.utc)
     db.source_items.insert_one(
         {
@@ -83,9 +84,10 @@ def _seed_eligible_cluster(
     else:
         # ScriptContextBuilder may only select one of these into the plan
         # (e.g. just main_event) -- each sentence alone must still clear
-        # AUTO_PUBLISH_MIN_SCRIPT_SECONDS (20s at the 2.2 words/second
-        # fallback used in tests, i.e. at least ~45 words), not just their
-        # combined total.
+        # AUTO_PUBLISH_MIN_SCRIPT_SECONDS (20s at the 4.8 words/second
+        # fallback used in tests -- ScriptDurationValidator's 2026-10-05
+        # empirical recalibration -- i.e. at least ~96 words), not just
+        # their combined total.
         confirmed_facts = [
             {
                 "fact_id": "fact_001",
@@ -94,7 +96,12 @@ def _seed_eligible_cluster(
                     "ngày liên tiếp kể từ đầu tuần sau để phục vụ thi công "
                     "hệ thống thoát nước ngầm và nâng cấp toàn bộ mặt đường "
                     "theo kế hoạch chỉnh trang đô thị của Sở Giao thông Vận "
-                    "tải thành phố đã được phê duyệt trước đó."
+                    "tải thành phố đã được phê duyệt trước đó, trong bối cảnh "
+                    "nhiều tuyến đường lân cận cũng đang được rà soát để đồng "
+                    "bộ tiến độ thi công, tránh tình trạng đào đường chồng "
+                    "chéo gây lãng phí ngân sách và kéo dài thời gian ảnh "
+                    "hưởng đến đời sống người dân sống dọc hai bên tuyến phố "
+                    "này."
                 ),
                 "citation_source_item_ids": [f"a-{cluster_id}"],
                 "independent_source_count": 2,
@@ -106,7 +113,14 @@ def _seed_eligible_cluster(
                     "đường vòng qua phố Y và phố Z trong suốt thời gian thi "
                     "công để tránh ùn tắc giao thông vào giờ cao điểm, đồng "
                     "thời lực lượng chức năng sẽ bố trí thêm biển báo và "
-                    "người hướng dẫn tại các nút giao quan trọng."
+                    "người hướng dẫn tại các nút giao quan trọng, trong khi "
+                    "đó chính quyền địa phương cũng khuyến nghị người dân "
+                    "nên chủ động theo dõi thông báo chính thức trên các "
+                    "kênh truyền thông của thành phố để cập nhật kịp thời "
+                    "mọi thay đổi về phân luồng giao thông, tránh di chuyển "
+                    "vào khung giờ cao điểm nếu không thực sự cần thiết "
+                    "nhằm giảm thiểu tối đa ảnh hưởng đến sinh hoạt hàng "
+                    "ngày của cư dân khu vực."
                 ),
                 "citation_source_item_ids": [f"a-{cluster_id}"],
                 "independent_source_count": 2,
@@ -660,3 +674,50 @@ def test_completed_status_refreshes_a_late_arriving_thumbnail(monkeypatch):
 
     job = pipeline.video_jobs.get("cluster-1")
     assert job["script_snapshot"]["thumbnail_image_url"] == "https://im.example/late.jpg"
+
+
+def test_completed_status_merges_real_scene_timing_from_output(monkeypatch):
+    """GET :id/output's own scenes[] (start_ms/end_ms, already offset for
+    the final rendered video) is the right source for chapter timestamps --
+    see merge_scene_timing/_build_timestamps in pipeline/video/
+    youtube_metadata.py. Must be merged into script_snapshot at COMPLETED,
+    reusing the same output response already fetched for mark_video_ready
+    (no extra vimo-ai call)."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seed_eligible_cluster(db)
+    _enable_publisher(db)
+    worker, pipeline = _build_worker(db, monkeypatch)
+    monkeypatch.setattr(
+        pipeline.vimo_client,
+        "get_script",
+        lambda project_id: {
+            "scenes": [{"scene_id": "scene_01", "headline": "Mở đầu"}],
+            # _build_worker's default video_status jumps straight to
+            # COMPLETED, so this (via refresh_thumbnail_from_script) is the
+            # only thing that ever persists a script_snapshot in this test
+            # -- without a truthy thumbnail field, record_script is never
+            # called at all and there's nothing for merge_scene_timing to
+            # merge into.
+            "thumbnail_text": "Mưa lớn diện rộng",
+        },
+    )
+    monkeypatch.setattr(
+        pipeline.vimo_client,
+        "get_video_project_output",
+        lambda project_id: {
+            "videoUri": "/tmp/v.mp4",
+            "contentHash": "abc",
+            "fileSize": 10,
+            "durationMs": 15000,
+            "scenes": [{"scene_id": "scene_01", "start_ms": 2000, "end_ms": 9500}],
+        },
+    )
+
+    worker.run(now_vn=_NOW)  # pending_selection -> generating
+    worker.run(now_vn=_NOW)  # generating: COMPLETED -> ready, merge happens here
+
+    job = pipeline.video_jobs.get("cluster-1")
+    scene = job["script_snapshot"]["scenes"][0]
+    assert scene["start_ms"] == 2000
+    assert scene["end_ms"] == 9500

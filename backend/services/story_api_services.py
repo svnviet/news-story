@@ -12,8 +12,11 @@ from clients import (
 )
 from pipeline.clustering.cluster_service import ClusterService
 from pipeline.facts.fact_sheet_service import FactSheetService
+from pipeline.grouping.cluster_matcher import ClusterGroupMatcher
+from pipeline.grouping.group_materializer import GroupMaterializer
 from pipeline.scripting.script_planner import ScriptPlanner
 from repositories import (
+    ClusterGroupRepository,
     ClusteringFeedbackRepository,
     ClusterRepository,
     FactSheetRepository,
@@ -24,6 +27,7 @@ from repositories import (
     StoryStructurePreviewRepository,
     VideoJobRepository,
 )
+from services.cluster_grouping_service import ClusterGroupingService
 from services.google_trends_service import GoogleTrendsService
 from services.pipeline_job_submitter import PipelineJobSubmitter
 from services.shortlink_service import ShortlinkService
@@ -56,6 +60,13 @@ class StoryApiServices:
             clustering_feedback=self.clustering_feedback,
         )
         self.facts = facts_service or FactSheetService(FactSheetRepository(db))
+        self.cluster_groups = ClusterGroupRepository(db)
+        self.cluster_grouping = ClusterGroupingService(
+            self.clusters,
+            self.cluster_groups,
+            ClusterGroupMatcher(self.clusters),
+            GroupMaterializer(self.clusters, FactSheetRepository(db)),
+        )
         self.jobs = PipelineJobSubmitter(db)
         self.pipeline_worker_wakeup = asyncio.Event()
         self.auto_publish_wakeup = asyncio.Event()

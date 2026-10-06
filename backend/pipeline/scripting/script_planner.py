@@ -26,6 +26,19 @@ log = logging.getLogger("story_api.scripting")
 # used to convert its speaking_rate into an effective words-per-second.
 VIMO_BASE_WORDS_PER_MINUTE = 150
 
+# Empirical correction on top of the formula above -- vimo-ai's own
+# documented formula under-predicts real rendered speech. Measured
+# 2026-10-05 from a real render (project cmutmdt5q00kduikkmr6gjwpm, voice
+# vi-VN-Wavenet-A, speaking_rate=1.3): the approved script's 1,360
+# narration words produced 283.28s of actual audio (GET :id/output's
+# durationMs) -- ~4.80 words/second -- vs. the formula's own
+# 150*1.3/60 = 3.25 words/second for that same speaking_rate, i.e. the
+# formula undershoots this voice's real pace by ~48%. Single data point so
+# far: re-measure the same way (an approved script's total narration word
+# count vs. its finished render's durationMs) as more real renders
+# complete, and adjust this factor rather than assuming it's exact.
+VIMO_SPEAKING_RATE_CORRECTION = 1.48
+
 # predicate values that mean "someone is saying something" -- these facts
 # keep attribution.speaker and certainty "attributed"; anything else
 # single-sourced is plain reporting, certainty "single_source".
@@ -146,8 +159,10 @@ class ScriptPlanner:
         self.context_builder = ScriptContextBuilder()
 
     def _effective_words_per_second(self):
-        """vimo-ai's actual current TTS speed, converted to words/second, or
-        None to fall back to ScriptDurationValidator's fixed estimate.
+        """vimo-ai's actual current TTS speed, converted to words/second
+        (and corrected by VIMO_SPEAKING_RATE_CORRECTION -- see its own
+        comment for why vimo-ai's documented formula alone isn't trusted),
+        or None to fall back to ScriptDurationValidator's fixed estimate.
         vimo_client caches the underlying settings fetch for about a day
         (see VimoClient.TTS_SETTINGS_CACHE_SECONDS), so this doesn't add a
         network call to every plan build. Never raises -- an unreachable or
@@ -165,7 +180,7 @@ class ScriptPlanner:
             return None
         if not speaking_rate:
             return None
-        return (VIMO_BASE_WORDS_PER_MINUTE * speaking_rate) / 60
+        return (VIMO_BASE_WORDS_PER_MINUTE * speaking_rate * VIMO_SPEAKING_RATE_CORRECTION) / 60
 
     def build(self, fact_sheet: dict, template_id: str = "short-news") -> dict:
         category_id = (fact_sheet.get("event") or {}).get("category_id")

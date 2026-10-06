@@ -219,6 +219,18 @@ def test_duration_never_drops_facts_but_reports_exceeding_max():
         "Nhiều công nhân trong khu công nghiệp xác nhận đã chứng kiến vi phạm.",
         "Ban quản lý khu công nghiệp lập biên bản vi phạm ngay trong ngày.",
         "Đại diện sở xây dựng cũng có mặt tại khu công nghiệp để ghi nhận vi phạm.",
+        # Two longer additions (2026-10-05 words/second recalibration, see
+        # ScriptDurationValidator.WORDS_PER_SECOND) -- the original seven
+        # sentences alone (~105 words) no longer clear short-news's 30s
+        # budget at the new, faster fallback rate, so this test's premise
+        # (total word count pushes well past the budget) needs more words,
+        # not just the old sentence count, to still hold.
+        "Người dân sống gần khu công nghiệp nhiều lần phản ánh tình trạng ô "
+        "nhiễm không khí và tiếng ồn kéo dài suốt nhiều tháng qua nhưng "
+        "chưa được xử lý dứt điểm.",
+        "Chính quyền địa phương yêu cầu doanh nghiệp tạm dừng một phần hoạt "
+        "động sản xuất để khắc phục hậu quả và hoàn thiện hồ sơ môi trường "
+        "theo đúng quy định hiện hành.",
     ]
     for i, sentence in enumerate(extra_sentences):
         data["confirmed_facts"].append(

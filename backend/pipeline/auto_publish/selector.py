@@ -33,6 +33,11 @@ def find_eligible_cluster(
         "status": {"$in": ["developing", "active"]},
         "clustering.review_required": {"$ne": True},
         "article_count": {"$gte": min_articles},
+        # Already folded into a cluster group (pipeline/grouping/) for a
+        # long-form video -- its own facts already went into that group's
+        # merged fact sheet, so auto-publishing it standalone too would
+        # duplicate the same content across two videos.
+        "folded_into_group_id": {"$exists": False},
     }
     if category_id:
         query["category_id"] = category_id

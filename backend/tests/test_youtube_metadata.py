@@ -36,8 +36,41 @@ def test_description_places_cta_line_before_hashtag_footer():
 def test_description_excludes_external_source_links():
     description, _ = build_youtube_metadata(_job(), cta_link="https://lnkfl.sbs/abc123")
 
+    # The fixture's only external link is the source article's own URL
+    # (see _job() above) -- it must never leak into the description. The
+    # fixed sourcing disclaimer legitimately uses the word "Nguồn" itself
+    # (see _DISCLAIMER), so that word alone is no longer a useful signal.
     assert "example.test" not in description
-    assert "Nguồn" not in description
+
+
+def test_hashtags_include_shorts_when_resolution_is_unset():
+    # short-news (and any template without its own `resolution:` block)
+    # falls back to vimo-ai's vertical default -- #Shorts is correct there.
+    description, _ = build_youtube_metadata(_job())
+
+    assert "#Shorts" in description
+
+
+def test_hashtags_omit_shorts_for_a_landscape_long_form_render():
+    # long-news/extended-news request an explicit 1920x1080 frame --
+    # tagging that upload #Shorts got it auto-classified as a Short despite
+    # being minutes long (confirmed live 2026-10-04).
+    job = _job()
+    job["story_plan_preview"]["resolution"] = {"width": 1920, "height": 1080}
+
+    description, _ = build_youtube_metadata(job)
+
+    assert "#Shorts" not in description
+    assert "#tin360" in description
+
+
+def test_hashtags_include_shorts_for_a_square_or_vertical_resolution():
+    job = _job()
+    job["story_plan_preview"]["resolution"] = {"width": 1080, "height": 1080}
+
+    description, _ = build_youtube_metadata(job)
+
+    assert "#Shorts" in description
 
 
 def test_trend_keywords_are_appended_to_platform_tags_without_replacing_script_keywords():
@@ -231,3 +264,161 @@ def test_refresh_thumbnail_from_script_swallows_a_get_script_failure():
     refresh_thumbnail_from_script(vimo_client, jobs, "cluster-1", "project-1", "video-1")
 
     jobs.record_script.assert_not_called()
+
+
+def test_description_opens_with_video_titles_intro_line():
+    job = _job(script_snapshot={
+        "scenes": [{"headline": "Một tiêu đề", "visual_intent": {"keywords": ["ha-noi"]}}],
+        "video_title": "Hà Nội tăng phụ cấp công vụ lên 55%",
+    })
+
+    description, _ = build_youtube_metadata(job)
+
+    assert description.startswith("📰 Tin360 cập nhật: Hà Nội tăng phụ cấp công vụ lên 55%.")
+
+
+def test_description_intro_falls_back_to_the_first_scene_headline_without_a_video_title():
+    description, _ = build_youtube_metadata(_job())
+
+    assert description.startswith("📰 Tin360 cập nhật: Một tiêu đề.")
+
+
+def test_description_includes_the_fixed_channel_blurb_and_disclaimer():
+    description, _ = build_youtube_metadata(_job())
+
+    assert "Đăng ký Tin360" in description
+    assert "Nguồn thông tin" in description
+    assert "công nghệ AI" in description
+
+
+def test_description_includes_estimated_timestamps_for_three_or_more_scenes():
+    job = _job(script_snapshot={
+        "scenes": [
+            {"headline": "Mở đầu", "target_duration_seconds": 10},
+            {"headline": "Diễn biến chính", "target_duration_seconds": 20},
+            {"headline": "Kết luận", "target_duration_seconds": 15},
+        ]
+    })
+
+    description, _ = build_youtube_metadata(job)
+
+    assert "0:00 Mở đầu" in description
+    assert "0:10 Diễn biến chính" in description
+    assert "0:30 Kết luận" in description
+
+
+def test_description_omits_timestamps_for_fewer_than_three_scenes():
+    job = _job(script_snapshot={
+        "scenes": [
+            {"headline": "Mở đầu", "target_duration_seconds": 10},
+            {"headline": "Kết luận", "target_duration_seconds": 15},
+        ]
+    })
+
+    description, _ = build_youtube_metadata(job)
+
+    assert "0:00 Mở đầu" not in description
+
+
+def test_merge_scene_timing_writes_real_start_end_ms_onto_matching_scenes():
+    from unittest.mock import Mock
+
+    from pipeline.video.youtube_metadata import merge_scene_timing
+
+    jobs = Mock()
+    script_snapshot = {
+        "scenes": [
+            {"scene_id": "scene_01", "headline": "Mở đầu"},
+            {"scene_id": "scene_02", "headline": "Diễn biến"},
+        ]
+    }
+    output = {
+        "scenes": [
+            {"scene_id": "scene_01", "start_ms": 2000, "end_ms": 10952},
+            {"scene_id": "scene_02", "start_ms": 10952, "end_ms": 25880},
+        ]
+    }
+
+    merge_scene_timing(jobs, "cluster-1", "video-1", script_snapshot, output)
+
+    assert script_snapshot["scenes"][0]["start_ms"] == 2000
+    assert script_snapshot["scenes"][0]["end_ms"] == 10952
+    assert script_snapshot["scenes"][1]["start_ms"] == 10952
+    assert script_snapshot["scenes"][1]["end_ms"] == 25880
+    jobs.record_script.assert_called_once_with("cluster-1", script_snapshot, "video-1")
+
+
+def test_merge_scene_timing_is_a_no_op_without_an_output_scenes_field():
+    """Older/in-flight vimo-ai builds may still omit output["scenes"]
+    entirely -- must leave the snapshot untouched rather than error, so
+    _build_timestamps falls back to the target_duration_seconds estimate."""
+    from unittest.mock import Mock
+
+    from pipeline.video.youtube_metadata import merge_scene_timing
+
+    jobs = Mock()
+    script_snapshot = {"scenes": [{"scene_id": "scene_01", "headline": "Mở đầu"}]}
+
+    merge_scene_timing(jobs, "cluster-1", "video-1", script_snapshot, {"durationMs": 15000})
+
+    assert "start_ms" not in script_snapshot["scenes"][0]
+    jobs.record_script.assert_not_called()
+
+
+def test_merge_scene_timing_skips_the_write_when_nothing_actually_changed():
+    from unittest.mock import Mock
+
+    from pipeline.video.youtube_metadata import merge_scene_timing
+
+    jobs = Mock()
+    script_snapshot = {
+        "scenes": [{"scene_id": "scene_01", "headline": "Mở đầu", "start_ms": 0, "end_ms": 5000}]
+    }
+    output = {"scenes": [{"scene_id": "scene_01", "start_ms": 0, "end_ms": 5000}]}
+
+    merge_scene_timing(jobs, "cluster-1", "video-1", script_snapshot, output)
+
+    jobs.record_script.assert_not_called()
+
+
+def test_timestamps_use_real_scene_timing_and_merge_short_scenes_into_the_preceding_chapter():
+    """Grounded in a real vimo-ai GET :id/output response (cluster
+    670333ec-4b8b-44df-98cd-09736b297aaf, 2026-10-04): 11 scenes, several
+    under the 10s chapter minimum (scene_01 8.95s, scene_03 7.56s, scene_05
+    8.38s, scene_09 12.77s -- no, kept -- scene_11 5.57s). Short ones must
+    fold into whichever chapter is still open instead of getting their own
+    marker, and the first marker must read 0:00 even though the real first
+    scene starts at 2s (thumbnail lead-in frame offset)."""
+    job = _job(script_snapshot={
+        "scenes": [
+            {"scene_id": "scene_01", "headline": "Tăng phụ cấp công vụ cấp xã lên 55%", "start_ms": 2000, "end_ms": 10952},
+            {"scene_id": "scene_02", "headline": "Ban hành Nghị định 381/2026/NĐ-CP", "start_ms": 10952, "end_ms": 25880},
+            {"scene_id": "scene_03", "headline": "Chủ trương được thông qua trước đó", "start_ms": 25880, "end_ms": 33440},
+            {"scene_id": "scene_04", "headline": "Áp dụng từ 1/7 và truy lĩnh chênh lệch", "start_ms": 33440, "end_ms": 44984},
+            {"scene_id": "scene_05", "headline": "Căn cứ tính phụ cấp công vụ", "start_ms": 44984, "end_ms": 53360},
+            {"scene_id": "scene_06", "headline": "Hệ số phụ cấp chức vụ tại Hà Nội, TP.HCM", "start_ms": 53360, "end_ms": 66512},
+            {"scene_id": "scene_07", "headline": "Phân loại đối tượng hưởng phụ cấp", "start_ms": 66512, "end_ms": 77888},
+            {"scene_id": "scene_08", "headline": "Phương thức chi trả và nguồn kinh phí", "start_ms": 77888, "end_ms": 87656},
+            {"scene_id": "scene_09", "headline": "Các thời gian không được tính hưởng", "start_ms": 87656, "end_ms": 100424},
+            {"scene_id": "scene_10", "headline": "Thay thế quy định cũ và bối cảnh lương cơ sở", "start_ms": 100424, "end_ms": 116432},
+            {"scene_id": "scene_11", "headline": "Trách nhiệm triển khai của Bộ Nội vụ", "start_ms": 116432, "end_ms": 122000},
+        ]
+    })
+
+    description, _ = build_youtube_metadata(job)
+
+    assert "0:00 Tăng phụ cấp công vụ cấp xã lên 55%" in description
+    assert "0:10 Ban hành Nghị định 381/2026/NĐ-CP" in description
+    assert "0:25 Chủ trương được thông qua trước đó" in description
+    # scene_04, scene_06 and scene_09 each only clear the 10s threshold once
+    # merged with the chapter still open before them -- their headline must
+    # still appear once (the bullet list), but never with its own timestamp
+    # prefix, i.e. exactly once total, not twice.
+    assert description.count("Áp dụng từ 1/7 và truy lĩnh chênh lệch") == 1
+    assert "0:44 Căn cứ tính phụ cấp công vụ" in description
+    assert description.count("Hệ số phụ cấp chức vụ tại Hà Nội, TP.HCM") == 1
+    assert "1:06 Phân loại đối tượng hưởng phụ cấp" in description
+    assert "1:17 Phương thức chi trả và nguồn kinh phí" in description
+    assert description.count("Các thời gian không được tính hưởng") == 1
+    assert "1:40 Thay thế quy định cũ và bối cảnh lương cơ sở" in description
+    assert "1:56 Trách nhiệm triển khai của Bộ Nội vụ" in description

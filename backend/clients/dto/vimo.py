@@ -159,6 +159,18 @@ class VideoProjectStatus(StrictDto):
     source_duration_seconds: float | None = None
 
 
+class OutputScene(StrictDto):
+    """Per-scene timing within the *final rendered video* -- already offset
+    for anything inserted before the first scene (e.g. +2s for a thumbnail
+    lead-in frame), unlike GET :id/audio's raw TTS timing. The right source
+    to sync captions/chapter markers to the real video (confirmed with
+    vimo-ai 2026-10-XX, supersedes /audio for this purpose)."""
+
+    scene_id: str
+    start_ms: int = Field(ge=0)
+    end_ms: int = Field(ge=0)
+
+
 class VideoProjectOutput(StrictDto):
     videoUri: str
     thumbnailUri: str | None
@@ -172,6 +184,9 @@ class VideoProjectOutput(StrictDto):
     fileSize: int = Field(ge=0)
     contentHash: str
     validation: dict[str, Any]
+    # Optional: older/in-flight outputs (or a vimo-ai build before this was
+    # added) may still omit it -- see OutputScene.
+    scenes: list[OutputScene] | None = None
 
 
 class VisualIntent(StrictDto):

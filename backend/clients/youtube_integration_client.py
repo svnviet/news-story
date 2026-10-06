@@ -148,7 +148,43 @@ class YouTubeIntegrationClient:
             f"/publication-jobs/{job_id}/approve",
             json={"approved_by": "story-intelligence-auto"},
         )
-        self.http.request_optional_json("POST", f"/ops/jobs/{job_id}/run")
+        # The job is fully created/validated/approved on yb-integration's
+        # side by this point -- /ops/jobs/{id}/run is only a "poke the
+        # upload worker" nudge (see nudge_upload_worker's docstring), not
+        # the point of no return. A timeout/network error on just this call
+        # used to propagate out of publish() and make the caller treat the
+        # *whole* publish as failed -- which reverted the auto-publish slot
+        # to "ready" and let the next tick retry from scratch, creating a
+        # second, genuinely new video-project + job for the same video
+        # (worker.py's 409-retry-with-a-fresh-id path exists for a stale
+        # *failed* attempt, not one that's actually still alive). Observed
+        # in production: at least 4 duplicate real YouTube uploads of the
+        # same video between 2026-09-20 and 2026-10-03, always ~5 minutes
+        # apart (one auto-publish tick).
+        #
+        # Don't just assume success and swallow it, though -- actively
+        # re-check the job's real status so a *genuine* failure (yb-
+        # integration itself cancelled/failed the job, not just this one
+        # nudge call timing out) still raises and lets the caller revert the
+        # slot for a legitimate retry. Only when the status check itself is
+        # also unreachable do we fall back to assuming success: the whole
+        # point of this fix is to stop minting a second real upload, and
+        # "assume it's fine" is the only one of the two guesses that can't
+        # cause that -- a wrongly-abandoned job still gets picked up by the
+        # regular upload poller (worker.py::_check_upload ->
+        # nudge_upload_worker), which re-nudges every tick as a safety net.
+        try:
+            self.http.request_optional_json("POST", f"/ops/jobs/{job_id}/run")
+        except requests.exceptions.RequestException:
+            try:
+                job = self.get_publication_job(job_id)
+            except requests.exceptions.RequestException:
+                return job_id  # can't tell either way -- see reasoning above
+            if job.get("status") in self.FAILED_STATUSES or job.get("status") == "CANCELLED":
+                raise RuntimeError(
+                    f"yb-integration job {job_id} failed (status={job.get('status')}) "
+                    "after the upload-worker nudge itself failed to confirm"
+                )
         return job_id
 
     def get_publication_job(self, job_id: str) -> dict:

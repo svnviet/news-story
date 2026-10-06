@@ -1,5 +1,6 @@
 from unittest.mock import Mock
 
+import requests
 from clients import VimoClient, YouTubeIntegrationClient
 from clients.http_service_client import HttpServiceClient
 
@@ -361,3 +362,144 @@ def test_get_script_accepts_thumbnail_image_url():
     script = client.get_script("project-1")
 
     assert script["thumbnail_image_url"] == "https://cdn.example/rain.jpg"
+
+
+def test_youtube_client_publish_returns_job_id_when_a_failed_nudge_check_shows_the_job_is_fine():
+    """Regression: a timeout/network error on just the trailing "poke the
+    upload worker" nudge (POST /ops/jobs/{id}/run) used to propagate out of
+    publish() entirely, making the caller treat the whole publish as failed
+    and retry from scratch -- which created a second, genuinely new
+    video-project + job for the same video (the 409-retry-with-a-fresh-id
+    path exists for a stale *failed* attempt, not one that's actually still
+    alive). Observed in production: at least 4 duplicate real YouTube
+    uploads of the same video between 2026-09-20 and 2026-10-03. Now
+    re-checks the job's real status instead of just assuming success --
+    PROCESSING here confirms the job is actually fine."""
+    http = Mock(spec=HttpServiceClient)
+    http.request_optional_json.side_effect = [
+        None,  # POST /video-projects
+        None,  # POST /video-projects/{id}/lock
+        None,  # POST /publication-jobs/{id}/approve
+        requests.exceptions.Timeout("yb-integration took too long"),  # POST /ops/jobs/{id}/run
+    ]
+    http.request_json.side_effect = [
+        {"id": "job-1"},
+        {"validation_result": {"passed": True}},
+        {"id": "job-1", "status": "PROCESSING"},  # GET /publication-jobs/{id} re-check
+    ]
+    client = YouTubeIntegrationClient("https://youtube.test", http=http)
+
+    job_id = client.publish(
+        "cluster-1",
+        "vimo-project-1",
+        "Tiêu đề",
+        "https://story-api.test/video/file",
+        "checksum-1",
+        1024,
+        15.0,
+        channel_id="channel-1",
+    )
+
+    assert job_id == "job-1"
+
+
+def test_youtube_client_publish_still_raises_if_an_earlier_step_fails():
+    """Only the trailing nudge is best-effort -- a failure anywhere before
+    the job is actually approved (e.g. validation rejecting the upload)
+    must still raise, so the caller correctly reverts the slot and marks
+    the publication failed instead of pretending it succeeded."""
+    http = Mock(spec=HttpServiceClient)
+    http.request_optional_json.side_effect = [None, None]
+    http.request_json.side_effect = [
+        {"id": "job-1"},
+        {"validation_result": {"passed": False, "errors": ["headline too long"]}},
+    ]
+    client = YouTubeIntegrationClient("https://youtube.test", http=http)
+
+    try:
+        client.publish(
+            "cluster-1",
+            "vimo-project-1",
+            "Tiêu đề",
+            "https://story-api.test/video/file",
+            "checksum-1",
+            1024,
+            15.0,
+            channel_id="channel-1",
+        )
+        assert False, "expected RuntimeError"
+    except RuntimeError as exc:
+        assert "headline too long" in str(exc)
+
+
+def test_youtube_client_publish_raises_when_a_failed_nudge_check_confirms_the_job_really_died():
+    """The flip side of the "assume success" fix above: if the nudge call
+    fails AND the re-check shows the job genuinely failed/was cancelled on
+    yb-integration's side (not just this one HTTP call timing out), that
+    must still raise so the caller reverts the slot for a legitimate
+    retry -- swallowing every nudge failure unconditionally would just
+    trade "duplicate upload" for "silently abandoned upload"."""
+    http = Mock(spec=HttpServiceClient)
+    http.request_optional_json.side_effect = [
+        None,  # POST /video-projects
+        None,  # POST /video-projects/{id}/lock
+        None,  # POST /publication-jobs/{id}/approve
+        requests.exceptions.ConnectionError("yb-integration unreachable"),  # POST /ops/jobs/{id}/run
+    ]
+    http.request_json.side_effect = [
+        {"id": "job-1"},
+        {"validation_result": {"passed": True}},
+        {"id": "job-1", "status": "UPLOAD_FAILED"},  # GET /publication-jobs/{id} re-check
+    ]
+    client = YouTubeIntegrationClient("https://youtube.test", http=http)
+
+    try:
+        client.publish(
+            "cluster-1",
+            "vimo-project-1",
+            "Tiêu đề",
+            "https://story-api.test/video/file",
+            "checksum-1",
+            1024,
+            15.0,
+            channel_id="channel-1",
+        )
+        assert False, "expected RuntimeError"
+    except RuntimeError as exc:
+        assert "job-1" in str(exc)
+        assert "UPLOAD_FAILED" in str(exc)
+
+
+def test_youtube_client_publish_assumes_success_when_the_status_recheck_is_also_unreachable():
+    """When even the re-check can't be reached, there's no way to tell
+    "nudge failed but job is fine" from "job genuinely died" -- erring
+    toward "assume success" is the only one of the two guesses that can't
+    create a duplicate real upload (the original bug); a wrongly-abandoned
+    job still gets picked up by the regular upload poller's own re-nudging
+    safety net."""
+    http = Mock(spec=HttpServiceClient)
+    http.request_optional_json.side_effect = [
+        None,  # POST /video-projects
+        None,  # POST /video-projects/{id}/lock
+        None,  # POST /publication-jobs/{id}/approve
+        requests.exceptions.Timeout("yb-integration took too long"),  # POST /ops/jobs/{id}/run
+    ]
+    http.request_json.side_effect = [
+        {"id": "job-1"},
+        {"validation_result": {"passed": True}},
+        requests.exceptions.ConnectionError("yb-integration unreachable"),  # GET /publication-jobs/{id}
+    ]
+    client = YouTubeIntegrationClient("https://youtube.test", http=http)
+
+    job_id = client.publish(
+        "cluster-1",
+        "vimo-project-1",
+        "Tiêu đề",
+        "https://story-api.test/video/file",
+        "checksum-1",
+        1024,
+        15.0,
+        channel_id="channel-1",
+    )
+
+    assert job_id == "job-1"

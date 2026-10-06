@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { ApiError, generateFactSheet, generateScriptPlan, getClusterDetail } from '../api'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ApiError, generateFactSheet, generateScriptPlan, getClusterDetail, proposeClusterGroup } from '../api'
 import type { ClusterDetail as ClusterDetailData } from '../types'
 import LayerCard from '../components/LayerCard'
 import ActionButton from '../components/ActionButton'
@@ -21,6 +21,7 @@ const SCRIPT_PLAN_TONE: Record<string, 'green' | 'amber' | 'red' | 'blue'> = {
 export default function ClusterDetail() {
   const { clusterId = '' } = useParams()
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
+  const navigate = useNavigate()
 
   const load = useCallback(
     (silent = false) => {
@@ -83,16 +84,28 @@ export default function ClusterDetail() {
               </p>
             )}
           </div>
-          {landing_url && (
-            <a
-              href={landing_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="shrink-0 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
-            >
-              Mở trên Tin360 ↗
-            </a>
-          )}
+          <div className="flex shrink-0 flex-col items-stretch gap-2">
+            {landing_url && (
+              <a
+                href={landing_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-lg bg-red-600 px-4 py-2 text-center text-sm font-semibold text-white hover:bg-red-700"
+              >
+                Mở trên Tin360 ↗
+              </a>
+            )}
+            <ActionButton
+              label="Đề xuất gộp sự kiện"
+              pendingLabel="Đang tìm cluster liên quan…"
+              variant="secondary"
+              onRun={() =>
+                proposeClusterGroup(cluster.cluster_id).then((group) =>
+                  navigate(`/cluster-groups/${encodeURIComponent(group.group_id)}`),
+                )
+              }
+            />
+          </div>
         </div>
       </header>
 
