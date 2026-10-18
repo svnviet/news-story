@@ -59,4 +59,13 @@ class ClusterImageCollector:
         return collected_hashes
 
     def list_for_cluster(self, cluster_id):
-        return self.images.list_for_cluster(cluster_id)
+        """Group-aware: a materialized group's own cluster_id never has
+        images directly filed under it (see
+        ClusterImageRepository.resolve_image_cluster_ids's own
+        docstring), so this falls back to the union of its member
+        clusters' catalogs instead of returning empty."""
+        cluster = self.db.story_clusters.find_one(
+            {"cluster_id": cluster_id}, {"is_group": 1, "member_cluster_ids": 1}
+        )
+        cluster_ids = self.images.resolve_image_cluster_ids(cluster, cluster_id)
+        return self.images.list_for_cluster_many(cluster_ids)

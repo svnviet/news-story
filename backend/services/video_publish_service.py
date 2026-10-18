@@ -320,10 +320,19 @@ class VideoPublishService:
         often more on-topic than a fresh generic search result. Excludes
         only images an editor has explicitly rejected; unlike candidates/
         current_image this never calls vimo-ai, so it's always fetched
-        fresh (not part of the image_candidates cache below)."""
+        fresh (not part of the image_candidates cache below).
+
+        Group-aware: resolve_image_cluster_ids falls back to a
+        materialized group's member clusters, since GroupMaterializer
+        never re-keys their cluster_images rows onto the group's own
+        synthetic cluster_id."""
+        cluster = self.pipeline.clusters.get(cluster_id)
+        image_cluster_ids = self.cluster_images.resolve_image_cluster_ids(
+            cluster, cluster_id
+        )
         return [
             {"url": image["image_url"], "description": image.get("description")}
-            for image in self.cluster_images.list_for_cluster(cluster_id)
+            for image in self.cluster_images.list_for_cluster_many(image_cluster_ids)
             if image.get("usage_status") != "rejected"
         ]
 

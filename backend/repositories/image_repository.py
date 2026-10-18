@@ -29,3 +29,31 @@ class ClusterImageRepository:
         return list(
             self.collection.find({"cluster_id": cluster_id}).sort("position", 1)
         )
+
+    def list_for_cluster_many(self, cluster_ids):
+        """Same as list_for_cluster, but unioned across several cluster_ids
+        -- used for a materialized group's synthetic cluster, whose own
+        member clusters' rows (see resolve_image_cluster_ids) are what
+        actually need showing."""
+        return list(
+            self.collection.find({"cluster_id": {"$in": cluster_ids}}).sort(
+                "position", 1
+            )
+        )
+
+    @staticmethod
+    def resolve_image_cluster_ids(cluster, cluster_id):
+        """Which cluster_id(s) this collection's rows actually live under
+        for `cluster_id`. GroupMaterializer (pipeline/grouping/
+        group_materializer.py) unions entities/keywords/candidate_tokens/
+        source_ids etc. onto a materialized group's new synthetic
+        cluster_id, but never re-keys (or copies) its member clusters' own
+        cluster_images rows onto it -- those rows were written at original
+        clustering time, under each member's own (still-valid) cluster_id.
+        Without this, list_for_cluster(group_cluster_id) always returns
+        empty for a materialized group, even though the member clusters'
+        images still exist. Falls back to [cluster_id] for a plain
+        cluster, or when `cluster` is missing/not a group."""
+        if cluster and cluster.get("is_group") and cluster.get("member_cluster_ids"):
+            return cluster["member_cluster_ids"]
+        return [cluster_id]
