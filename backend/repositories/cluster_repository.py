@@ -13,6 +13,18 @@ class ClusterRepository:
         self.collection.update_one({"cluster_id": cluster_id}, {"$set": changes})
         return self.get(cluster_id)
 
+    def unset(self, cluster_id, fields):
+        """Removes `fields` entirely rather than $set-ing them to None --
+        selector.py's own eligibility query matches
+        folded_into_group_id with {"$exists": False}, which a leftover
+        null value would NOT satisfy. Used by
+        ClusterGroupingService.remove_members/_dissolve to free a cluster
+        a group proposal worker folded in and later decided didn't fit."""
+        self.collection.update_one(
+            {"cluster_id": cluster_id}, {"$unset": {field: "" for field in fields}}
+        )
+        return self.get(cluster_id)
+
     def list(self, query=None, limit=100, sort=None):
         ordering = sort or [("last_activity_at", -1)]
         return list(self.collection.find(query or {}).sort(ordering).limit(limit))
@@ -31,9 +43,38 @@ class ClusterRepository:
             self.collection.find(query).sort("last_activity_at", -1).limit(limit)
         )
 
+    def find_closed_candidates(self, category_id, since, limit):
+        """Closed clusters in `category_id` active within `since` --
+        candidate "earlier occurrence" pool for FollowupMatcher. status is
+        a single equality value (not $in) since a follow-up's whole point
+        is that the earlier event has already closed/been judged over;
+        this still uses the (status, category_id, last_activity_at) index
+        as a normal equality prefix, same as find_candidates."""
+        query = {"status": "closed", "last_activity_at": {"$gte": since}}
+        if category_id and category_id != "chua-xac-dinh":
+            query["category_id"] = {"$in": [category_id, None]}
+        return list(
+            self.collection.find(query).sort("last_activity_at", -1).limit(limit)
+        )
+
+    def find_candidates_any_status(self, category_id, since, limit):
+        """Any live cluster (developing/active/closed -- excludes "merged",
+        a dead pointer-only status) active within `since` -- candidate pool
+        for TopicMatcher, which groups by theme regardless of each event's
+        own lifecycle stage. status here can't anchor the (status,
+        category_id, last_activity_at) index as an equality prefix -- see
+        the extra (category_id, last_activity_at) index below."""
+        query = {"status": {"$ne": "merged"}, "last_activity_at": {"$gte": since}}
+        if category_id and category_id != "chua-xac-dinh":
+            query["category_id"] = {"$in": [category_id, None]}
+        return list(
+            self.collection.find(query).sort("last_activity_at", -1).limit(limit)
+        )
+
     def ensure_indexes(self):
         self.collection.create_index("cluster_id", unique=True)
         self.collection.create_index(
             [("status", 1), ("category_id", 1), ("last_activity_at", -1)]
         )
         self.collection.create_index([("trend.level", 1), ("trend.score", -1)])
+        self.collection.create_index([("category_id", 1), ("last_activity_at", -1)])

@@ -56,16 +56,12 @@ class GroupMaterializer:
         self.clusters = cluster_repository
         self.fact_sheets = fact_sheet_repository
 
-    def materialize(self, group: dict) -> dict:
-        """Builds and persists the synthetic cluster + merged fact sheet
-        for an approved group, then marks every member cluster as folded
-        into it (so pipeline/auto_publish/selector.py stops offering them
-        as standalone video candidates). Returns the new cluster document.
-
-        Raises ValueError if any member cluster, or any member cluster's
+    def _load_members(self, member_ids: list[str]) -> tuple[list[dict], list[dict]]:
+        """Raises ValueError if any member cluster, or any member cluster's
         fact sheet, is missing -- a group can't produce a usable video with
-        a gap in its source material."""
-        member_ids = group["member_cluster_ids"]
+        a gap in its source material. Shared by preview()/materialize() and
+        by GroupProposalWorker's own content-sufficiency pre-check, so both
+        paths fail the exact same way on the exact same gap."""
         members = [self.clusters.get(cluster_id) for cluster_id in member_ids]
         missing_clusters = [
             cluster_id
@@ -81,16 +77,79 @@ class GroupMaterializer:
         ]
         if missing_sheets:
             raise ValueError(f"Cluster(s) have no fact sheet yet: {missing_sheets}")
+        return members, fact_sheets
 
-        group_cluster_id = f"group_{uuid.uuid4().hex}"
+    def preview(self, group: dict, group_cluster_id: str | None = None) -> tuple[dict, dict]:
+        """Builds (never persists, never folds anything) the synthetic
+        cluster + merged fact sheet `materialize()`/`rematerialize()` would
+        produce for `group`'s *current* member_cluster_ids. Lets a caller
+        evaluate a group's membership -- GroupProposalWorker's
+        content-sufficiency pre-check before ever approving a proposal, or
+        before committing to grow/shrink an already-materialized one --
+        without risking folding/unfolding a member into a group that turns
+        out unusable. group_cluster_id: pass an already-materialized
+        group's own id to preview what rematerialize() would produce for it;
+        omitted (the default), a fresh id is minted, matching what
+        materialize() would create for a brand-new group."""
+        group_cluster_id = group_cluster_id or f"group_{uuid.uuid4().hex}"
+        members, fact_sheets = self._load_members(group["member_cluster_ids"])
         cluster_doc = self._build_cluster(group_cluster_id, group, members)
         fact_sheet_doc = self._build_fact_sheet(group_cluster_id, members, fact_sheets)
+        return cluster_doc, fact_sheet_doc
 
+    def materialize(self, group: dict) -> dict:
+        """Builds and persists the synthetic cluster + merged fact sheet
+        for an approved group, then marks every member cluster as folded
+        into it (so pipeline/auto_publish/selector.py stops offering them
+        as standalone video candidates). Returns the new cluster document.
+
+        Raises ValueError if any member cluster, or any member cluster's
+        fact sheet, is missing -- a group can't produce a usable video with
+        a gap in its source material."""
+        cluster_doc, fact_sheet_doc = self.preview(group)
         self.clusters.create(cluster_doc)
         self.fact_sheets.create(fact_sheet_doc)
-        for cluster_id in member_ids:
-            self.clusters.update(cluster_id, {"folded_into_group_id": group_cluster_id})
+        for cluster_id in group["member_cluster_ids"]:
+            self.clusters.update(cluster_id, {"folded_into_group_id": cluster_doc["cluster_id"]})
         return cluster_doc
+
+    def rematerialize(
+        self, group: dict, group_cluster_id: str, previous_member_ids: list[str]
+    ) -> dict:
+        """Re-builds an ALREADY materialized group's synthetic cluster +
+        fact sheet in place (same group_cluster_id, never a new one) after
+        ClusterGroupingService.add_members/remove_members changed its
+        member_cluster_ids -- a developing story keeps producing new
+        clusters clustering itself can't retroactively fold in, and a
+        matching heuristic that let in a false positive (see
+        cluster_matcher.py's own docstring) needs a way back out. Updates
+        the cluster doc's aggregate fields in place (created_at is kept,
+        not reset to now) and inserts a new, higher-revision fact sheet --
+        FactSheetRepository.create supersedes the previous revision for the
+        same cluster_id automatically, same as any other fact sheet
+        refresh. Then reconciles fold flags: folds any newly-added member
+        not yet folded, unfolds (ClusterRepository.unset) any member in
+        previous_member_ids no longer in group["member_cluster_ids"] -- free
+        again for standalone auto-publish."""
+        cluster_doc, fact_sheet_doc = self.preview(group, group_cluster_id=group_cluster_id)
+        latest_revision = (self.fact_sheets.get_latest(group_cluster_id) or {}).get(
+            "revision", 0
+        )
+        fact_sheet_doc["revision"] = latest_revision + 1
+        updates = {
+            key: value
+            for key, value in cluster_doc.items()
+            if key not in ("cluster_id", "created_at")
+        }
+        self.clusters.update(group_cluster_id, updates)
+        self.fact_sheets.create(fact_sheet_doc)
+
+        current_member_ids = set(group["member_cluster_ids"])
+        for cluster_id in current_member_ids:
+            self.clusters.update(cluster_id, {"folded_into_group_id": group_cluster_id})
+        for cluster_id in set(previous_member_ids) - current_member_ids:
+            self.clusters.unset(cluster_id, ["folded_into_group_id"])
+        return self.clusters.get(group_cluster_id)
 
     @staticmethod
     def _build_cluster(group_cluster_id: str, group: dict, members: list[dict]) -> dict:

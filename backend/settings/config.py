@@ -143,6 +143,27 @@ DEFAULT_TEMPLATE_ID = os.environ.get("SI_DEFAULT_TEMPLATE_ID", "short-news")
 # this scores already-recomputed CLUSTER-level aggregates (entities/
 # candidate_tokens) against each other, a coarser signal appropriate for a
 # human-reviewed proposal rather than an automatic merge.
-GROUP_WINDOW_DAYS = _int_env("SI_GROUP_WINDOW_DAYS", 14)
+GROUP_WINDOW_DAYS = _int_env("SI_GROUP_WINDOW_DAYS", 365)
 GROUP_MATCH_THRESHOLD = _float_env("SI_GROUP_MATCH_THRESHOLD", 0.35)
 GROUP_MAX_CANDIDATES = _int_env("SI_GROUP_MAX_CANDIDATES", 50)
+
+# Follow-up detection (pipeline/grouping/followup_matcher.py) -- same
+# same-event entity+keyword blended Jaccard as ClusterGroupMatcher, scored
+# against CLOSED clusters instead of open ones, to flag a resurfacing
+# story against its own earlier occurrence for a human to review. Signal
+# only -- never auto-merges/auto-blocks. Starting values, recalibrate once
+# real flags are visible in prod.
+FOLLOWUP_WINDOW_DAYS = _int_env("SI_FOLLOWUP_WINDOW_DAYS", 730)
+FOLLOWUP_MATCH_THRESHOLD = _float_env("SI_FOLLOWUP_MATCH_THRESHOLD", 0.30)
+FOLLOWUP_MAX_CANDIDATES = _int_env("SI_FOLLOWUP_MAX_CANDIDATES", 50)
+
+# Topic/related-issue grouping (pipeline/grouping/topic_matcher.py) --
+# keyword/candidate_tokens-only Jaccard (deliberately no entity component:
+# different real-world events sharing a theme should not share people/
+# orgs/locations) at a lower threshold than same-event matching. Expect
+# more false positives than GROUP_MATCH_THRESHOLD by design -- that's
+# exactly why topic_series proposals stay human-reviewed (see
+# GroupProposalWorker._propose_topic_groups). Starting values, recalibrate.
+TOPIC_WINDOW_DAYS = _int_env("SI_TOPIC_WINDOW_DAYS", 60)
+TOPIC_MATCH_THRESHOLD = _float_env("SI_TOPIC_MATCH_THRESHOLD", 0.20)
+TOPIC_MAX_CANDIDATES = _int_env("SI_TOPIC_MAX_CANDIDATES", 50)

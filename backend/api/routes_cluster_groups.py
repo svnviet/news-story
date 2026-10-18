@@ -8,23 +8,32 @@ from .responses import MongoJSONResponse
 
 class ProposeGroupRequest(BaseModel):
     seed_cluster_id: str
+    group_type: str = "same_event"
 
 
 def create_cluster_groups_router(pipeline) -> APIRouter:
     router = APIRouter()
     grouping = pipeline.cluster_grouping
 
+    def _grouping_for(group_type: str | None):
+        # "topic_series" is a different real-world-event theme grouping
+        # (pipeline/grouping/topic_matcher.py); every other/missing value
+        # keeps today's default same-event matcher.
+        return pipeline.topic_grouping if group_type == "topic_series" else grouping
+
     @router.post("/story-intelligence/cluster-groups")
     def propose_group(body: ProposeGroupRequest):
         try:
-            group = grouping.propose(body.seed_cluster_id)
+            group = _grouping_for(body.group_type).propose(body.seed_cluster_id)
         except ClusterGroupAlreadyExists as exc:
             raise HTTPException(409, f"Cluster already belongs to group {exc}") from exc
         return MongoJSONResponse(group)
 
     @router.get("/story-intelligence/cluster-groups")
-    def list_groups(status: str | None = None):
-        return MongoJSONResponse(grouping.list_with_members(status=status))
+    def list_groups(status: str | None = None, group_type: str | None = None):
+        return MongoJSONResponse(
+            grouping.list_with_members(status=status, group_type=group_type)
+        )
 
     @router.get("/story-intelligence/cluster-groups/{group_id}")
     def get_group(group_id: str):

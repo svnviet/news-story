@@ -22,6 +22,11 @@ class FakeClusterRepository:
         self._clusters[cluster_id].update(changes)
         return self._clusters[cluster_id]
 
+    def unset(self, cluster_id, fields):
+        for field in fields:
+            self._clusters[cluster_id].pop(field, None)
+        return self._clusters[cluster_id]
+
 
 class FakeFactSheetRepository:
     def __init__(self, sheets_by_cluster):
@@ -33,6 +38,7 @@ class FakeFactSheetRepository:
 
     def create(self, document):
         self.created.append(document)
+        self._sheets[document["cluster_id"]] = document
         return document
 
 
@@ -176,3 +182,74 @@ def test_materialize_raises_when_fact_sheet_missing():
 
     with pytest.raises(ValueError):
         materializer.materialize(group)
+
+
+def test_preview_builds_the_same_shape_without_persisting_or_folding():
+    clusters = FakeClusterRepository([_cluster("a"), _cluster("b")])
+    sheets = FakeFactSheetRepository(
+        {
+            "a": _fact_sheet("a", confirmed=[{"fact_id": "fact_001", "sentence": "Sự kiện A xảy ra hôm nay."}]),
+            "b": _fact_sheet("b", confirmed=[{"fact_id": "fact_001", "sentence": "Diễn biến B tiếp theo sau đó."}]),
+        }
+    )
+    materializer = GroupMaterializer(clusters, sheets)
+    group = {"group_id": "grp_1", "member_cluster_ids": ["a", "b"], "canonical_title": "Merged title"}
+
+    cluster_doc, fact_sheet_doc = materializer.preview(group)
+
+    assert cluster_doc["is_group"] is True
+    assert cluster_doc["article_count"] == 6
+    assert len(fact_sheet_doc["confirmed_facts"]) == 2
+    assert sheets.created == []  # never persisted
+    assert clusters.updates == []  # nothing folded
+
+
+def test_preview_reuses_a_given_group_cluster_id():
+    clusters = FakeClusterRepository([_cluster("a"), _cluster("b")])
+    sheets = FakeFactSheetRepository({"a": _fact_sheet("a"), "b": _fact_sheet("b")})
+    materializer = GroupMaterializer(clusters, sheets)
+    group = {"group_id": "grp_1", "member_cluster_ids": ["a", "b"]}
+
+    cluster_doc, fact_sheet_doc = materializer.preview(group, group_cluster_id="group_existing")
+
+    assert cluster_doc["cluster_id"] == "group_existing"
+    assert fact_sheet_doc["cluster_id"] == "group_existing"
+
+
+def test_rematerialize_updates_in_place_and_reconciles_fold_flags():
+    cluster_a = _cluster("a")
+    cluster_b = _cluster("b")
+    cluster_c = _cluster("c")
+    group_cluster = _cluster(
+        "group_existing",
+        is_group=True,
+        member_cluster_ids=["a", "b"],
+        created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    )
+    clusters = FakeClusterRepository([cluster_a, cluster_b, cluster_c, group_cluster])
+    clusters.update("a", {"folded_into_group_id": "group_existing"})
+    clusters.update("b", {"folded_into_group_id": "group_existing"})
+    clusters.updates = []  # reset -- only rematerialize()'s own updates matter below
+    sheets = FakeFactSheetRepository(
+        {
+            "a": _fact_sheet("a", confirmed=[{"fact_id": "fact_001", "sentence": "Sự kiện A."}]),
+            "b": _fact_sheet("b", confirmed=[{"fact_id": "fact_001", "sentence": "Diễn biến B."}]),
+            "c": _fact_sheet("c", confirmed=[{"fact_id": "fact_001", "sentence": "Tình huống C."}]),
+            "group_existing": {"cluster_id": "group_existing", "revision": 1},
+        }
+    )
+    materializer = GroupMaterializer(clusters, sheets)
+    # Grown to include "c"; "b" was dropped as a bad fit.
+    group = {"group_id": "grp_1", "member_cluster_ids": ["a", "c"]}
+
+    result = materializer.rematerialize(group, "group_existing", previous_member_ids=["a", "b"])
+
+    assert result["cluster_id"] == "group_existing"
+    assert result["article_count"] == 6  # a + c, not b
+    assert result["created_at"] == datetime(2026, 1, 1, tzinfo=timezone.utc)  # kept, not reset
+
+    new_fact_sheet = sheets.created[-1]
+    assert new_fact_sheet["revision"] == 2
+    assert clusters.get("a")["folded_into_group_id"] == "group_existing"
+    assert clusters.get("c")["folded_into_group_id"] == "group_existing"
+    assert "folded_into_group_id" not in clusters.get("b")

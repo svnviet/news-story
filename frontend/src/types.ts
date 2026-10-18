@@ -29,6 +29,19 @@ export interface Cluster {
   video_status?: string | null
   video_created_at?: string | null
   youtube_published_at?: string | null
+  // Set by GroupProposalWorker._flag_followups (pipeline/grouping/
+  // followup_matcher.py) when this cluster looks like a resurfacing of an
+  // earlier, already-closed cluster about the same event -- pure signal
+  // for a human to review, never auto-blocks/auto-merges anything. Absent
+  // or empty = nothing flagged.
+  possible_followup_of?: FollowupFlag[] | null
+}
+
+export interface FollowupFlag {
+  cluster_id: string
+  score: number
+  reason_codes: string[]
+  flagged_at: string
 }
 
 export interface Membership {
@@ -468,6 +481,13 @@ export interface ClusterDetail {
 
 export type ClusterGroupStatus = 'proposed' | 'approved' | 'rejected' | 'materialized'
 
+// "same_event": ClusterGroupMatcher believes the member clusters are the
+// SAME real-world event (split across days/sources). "topic_series":
+// TopicMatcher found different events sharing a theme (e.g. several
+// distinct workplace-accident stories) -- never auto-resolved, always
+// needs a human Approve/Reject. See pipeline/grouping/worker.py.
+export type ClusterGroupType = 'same_event' | 'topic_series'
+
 export interface ClusterGroupMatch {
   cluster_id: string
   score: number
@@ -494,6 +514,9 @@ export interface ClusterGroupMember {
 export interface ClusterGroup {
   group_id: string
   status: ClusterGroupStatus
+  // Missing on a group created before this field existed -- treat as
+  // 'same_event', the only type that existed then.
+  group_type?: ClusterGroupType
   seed_cluster_id: string
   member_cluster_ids: string[]
   canonical_title: string | null

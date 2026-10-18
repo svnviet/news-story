@@ -232,15 +232,21 @@ export function uploadVideo(clusterId: string, platform: UploadPlatform, channel
 // the backend finds other open clusters that look like the same event
 // (entity/keyword overlap) and proposes them as members for a human to
 // review before approve() actually merges their fact sheets.
-export function proposeClusterGroup(seedClusterId: string): Promise<ClusterGroup> {
+export function proposeClusterGroup(seedClusterId: string, groupType?: ClusterGroup['group_type']): Promise<ClusterGroup> {
   return request('/story-intelligence/cluster-groups', {
     method: 'POST',
-    body: JSON.stringify({ seed_cluster_id: seedClusterId }),
+    body: JSON.stringify({
+      seed_cluster_id: seedClusterId,
+      ...(groupType ? { group_type: groupType } : {}),
+    }),
   })
 }
 
-export function listClusterGroups(status?: ClusterGroup['status'] | ''): Promise<ClusterGroup[]> {
-  const qs = status ? `?status=${encodeURIComponent(status)}` : ''
+export function listClusterGroups(status?: ClusterGroup['status'] | '', groupType?: ClusterGroup['group_type'] | ''): Promise<ClusterGroup[]> {
+  const params = new URLSearchParams()
+  if (status) params.set('status', status)
+  if (groupType) params.set('group_type', groupType)
+  const qs = params.toString() ? `?${params.toString()}` : ''
   return request(`/story-intelligence/cluster-groups${qs}`)
 }
 

@@ -123,6 +123,16 @@ class Config:
     AUTO_PUBLISH_INTERVAL_SECONDS = int(
         os.environ.get("AUTO_PUBLISH_INTERVAL_SECONDS", default="300")
     )
+    # How often api/app.py runs one GroupProposalWorker.run() tick,
+    # in-process -- same "runs automatically as soon as story-api starts"
+    # model as STORY_PIPELINE_INTERVAL_SECONDS above. Much longer than
+    # AUTO_PUBLISH_INTERVAL_SECONDS: clustering/entity data doesn't churn
+    # that fast, and each tick's matcher re-scoring is heavier (every open
+    # ungrouped cluster as a potential seed, plus every existing group's
+    # own grow/shrink re-check).
+    GROUP_PROPOSAL_INTERVAL_SECONDS = int(
+        os.environ.get("GROUP_PROPOSAL_INTERVAL_SECONDS", default="1800")
+    )
     GOOGLE_TRENDS_ENABLED = os.environ.get(
         "GOOGLE_TRENDS_ENABLED", "true"
     ).strip().lower() in {"1", "true", "yes"}

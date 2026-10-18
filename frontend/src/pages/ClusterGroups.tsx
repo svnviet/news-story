@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ApiError, listClusterGroups } from '../api'
-import type { ClusterGroup, ClusterGroupStatus } from '../types'
+import type { ClusterGroup, ClusterGroupStatus, ClusterGroupType } from '../types'
 import StatusBadge from '../components/StatusBadge'
 import { usePersistedFilters } from '../hooks/usePersistedFilters'
 
@@ -10,6 +10,11 @@ const STATUS_TONE: Record<ClusterGroupStatus, 'gray' | 'blue' | 'green' | 'red'>
   approved: 'blue',
   materialized: 'green',
   rejected: 'red',
+}
+
+const GROUP_TYPE_LABEL: Record<ClusterGroupType, string> = {
+  same_event: 'Cùng sự kiện',
+  topic_series: 'Chuỗi chủ đề',
 }
 
 function formatDateTime(value?: string | null): string {
@@ -27,11 +32,12 @@ export default function ClusterGroups() {
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const navigate = useNavigate()
   const status = (params.get('status') ?? '') as ClusterGroupStatus | ''
+  const groupType = (params.get('group_type') ?? '') as ClusterGroupType | ''
 
   useEffect(() => {
     let cancelled = false
     setState({ kind: 'loading' })
-    listClusterGroups(status)
+    listClusterGroups(status, groupType)
       .then((data) => {
         if (!cancelled) setState({ kind: 'ready', data })
       })
@@ -41,12 +47,19 @@ export default function ClusterGroups() {
     return () => {
       cancelled = true
     }
-  }, [status])
+  }, [status, groupType])
 
   function updateStatus(value: string) {
     const next = new URLSearchParams(params)
     if (value) next.set('status', value)
     else next.delete('status')
+    setParams(next)
+  }
+
+  function updateGroupType(value: string) {
+    const next = new URLSearchParams(params)
+    if (value) next.set('group_type', value)
+    else next.delete('group_type')
     setParams(next)
   }
 
@@ -70,6 +83,11 @@ export default function ClusterGroups() {
           <option value="materialized">Materialized (đã gộp)</option>
           <option value="rejected">Rejected</option>
         </select>
+        <select className="rounded-lg border border-gray-300 px-3 py-2 text-sm" value={groupType} onChange={(e) => updateGroupType(e.target.value)}>
+          <option value="">Tất cả loại</option>
+          <option value="same_event">Cùng sự kiện</option>
+          <option value="topic_series">Chuỗi chủ đề</option>
+        </select>
       </form>
 
       {state.kind === 'loading' && <p className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">Đang tải…</p>}
@@ -85,6 +103,7 @@ export default function ClusterGroups() {
                 <tr>
                   <th scope="col" className="px-3 py-2 text-left font-semibold text-gray-500">Sự kiện</th>
                   <th scope="col" className="px-3 py-2 text-left font-semibold text-gray-500">Trạng thái</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold text-gray-500">Loại</th>
                   <th scope="col" className="px-3 py-2 text-left font-semibold text-gray-500">Chuyên mục</th>
                   <th scope="col" className="px-3 py-2 text-right font-semibold text-gray-500">Số cluster</th>
                   <th scope="col" className="px-3 py-2 text-left font-semibold text-gray-500">Tạo lúc</th>
@@ -108,6 +127,12 @@ export default function ClusterGroups() {
                     </td>
                     <td className="whitespace-nowrap px-3 py-2">
                       <StatusBadge label={group.status} tone={STATUS_TONE[group.status] ?? 'gray'} />
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2">
+                      <StatusBadge
+                        label={GROUP_TYPE_LABEL[group.group_type ?? 'same_event']}
+                        tone={group.group_type === 'topic_series' ? 'blue' : 'gray'}
+                      />
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-gray-700">{group.category_id ?? 'chưa phân loại'}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-right text-gray-700">{group.member_cluster_ids.length}</td>

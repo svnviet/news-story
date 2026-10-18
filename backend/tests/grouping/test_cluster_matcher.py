@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from pipeline.grouping.cluster_matcher import ClusterGroupMatcher
+from pipeline.grouping.cluster_matcher import ClusterGroupMatcher, group_fit_score
 
 
 def _cluster(cluster_id, **overrides):
@@ -66,6 +66,14 @@ def test_excludes_clusters_still_needing_review():
     assert matcher.find_candidates(seed) == []
 
 
+def test_excludes_another_groups_own_synthetic_cluster():
+    seed = _cluster("seed")
+    synthetic = _cluster("group_other", is_group=True)
+    matcher = ClusterGroupMatcher(FakeClusterRepository([seed, synthetic]))
+
+    assert matcher.find_candidates(seed) == []
+
+
 def test_excludes_low_overlap_candidates_below_threshold():
     seed = _cluster("seed")
     unrelated = _cluster(
@@ -92,3 +100,25 @@ def test_results_are_sorted_by_score_descending():
     results = matcher.find_candidates(seed)
 
     assert [r["cluster_id"] for r in results] == ["strong", "weak"]
+
+
+def test_group_fit_score_is_high_when_member_overlaps_the_rest_of_the_group():
+    member = _cluster("a")
+    other_members = [_cluster("b"), _cluster("c", entities={"people": [], "organizations": [], "locations": []})]
+
+    assert group_fit_score(member, other_members) > 0
+
+
+def test_group_fit_score_is_zero_for_an_unrelated_member():
+    member = _cluster(
+        "outlier",
+        entities={"people": ["Người Khác"], "organizations": [], "locations": []},
+        candidate_tokens=["bong", "da", "world", "cup"],
+    )
+    other_members = [_cluster("b"), _cluster("c")]
+
+    assert group_fit_score(member, other_members) == 0.0
+
+
+def test_group_fit_score_is_perfect_for_a_lone_member():
+    assert group_fit_score(_cluster("solo"), []) == 1.0

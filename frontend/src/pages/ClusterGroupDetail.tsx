@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, approveClusterGroup, getClusterGroup, rejectClusterGroup } from '../api'
-import type { ClusterGroup, ClusterGroupStatus } from '../types'
+import type { ClusterGroup, ClusterGroupStatus, ClusterGroupType } from '../types'
 import ActionButton from '../components/ActionButton'
 import StatusBadge from '../components/StatusBadge'
 
@@ -15,6 +15,11 @@ const STATUS_TONE: Record<ClusterGroupStatus, 'gray' | 'blue' | 'green' | 'red'>
   approved: 'blue',
   materialized: 'green',
   rejected: 'red',
+}
+
+const GROUP_TYPE_LABEL: Record<ClusterGroupType, string> = {
+  same_event: 'Cùng sự kiện',
+  topic_series: 'Chuỗi chủ đề',
 }
 
 function formatDateTime(value?: string | null): string {
@@ -65,6 +70,10 @@ export default function ClusterGroupDetail() {
           <div>
             <div className="flex flex-wrap gap-2 text-xs">
               <StatusBadge label={group.status} tone={STATUS_TONE[group.status] ?? 'gray'} />
+              <StatusBadge
+                label={GROUP_TYPE_LABEL[group.group_type ?? 'same_event']}
+                tone={group.group_type === 'topic_series' ? 'blue' : 'gray'}
+              />
               <StatusBadge label={group.category_id ?? 'chưa phân loại'} tone="gray" />
             </div>
             <h1 className="mt-2 text-2xl font-bold text-gray-900">{group.canonical_title || group.group_id}</h1>

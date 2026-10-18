@@ -13,7 +13,9 @@ from clients import (
 from pipeline.clustering.cluster_service import ClusterService
 from pipeline.facts.fact_sheet_service import FactSheetService
 from pipeline.grouping.cluster_matcher import ClusterGroupMatcher
+from pipeline.grouping.followup_matcher import FollowupMatcher
 from pipeline.grouping.group_materializer import GroupMaterializer
+from pipeline.grouping.topic_matcher import TopicMatcher
 from pipeline.scripting.script_planner import ScriptPlanner
 from repositories import (
     ClusterGroupRepository,
@@ -61,12 +63,30 @@ class StoryApiServices:
         )
         self.facts = facts_service or FactSheetService(FactSheetRepository(db))
         self.cluster_groups = ClusterGroupRepository(db)
+        group_materializer = GroupMaterializer(self.clusters, FactSheetRepository(db))
         self.cluster_grouping = ClusterGroupingService(
             self.clusters,
             self.cluster_groups,
             ClusterGroupMatcher(self.clusters),
-            GroupMaterializer(self.clusters, FactSheetRepository(db)),
+            group_materializer,
+            group_type="same_event",
         )
+        # Different events sharing a theme (e.g. several distinct
+        # workplace-accident stories) rather than the same event -- see
+        # pipeline/grouping/topic_matcher.py. Shares clusters/cluster_groups/
+        # materializer with self.cluster_grouping; the group_type on each
+        # instance is what keeps their membership locks independent (see
+        # ClusterGroupingService.group_type's own docstring).
+        self.topic_grouping = ClusterGroupingService(
+            self.clusters,
+            self.cluster_groups,
+            TopicMatcher(self.clusters),
+            group_materializer,
+            group_type="topic_series",
+        )
+        # Flags a cluster as a possible resurfacing of an older, closed
+        # cluster -- signal only, see pipeline/grouping/followup_matcher.py.
+        self.followup_matcher = FollowupMatcher(self.clusters)
         self.jobs = PipelineJobSubmitter(db)
         self.pipeline_worker_wakeup = asyncio.Event()
         self.auto_publish_wakeup = asyncio.Event()

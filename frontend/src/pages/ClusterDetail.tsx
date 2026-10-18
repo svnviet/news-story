@@ -109,6 +109,30 @@ export default function ClusterDetail() {
         </div>
       </header>
 
+      {cluster.possible_followup_of && cluster.possible_followup_of.length > 0 && (
+        <section className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <p className="text-sm font-semibold text-amber-800">
+            ⚠ Có thể là diễn biến tiếp theo của sự kiện cũ
+          </p>
+          <p className="mt-1 text-xs text-amber-700">
+            pipeline/grouping/followup_matcher.py phát hiện cluster này có thể trùng với (các) cluster đã đóng dưới đây -- chỉ là gợi ý, không tự động chặn hay gộp gì.
+          </p>
+          <ul className="mt-3 divide-y divide-amber-100">
+            {cluster.possible_followup_of.map((flag) => (
+              <li key={flag.cluster_id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+                <Link to={`/clusters/${encodeURIComponent(flag.cluster_id)}`} className="font-medium text-gray-900 hover:underline">
+                  {flag.cluster_id}
+                </Link>
+                <StatusBadge label={`score ${flag.score.toFixed(2)}`} tone="blue" />
+                {flag.reason_codes.map((code) => (
+                  <StatusBadge key={code} label={code} tone="gray" />
+                ))}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <LayerCard
           step={1}

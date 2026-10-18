@@ -1,0 +1,29 @@
+"""Runs GroupProposalWorker.run() on an interval, in-process -- same model
+as services/auto_publish_worker_loop.py, so cluster groups (pipeline/
+grouping/) keep themselves proposed/resolved/reconciled without a separate
+cron/systemd timer: starting story-api is enough."""
+
+import asyncio
+import logging
+
+from pipeline.grouping.worker import GroupProposalWorker
+
+logger = logging.getLogger(__name__)
+
+
+async def run_group_proposal_worker_forever(pipeline, interval_seconds):
+    worker = GroupProposalWorker(
+        pipeline.cluster_grouping,
+        pipeline.clusters,
+        pipeline.script_planner,
+        pipeline.video_jobs,
+        followup_matcher=pipeline.followup_matcher,
+        topic_grouping=pipeline.topic_grouping,
+    )
+    while True:
+        try:
+            counters = await asyncio.to_thread(worker.run)
+            logger.info("[group-proposal] %s", counters)
+        except Exception:
+            logger.exception("[group-proposal] worker cycle failed")
+        await asyncio.sleep(interval_seconds)

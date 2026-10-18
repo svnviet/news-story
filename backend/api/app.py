@@ -16,6 +16,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from services.auto_publish_worker_loop import run_auto_publish_worker_forever
 from services.google_trends_worker_loop import run_google_trends_worker_forever
+from services.group_proposal_worker_loop import run_group_proposal_worker_forever
 from services.story_api_services import StoryApiServices
 from services.story_pipeline_worker_loop import run_story_pipeline_worker_forever
 from services.video_publish_service import VideoPublishService
@@ -99,11 +100,22 @@ async def lifespan(app: FastAPI):
                 config.GOOGLE_TRENDS_INTERVAL_SECONDS,
             )
         )
+    # Keeps cluster_groups (pipeline/grouping/) proposed/resolved/
+    # reconciled on its own -- see pipeline/grouping/worker.py's own
+    # docstring. Same always-on model as the two tasks above; nothing
+    # disables it today (no settings-page toggle exists yet, unlike
+    # auto-publish's per-schedule enabled flag).
+    group_proposal_task = asyncio.create_task(
+        run_group_proposal_worker_forever(
+            story_services, config.GROUP_PROPOSAL_INTERVAL_SECONDS
+        )
+    )
     yield
     task.cancel()
     auto_publish_task.cancel()
     if google_trends_task:
         google_trends_task.cancel()
+    group_proposal_task.cancel()
 
 
 # redirect_slashes=False: the default redirect replies with a Location

@@ -29,31 +29,30 @@ from settings.config import (
     GROUP_WINDOW_DAYS,
 )
 
+from .matching_utils import entity_tokens, jaccard, keyword_tokens
+
 ENTITY_WEIGHT = 0.6
 KEYWORD_WEIGHT = 0.4
 
 
-def _entity_tokens(cluster: dict) -> set[str]:
-    entities = cluster.get("entities") or {}
-    return {
-        token.casefold()
-        for bucket in (
-            entities.get("people"),
-            entities.get("organizations"),
-            entities.get("locations"),
-        )
-        for token in (bucket or [])
-    }
-
-
-def _keyword_tokens(cluster: dict) -> set[str]:
-    return {token.casefold() for token in (cluster.get("candidate_tokens") or [])}
-
-
-def _jaccard(left: set, right: set) -> float:
-    if not left or not right:
-        return 0.0
-    return len(left & right) / len(left | right)
+def group_fit_score(member: dict, other_members: list[dict]) -> float:
+    """Same weighted entity/keyword Jaccard as find_candidates, but scored
+    against the UNION of entity/keyword tokens across every OTHER current
+    member of `member`'s own group, not a single seed. Lets
+    GroupProposalWorker periodically re-check whether a member still
+    belongs: either it was always a borderline/false-positive match
+    (find_candidates' own docstring: false positives are expected and
+    intentional at propose time) or the rest of the group has since grown
+    in a different direction as new members were added. A lone member
+    (empty other_members, e.g. right before a group dissolves down to
+    one) always "fits" -- nothing left to compare it against."""
+    if not other_members:
+        return 1.0
+    other_entities = {token for other in other_members for token in entity_tokens(other)}
+    other_keywords = {token for other in other_members for token in keyword_tokens(other)}
+    entity_score = jaccard(entity_tokens(member), other_entities)
+    keyword_score = jaccard(keyword_tokens(member), other_keywords)
+    return round(ENTITY_WEIGHT * entity_score + KEYWORD_WEIGHT * keyword_score, 4)
 
 
 class ClusterGroupMatcher:
@@ -70,8 +69,8 @@ class ClusterGroupMatcher:
         pool = self.clusters.find_candidates(
             seed_cluster.get("category_id"), since, GROUP_MAX_CANDIDATES
         )
-        seed_entities = _entity_tokens(seed_cluster)
-        seed_keywords = _keyword_tokens(seed_cluster)
+        seed_entities = entity_tokens(seed_cluster)
+        seed_keywords = keyword_tokens(seed_cluster)
 
         matches = []
         for candidate in pool:
@@ -83,9 +82,19 @@ class ClusterGroupMatcher:
                 continue
             if (candidate.get("clustering") or {}).get("review_required"):
                 continue
+            # A synthetic cluster GroupMaterializer already built FOR
+            # another group (or, when find_candidates is called per-member
+            # by GroupProposalWorker's own growth step, for *this* group
+            # itself) is never valid raw member material for a group --
+            # nesting one group's merge inside another's has no sane
+            # semantics (which members, which facts actually belong to the
+            # inner one?) and self-matching would let a group "grow" by
+            # folding in its own synthetic cluster.
+            if candidate.get("is_group"):
+                continue
 
-            entity_score = _jaccard(seed_entities, _entity_tokens(candidate))
-            keyword_score = _jaccard(seed_keywords, _keyword_tokens(candidate))
+            entity_score = jaccard(seed_entities, entity_tokens(candidate))
+            keyword_score = jaccard(seed_keywords, keyword_tokens(candidate))
             score = round(
                 ENTITY_WEIGHT * entity_score + KEYWORD_WEIGHT * keyword_score, 4
             )
