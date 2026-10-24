@@ -20,6 +20,26 @@ def entity_tokens(cluster: dict) -> set[str]:
     }
 
 
+def identity_tokens(cluster: dict) -> set[str]:
+    """Like entity_tokens, but WITHOUT locations. A shared location (e.g.
+    "hà nội") says nothing about whether two clusters describe the SAME
+    real-world event -- nearly every same-day Hà Nội-datelined cluster
+    shares it regardless of topic, which let a same_event group chain
+    into completely unrelated stories through location-only overlap alone
+    (confirmed live: a Tô Lâm state-visit group absorbed a BIGBANG concert
+    cluster, a tax-fraud probe, etc., all via "Hà Nội" as their only
+    common entity). People/organizations are the entity classes with
+    enough specificity to actually signal "same event" -- used by
+    cluster_matcher.py/followup_matcher.py's scoring in place of
+    entity_tokens for exactly that reason."""
+    entities = cluster.get("entities") or {}
+    return {
+        token.casefold()
+        for bucket in (entities.get("people"), entities.get("organizations"))
+        for token in (bucket or [])
+    }
+
+
 def keyword_tokens(cluster: dict) -> set[str]:
     return {token.casefold() for token in (cluster.get("candidate_tokens") or [])}
 

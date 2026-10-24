@@ -27,7 +27,7 @@ from settings.config import (
 )
 
 from .cluster_matcher import ENTITY_WEIGHT, KEYWORD_WEIGHT
-from .matching_utils import entity_tokens, jaccard, keyword_tokens
+from .matching_utils import identity_tokens, jaccard, keyword_tokens
 
 
 class FollowupMatcher:
@@ -45,7 +45,7 @@ class FollowupMatcher:
         pool = self.clusters.find_closed_candidates(
             seed_cluster.get("category_id"), since, FOLLOWUP_MAX_CANDIDATES
         )
-        seed_entities = entity_tokens(seed_cluster)
+        seed_entities = identity_tokens(seed_cluster)
         seed_keywords = keyword_tokens(seed_cluster)
 
         matches = []
@@ -64,7 +64,7 @@ class FollowupMatcher:
             if candidate.get("is_group"):
                 continue
 
-            entity_score = jaccard(seed_entities, entity_tokens(candidate))
+            entity_score = jaccard(seed_entities, identity_tokens(candidate))
             keyword_score = jaccard(seed_keywords, keyword_tokens(candidate))
             score = round(
                 ENTITY_WEIGHT * entity_score + KEYWORD_WEIGHT * keyword_score, 4

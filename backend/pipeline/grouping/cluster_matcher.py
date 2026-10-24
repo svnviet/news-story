@@ -13,8 +13,10 @@ ClusterService.find_matching_cluster). By the time two clusters already
 exist, there is no longer a single article to compare -- only each
 cluster's own recomputed rollup (ClusterService.recalculate_cluster_metadata).
 This scores those rollups against each other instead: entity overlap
-(people/organizations/locations) and keyword/candidate_tokens overlap,
-each a plain Jaccard index.
+(people/organizations ONLY -- see matching_utils.identity_tokens; a
+shared location like "hà nội" is excluded, confirmed live to chain
+unrelated same-day clusters into one group through location overlap
+alone) and keyword/candidate_tokens overlap, each a plain Jaccard index.
 
 False positives are expected and intentional to allow here (e.g. two
 unrelated stories that happen to mention the same minister) -- that's why
@@ -29,7 +31,7 @@ from settings.config import (
     GROUP_WINDOW_DAYS,
 )
 
-from .matching_utils import entity_tokens, jaccard, keyword_tokens
+from .matching_utils import identity_tokens, jaccard, keyword_tokens
 
 ENTITY_WEIGHT = 0.6
 KEYWORD_WEIGHT = 0.4
@@ -48,9 +50,9 @@ def group_fit_score(member: dict, other_members: list[dict]) -> float:
     one) always "fits" -- nothing left to compare it against."""
     if not other_members:
         return 1.0
-    other_entities = {token for other in other_members for token in entity_tokens(other)}
+    other_entities = {token for other in other_members for token in identity_tokens(other)}
     other_keywords = {token for other in other_members for token in keyword_tokens(other)}
-    entity_score = jaccard(entity_tokens(member), other_entities)
+    entity_score = jaccard(identity_tokens(member), other_entities)
     keyword_score = jaccard(keyword_tokens(member), other_keywords)
     return round(ENTITY_WEIGHT * entity_score + KEYWORD_WEIGHT * keyword_score, 4)
 
@@ -69,7 +71,7 @@ class ClusterGroupMatcher:
         pool = self.clusters.find_candidates(
             seed_cluster.get("category_id"), since, GROUP_MAX_CANDIDATES
         )
-        seed_entities = entity_tokens(seed_cluster)
+        seed_entities = identity_tokens(seed_cluster)
         seed_keywords = keyword_tokens(seed_cluster)
 
         matches = []
@@ -93,7 +95,7 @@ class ClusterGroupMatcher:
             if candidate.get("is_group"):
                 continue
 
-            entity_score = jaccard(seed_entities, entity_tokens(candidate))
+            entity_score = jaccard(seed_entities, identity_tokens(candidate))
             keyword_score = jaccard(seed_keywords, keyword_tokens(candidate))
             score = round(
                 ENTITY_WEIGHT * entity_score + KEYWORD_WEIGHT * keyword_score, 4

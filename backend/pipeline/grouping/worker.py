@@ -15,10 +15,14 @@ own, without a human clicking propose/approve/reject
 3. Reconcile (same-event only): for every "same_event" "materialized"
    group whose synthetic cluster has no video job yet (see _is_frozen --
    once generation starts, a group is frozen), re-run the same matching
-   ClusterGroupMatcher.find_candidates used at propose time to grow it
-   with newly-matching clusters (ClusterGroupingService.add_members),
-   then re-validate every current member's fit against the rest of the
-   group (ClusterGroupMatcher.group_fit_score) and drop
+   ClusterGroupMatcher.find_candidates used at propose time, anchored to
+   the group's ORIGINAL seed cluster only (never re-seeded from a member
+   the group has since absorbed -- that transitive chaining is what let a
+   group drift into unrelated clusters over enough ticks; see _grow's own
+   comment), to grow it with newly-matching clusters
+   (ClusterGroupingService.add_members), then re-validate every current
+   member's fit against the rest of the group
+   (ClusterGroupMatcher.group_fit_score) and drop
    (ClusterGroupingService.remove_members) any that no longer clears
    GROUP_MATCH_THRESHOLD -- the same false-positive risk
    cluster_matcher.py's own docstring calls out at propose time, just
@@ -217,20 +221,30 @@ class GroupProposalWorker:
                 )
 
     def _grow(self, group, counters):
-        members = [self.clusters.get(cid) for cid in group["member_cluster_ids"]]
+        # Anchored to the group's ORIGINAL seed only -- re-seeding from
+        # every absorbed member (as this used to) lets the group's profile
+        # drift a little each tick and then matches the NEXT candidate
+        # against that drifted profile, chaining transitively into
+        # completely unrelated clusters over enough ticks (confirmed live:
+        # a Tô Lâm state-visit group chained its way into a BIGBANG concert
+        # cluster, a tax-fraud probe, etc., each link individually
+        # plausible but the end-to-end chain not). Matching every new
+        # candidate against the seed's own fixed profile keeps "grow" true
+        # to "more coverage of the SAME event", not "more coverage of
+        # whatever the group has drifted into."
+        seed = self.clusters.get(group["seed_cluster_id"])
+        if not seed:
+            return
         new_ids = set()
-        for member in members:
-            if not member:
+        for match in self.grouping.matcher.find_candidates(seed):
+            candidate_id = match["cluster_id"]
+            if candidate_id in group["member_cluster_ids"]:
                 continue
-            for match in self.grouping.matcher.find_candidates(member):
-                candidate_id = match["cluster_id"]
-                if candidate_id in group["member_cluster_ids"]:
-                    continue
-                if self.grouping.groups.find_active_for_cluster(
-                    candidate_id, group_type="same_event"
-                ):
-                    continue
-                new_ids.add(candidate_id)
+            if self.grouping.groups.find_active_for_cluster(
+                candidate_id, group_type="same_event"
+            ):
+                continue
+            new_ids.add(candidate_id)
         if not new_ids:
             return
         self.grouping.add_members(group["group_id"], sorted(new_ids))
