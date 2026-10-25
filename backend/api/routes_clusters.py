@@ -51,6 +51,13 @@ def create_cluster_router(pipeline) -> APIRouter:
             )
             if v
         }
+        if not status:
+            # Same default as DashboardService.list_clusters -- without
+            # this, a closed/merged cluster (stale story, dissolved
+            # same-event group, manual merge) stays listed forever,
+            # showing up as a same-titled duplicate of whatever superseded
+            # it.
+            query["status"] = {"$nin": ["closed", "merged"]}
         return MongoJSONResponse(pipeline.clusters.list(query, limit))
 
     @router.get("/story-clusters/{cluster_id}")

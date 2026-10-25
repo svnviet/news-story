@@ -56,6 +56,15 @@ class DashboardService:
             )
             if v
         }
+        if not status:
+            # No status explicitly requested -- default to open work only.
+            # "closed"/"merged" clusters (a naturally stale story, a
+            # same-event group's reconcile loop dissolving it below 2
+            # members, or a manual merge) otherwise still surface here as
+            # long as last_activity_at falls in the date window, piling up
+            # as same-titled duplicates of whatever absorbed/superseded
+            # them.
+            query["status"] = {"$nin": ["closed", "merged"]}
         if min_articles:
             query["article_count"] = {"$gte": min_articles}
         query["last_activity_at"] = {"$gte": start_utc, "$lte": end_utc}
