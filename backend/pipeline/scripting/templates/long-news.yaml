@@ -13,6 +13,10 @@ duration:
   preferred_seconds: 240
   min_seconds: 180
   max_seconds: 300
+# Proposed to vimo-ai, not yet confirmed -- see
+# docs/vimo-ai-integration-notes.md and clients/dto/vimo.py's
+# EditorialProfile.article_type.
+article_type: standard_report
 sections:
   hook:
     required: true

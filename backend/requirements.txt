@@ -15,14 +15,6 @@ PyYAML==6.0.2
 pycountry==24.6.1
 PySocks==1.7.1
 
-# tracing (OTLP/HTTP -> shared OTel Collector -> Jaeger, see tracing.py)
-opentelemetry-api==1.44.0
-opentelemetry-sdk==1.44.0
-opentelemetry-exporter-otlp-proto-http==1.44.0
-opentelemetry-instrumentation-fastapi==0.65b0
-opentelemetry-instrumentation-requests==0.65b0
-opentelemetry-instrumentation-pymongo==0.65b0
-
 # testing
 pytest==8.3.3
 mongomock==4.3.0

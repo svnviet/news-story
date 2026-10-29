@@ -9,7 +9,8 @@ def find_eligible_cluster(
     excluded_cluster_ids,
     since=None,
     platform="youtube",
-    category_id=None
+    category_id=None,
+    cluster_category_id=None
 ):
     """A cluster is eligible when it: is still an open story (not
     closed/merged), passed clustering review, clears the article/image bar
@@ -27,6 +28,10 @@ def find_eligible_cluster(
     snapshot) instead of every slot competing purely on trend score, where
     a high-volume category (e.g. thoi-su, which sees far more source
     coverage than most others) would otherwise win nearly every slot.
+    cluster_category_id restricts to clusters filed under that editorial
+    cluster-category (cluster_category_map, e.g. "chinh-sach"), which is
+    independent of the automatic category_id above and may hold the
+    synthetic cluster of a materialized policy group.
     Omit it (as before) for a slot that should still pick from any
     category. Ranked by trend score, freshest first within that scope."""
     query = {
@@ -41,10 +46,15 @@ def find_eligible_cluster(
     }
     if category_id:
         query["category_id"] = category_id
+    if cluster_category_id:
+        filed = db.cluster_category_map.distinct("cluster_id", {"category_id": cluster_category_id})
+        if not filed:
+            return None
+        query["cluster_id"] = {"$in": filed}
     if since is not None:
         query["last_activity_at"] = {"$gte": since}
     if excluded_cluster_ids:
-        query["cluster_id"] = {"$nin": list(excluded_cluster_ids)}
+        query["cluster_id"] = {**query.get("cluster_id", {}), "$nin": list(excluded_cluster_ids)}
     # 100, not 50: the auto_publish worker's `since` now spans yesterday +
     # today (see worker.py's _select_and_start), roughly doubling the
     # candidate pool on a normal day. At 50, a real-but-lower-trend-score
@@ -55,7 +65,7 @@ def find_eligible_cluster(
     # image-poor recurring content like lottery results/horoscopes -- so
     # the slot came back with no eligible cluster despite one existing).
     candidates = list(
-        db.story_clusters.find(query, {"cluster_id": 1})
+        db.story_clusters.find(query, {"cluster_id": 1, "is_group": 1, "member_cluster_ids": 1})
         .sort([("trend.score", -1), ("last_activity_at", -1)])
         .limit(100)
     )
@@ -83,8 +93,15 @@ def find_eligible_cluster(
         cluster_id = candidate["cluster_id"]
         if cluster_id in has_video_job or cluster_id in already_publishing:
             continue
+        # A materialized group owns no images itself: its pictures live on
+        # its member clusters (same rule as VideoPublishService's image pool).
+        image_owners = (
+            candidate.get("member_cluster_ids") or [cluster_id]
+            if candidate.get("is_group")
+            else [cluster_id]
+        )
         image_count = db.cluster_images.count_documents(
-            {"cluster_id": cluster_id, "usage_status": {"$ne": "rejected"}}
+            {"cluster_id": {"$in": image_owners}, "usage_status": {"$ne": "rejected"}}
         )
         if image_count < min_images:
             continue

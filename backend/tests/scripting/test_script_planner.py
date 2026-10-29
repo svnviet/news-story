@@ -1,7 +1,11 @@
 from unittest.mock import Mock
 
 import mongomock
-from pipeline.scripting.script_planner import ScriptPlanner
+from pipeline.scripting.script_planner import (
+    ScriptPlanner,
+    _evaluate_content_sufficiency,
+    _evaluate_sufficiency_scoring,
+)
 from pipeline.scripting.script_template import ScriptTemplateLoader
 from repositories.script_plan_repository import ScriptPlanRepository
 from settings import Config
@@ -375,6 +379,306 @@ def test_key_details_promotes_single_source_facts_when_nothing_is_confirmed():
     explanation_ids = [item["fact_id"] for item in sections_by_role["explanation"]["items"]]
     assert explanation_ids == ["e1"]
     assert not set(key_detail_ids) & set(explanation_ids)
+
+
+def test_key_details_promoted_single_source_fact_keeps_attribution():
+    """Same attribution.speaker stamping explanation_items already got --
+    a promoted single-source fact in key_details (see
+    test_key_details_promotes_single_source_facts_when_nothing_is_confirmed)
+    can also land on certainty "attributed" (_fact_certainty defers to
+    _explanation_certainty for any single_source fact), and must not lose
+    its speaker just because it ended up in key_details instead of
+    explanation."""
+    data = sheet(
+        confirmed_facts=[],
+        single_source_facts=[
+            {"fact_id": "main", "status": "single_source", "sentence": "Chính phủ yêu cầu siết chặt an toàn giao thông.", "priority": {"score": 0.9}, "citation_source_item_ids": ["i1"]},
+            {"fact_id": "k1", "status": "single_source", "subject": "Bộ Công an", "predicate": "cho biết", "sentence": "Bộ Công an cho biết sẽ kiểm tra thiết bị bảo đảm an toàn.", "priority": {"score": 0.7}, "citation_source_item_ids": ["i2"]},
+            {"fact_id": "k2", "status": "single_source", "sentence": "Cảnh sát giao thông tăng cường tuần tra ban đêm.", "priority": {"score": 0.6}, "citation_source_item_ids": ["i3"]},
+            {"fact_id": "k3", "status": "single_source", "sentence": "Sở Giao thông đề xuất tăng mức xử phạt vi phạm.", "priority": {"score": 0.5}, "citation_source_item_ids": ["i5"]},
+            {"fact_id": "k4", "status": "single_source", "sentence": "Doanh nghiệp vận tải phản hồi về quy định an toàn.", "priority": {"score": 0.4}, "citation_source_item_ids": ["i6"]},
+        ],
+    )
+    plan = ScriptPlanner().build(data)
+    key_details = next(s for s in plan["sections"] if s["section"] == "key_details")
+    by_id = {item["fact_id"]: item for item in key_details["items"]}
+
+    assert by_id["k1"]["certainty"] == "attributed"
+    assert by_id["k1"]["attribution"] == {"speaker": "Bộ Công an"}
+    assert by_id["k2"]["certainty"] == "single_source"
+    assert "attribution" not in by_id["k2"]
+
+
+def test_content_sufficiency_requires_multiple_related_events_when_configured():
+    """qna-news.yaml's require_multiple_related_events: a merged cluster
+    group's fact sheet stamps source_cluster_ids (see
+    GroupMaterializer._build_fact_sheet); a standalone cluster's fact
+    sheet never has that key. Even a cluster whose qa_blocks already clear
+    min_answerable_questions must still fail this gate when it isn't
+    actually a merged multi-event group."""
+    qa_blocks = [
+        {
+            "question_id": f"q{i}",
+            "status": "answerable",
+            "counts_toward_sufficiency": True,
+            "answer_word_count": 50,
+        }
+        for i in range(4)
+    ]
+    config = {
+        "min_answerable_questions": 4,
+        "min_words_per_answerable_question": 40,
+        "require_multiple_related_events": True,
+    }
+
+    standalone = _evaluate_content_sufficiency(qa_blocks, config, {"cluster_id": "c1"})
+    assert standalone["sufficient"] is False
+    assert standalone["related_event_count"] == 0
+
+    merged = _evaluate_content_sufficiency(
+        qa_blocks, config, {"cluster_id": "group1", "source_cluster_ids": ["c1", "c2"]}
+    )
+    assert merged["sufficient"] is True
+    assert merged["related_event_count"] == 2
+
+
+def test_content_sufficiency_ignores_related_event_count_when_not_required():
+    qa_blocks = [
+        {
+            "question_id": f"q{i}",
+            "status": "answerable",
+            "counts_toward_sufficiency": True,
+            "answer_word_count": 50,
+        }
+        for i in range(4)
+    ]
+    config = {"min_answerable_questions": 4, "min_words_per_answerable_question": 40}
+
+    result = _evaluate_content_sufficiency(qa_blocks, config, {"cluster_id": "c1"})
+    assert result["sufficient"] is True
+    assert result["require_multiple_related_events"] is False
+
+
+def test_narrative_template_is_none_for_a_template_without_qa_blocks():
+    plan = ScriptPlanner().build(sheet(), template_id="short-news")
+
+    assert plan["narrative_template"] is None
+
+
+def test_narrative_template_maps_qa_blocks_to_vimo_ais_narrative_roles():
+    """qna-news.yaml is qa_blocks:true -- narrative_template should mirror
+    the qa_blocks' canonical questions as vimo-ai's role enum (see
+    docs/vimo-ai-integration-notes.md), with every section's fact_ids
+    staying inside the facts that actually got selected."""
+    plan = ScriptPlanner().build(
+        sheet(
+            confirmed_facts=[
+                {
+                    "fact_id": "f1",
+                    "subject": "Cơ quan A",
+                    "predicate": "ghi nhận",
+                    "sentence": "Cơ quan A ghi nhận tuyến X hạn chế phương tiện.",
+                    "citation_source_item_ids": ["i1"],
+                },
+                {
+                    "fact_id": "f3",
+                    "sentence": "Ba công nhân trên tuyến X bị thiệt hại nặng trong vụ việc.",
+                    "citation_source_item_ids": ["i1"],
+                },
+            ],
+            # q_why's marker spec only scans the "explanation" pool (see
+            # _QA_BLOCK_SPECS), which is sourced from single_source_facts,
+            # not confirmed_facts -- see ScriptContextBuilder.
+            single_source_facts=[
+                {
+                    "fact_id": "f2",
+                    "sentence": "Nguyên nhân do sạt lở đất nghiêm trọng trên tuyến X.",
+                    "citation_source_item_ids": ["i1"],
+                },
+            ],
+        ),
+        template_id="qna-news",
+    )
+
+    narrative_template = plan["narrative_template"]
+    assert narrative_template["template_id"] == "qna-news-qa"
+    sections_by_id = {s["section_id"]: s for s in narrative_template["sections"]}
+
+    assert sections_by_id["hook"]["role"] == "hook"
+    assert sections_by_id["hook"]["fact_ids"] == ["f1"]
+    assert sections_by_id["hook"]["instruction_type"] == "hook_prompt"
+    assert sections_by_id["q_what_happened"]["role"] == "main_event"
+    assert "f1" in sections_by_id["q_what_happened"]["fact_ids"]
+    assert sections_by_id["q_why"]["role"] == "analysis"
+    assert "f2" in sections_by_id["q_why"]["fact_ids"]
+    assert sections_by_id["q_responsibility"]["role"] == "impact"
+    assert "f3" in sections_by_id["q_responsibility"]["fact_ids"]
+    # Every section always carries its synthetic qa_question prompt/gap
+    # fact_id too (see _build_qa_blocks), even one nothing answered.
+    assert sections_by_id["q_next"]["fact_ids"] == ["q_next_gap"]
+
+    all_fact_ids = {item["fact_id"] for section in plan["sections"] for item in section["items"]}
+    for section in narrative_template["sections"]:
+        for fact_id in section["fact_ids"]:
+            assert fact_id in all_fact_ids
+
+
+def test_narrative_template_section_ids_are_unique():
+    plan = ScriptPlanner().build(sheet(), template_id="qna-news")
+
+    section_ids = [s["section_id"] for s in plan["narrative_template"]["sections"]]
+    assert len(section_ids) == len(set(section_ids))
+
+
+def _qa_blocks_with_missing(missing_question_ids):
+    """All 6 canonical questions, synthetically answerable except the
+    given ones -- mirrors _content_sufficiency's own synthetic qa_blocks
+    test pattern above, for testing _evaluate_sufficiency_scoring in
+    isolation from real fact selection."""
+    all_ids = [
+        "q_what_happened", "q_why", "q_timeline",
+        "q_responsibility", "q_next", "q_unresolved",
+    ]
+    return [
+        {
+            "question_id": qid,
+            "status": "unanswerable" if qid in missing_question_ids else "answerable",
+            "answer_fact_ids": [] if qid in missing_question_ids else [f"{qid}_fact"],
+        }
+        for qid in all_ids
+    ]
+
+
+def test_sufficiency_scoring_is_none_without_qa_blocks():
+    assert _evaluate_sufficiency_scoring([], "thoi-su") is None
+
+
+def test_sufficiency_scoring_recommends_publish_as_is_when_nothing_is_missing():
+    result = _evaluate_sufficiency_scoring(_qa_blocks_with_missing([]), "thoi-su")
+
+    assert result["missing_information"] == []
+    assert result["narrative_coherence_score"] == 1.0
+    assert result["recommended_action"] == "publish_as_is"
+
+
+def test_sufficiency_scoring_recommends_force_full_coverage_when_every_gap_is_explainer_eligible():
+    # q_why (analysis) and q_timeline (background) are both
+    # EXPLAINER_ELIGIBLE_ROLES -- vimo-ai can supplement both.
+    result = _evaluate_sufficiency_scoring(
+        _qa_blocks_with_missing(["q_why", "q_timeline"]), "thoi-su"
+    )
+
+    assert result["missing_information"] == ["q_why", "q_timeline"]
+    assert result["enrichment_plan"] == {
+        "vimo_can_supplement": ["q_why", "q_timeline"],
+        "needs_evidence_retrieval": [],
+    }
+    assert result["recommended_action"] == "force_full_coverage_via_template"
+
+
+def test_sufficiency_scoring_recommends_needs_evidence_retrieval_for_an_ineligible_role_gap():
+    # q_next maps to role "outlook", not in EXPLAINER_ELIGIBLE_ROLES --
+    # vimo-ai can't responsibly invent "what happens next" from nothing.
+    result = _evaluate_sufficiency_scoring(
+        _qa_blocks_with_missing(["q_why", "q_next"]), "thoi-su"
+    )
+
+    assert result["enrichment_plan"] == {
+        "vimo_can_supplement": ["q_why"],
+        "needs_evidence_retrieval": ["q_next"],
+    }
+    assert result["recommended_action"] == "needs_evidence_retrieval"
+
+
+def test_sufficiency_scoring_forbids_explainer_supplementing_for_a_restricted_category():
+    # Same gap (q_why, role-eligible) as the force_full_coverage test above,
+    # but category=suc-khoe -- EXPLAINER_RESTRICTED_CATEGORIES must route
+    # it to needs_evidence_retrieval instead, never explainer.
+    result = _evaluate_sufficiency_scoring(_qa_blocks_with_missing(["q_why"]), "suc-khoe")
+
+    assert result["enrichment_plan"] == {
+        "vimo_can_supplement": [],
+        "needs_evidence_retrieval": ["q_why"],
+    }
+    assert result["recommended_action"] == "needs_evidence_retrieval"
+
+
+def test_sufficiency_scoring_flags_insufficient_story_driving_facts():
+    blocks = _qa_blocks_with_missing(["q_what_happened", "q_why"])
+
+    result = _evaluate_sufficiency_scoring(blocks, "thoi-su")
+
+    assert result["story_driving_fact_count"] == 0
+    assert result["recommended_action"] == "insufficient_story_driving_facts"
+
+
+def test_narrative_template_marks_explainer_only_on_vimo_can_supplement_buckets():
+    """End-to-end through build(): extended-news.yaml is qa_blocks:true with
+    no content_sufficiency gate, so a thin single cluster still gets a
+    narrative_template -- q_why/q_timeline/q_unresolved land on
+    background/analysis (EXPLAINER_ELIGIBLE_ROLES) and are missing here, so
+    they alone should carry instruction_type=explainer; q_responsibility/
+    q_next (impact/outlook) stay the default even though also missing."""
+    plan = ScriptPlanner().build(
+        sheet(
+            event={"title": "Sự kiện X", "started_at": "20/7", "category_id": "thoi-su"},
+            confirmed_facts=[
+                {
+                    "fact_id": "f1",
+                    "sentence": "Cơ quan A ghi nhận tuyến X hạn chế phương tiện.",
+                    "citation_source_item_ids": ["i1"],
+                },
+            ],
+        ),
+        template_id="extended-news",
+    )
+
+    sections_by_id = {s["section_id"]: s for s in plan["narrative_template"]["sections"]}
+    assert sections_by_id["q_why"]["instruction_type"] == "explainer"
+    assert sections_by_id["q_timeline"]["instruction_type"] == "explainer"
+    assert sections_by_id["q_unresolved"]["instruction_type"] == "explainer"
+    assert "instruction_type" not in sections_by_id["q_responsibility"]
+    assert "instruction_type" not in sections_by_id["q_next"]
+    assert "instruction_type" not in sections_by_id["q_what_happened"]
+
+
+def test_recommended_seconds_budgets_headroom_for_each_explainer_section():
+    """Same cluster, same raw narration words -- but extended-news (qa_blocks,
+    so eligible for explainer) must come back with a strictly higher
+    recommended_seconds than a plain qa_blocks-less template would compute
+    from the identical sections, because 3 buckets here get tagged
+    instruction_type=explainer (see EXPLAINER_ASSUMED_WORD_COUNT)."""
+    data = sheet(
+        event={"title": "Sự kiện X", "started_at": "20/7", "category_id": "thoi-su"},
+        confirmed_facts=[
+            {
+                "fact_id": "f1",
+                "sentence": "Cơ quan A ghi nhận tuyến X hạn chế phương tiện.",
+                "citation_source_item_ids": ["i1"],
+            },
+        ],
+    )
+    plan = ScriptPlanner().build(data, template_id="extended-news")
+    explainer_count = sum(
+        1
+        for s in plan["narrative_template"]["sections"]
+        if s.get("instruction_type") == "explainer"
+    )
+    assert explainer_count > 0
+
+    from pipeline.scripting.script_planner import (
+        EXPLAINER_ASSUMED_WORD_COUNT,
+        _narration_word_count,
+    )
+    from pipeline.scripting.duration_validator import ScriptDurationValidator
+    from settings import Config
+
+    raw_words = _narration_word_count(plan["sections"])
+    words_per_second = ScriptDurationValidator().WORDS_PER_SECOND
+    baseline_seconds = round(raw_words / words_per_second / Config.SCRIPT_DURATION_COMPRESSION_FACTOR)
+
+    assert plan["duration"]["recommended_seconds"] > baseline_seconds
+    assert raw_words + explainer_count * EXPLAINER_ASSUMED_WORD_COUNT > raw_words
 
 
 def test_key_details_stays_empty_when_the_only_confirmed_fact_is_main_event():

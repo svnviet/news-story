@@ -234,6 +234,80 @@ def test_story_plan_omits_manual_image_source_when_none_saved():
     assert [source["source_id"] for source in result["sources"]] == ["source-a"]
 
 
+def test_story_plan_carries_narrative_template_when_the_plan_sets_one():
+    db = mongomock.MongoClient().db
+    db.source_items.insert_one(
+        {
+            "_id": "source-a",
+            "canonical_url": "https://example.com/a",
+            "title_raw": "Nguồn A",
+        }
+    )
+    main_item = {
+        "fact_id": "fact-1",
+        "sentence_raw": "Nội dung",
+        "certainty": "corroborated",
+        "source_ids": ["source-a"],
+    }
+    plan = {
+        "fact_sheet_revision": 1,
+        "duration": {"preferred_seconds": 600},
+        "sections": [{"section": "main_event", "items": [main_item]}],
+        "narrative_template": {
+            "template_id": "qna-news-qa",
+            "sections": [
+                {"section_id": "main_event", "role": "main_event", "fact_ids": ["fact-1"]}
+            ],
+        },
+    }
+
+    result = build_story_plan(
+        db,
+        {
+            "cluster_id": "cluster-1",
+            "canonical_title": "Tiêu đề",
+            "category_id": "phap-luat",
+        },
+        plan,
+    )["story_plan"]
+
+    assert result["narrative_template"] == plan["narrative_template"]
+
+
+def test_story_plan_omits_narrative_template_when_the_plan_does_not_set_one():
+    db = mongomock.MongoClient().db
+    db.source_items.insert_one(
+        {
+            "_id": "source-a",
+            "canonical_url": "https://example.com/a",
+            "title_raw": "Nguồn A",
+        }
+    )
+    main_item = {
+        "fact_id": "fact-1",
+        "sentence_raw": "Nội dung",
+        "certainty": "corroborated",
+        "source_ids": ["source-a"],
+    }
+    plan = {
+        "fact_sheet_revision": 1,
+        "duration": {"preferred_seconds": 30},
+        "sections": [{"section": "main_event", "items": [main_item]}],
+    }
+
+    result = build_story_plan(
+        db,
+        {
+            "cluster_id": "cluster-1",
+            "canonical_title": "Tiêu đề",
+            "category_id": "phap-luat",
+        },
+        plan,
+    )["story_plan"]
+
+    assert "narrative_template" not in result
+
+
 def test_story_plan_rejects_missing_editorial_plan_instead_of_inventing_a_fact():
     db = mongomock.MongoClient().db
 

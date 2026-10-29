@@ -6,7 +6,6 @@ assertions can run immediately after the request completes."""
 from datetime import datetime, timezone
 
 import mongomock
-import tracing
 from api import routes_video
 from repositories import ensure_indexes
 from services import video_publish_service
@@ -344,6 +343,61 @@ def test_preview_story_plan_short_news_template_unaffected_by_the_new_gate():
     assert response.json()["status"] == "DRAFT"
 
 
+def test_preview_story_plan_rejects_a_vimo_feasible_false_estimate():
+    """VideoPublishService._vimo_feasibility_estimate calls vimo-ai's POST
+    /v1/story-plans/estimate as a secondary check layered on top of the
+    local min_seconds gate above -- a feasible=False response must still
+    block the preview with a clear message, same 409 contract as the
+    local checks."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seeded_cluster(db)
+    _seed_fact_sheet(db)
+    client, pipeline = build_test_client(db)
+    monkeypatch_target = pipeline.vimo_client
+    monkeypatch_target.estimate_story_plan = lambda story_plan: {
+        "feasible": False,
+        "expected_word_count": 1500,
+        "achievable_word_count": 40,
+        "achievable_duration_seconds": 16,
+        "shortfall_seconds": 584,
+    }
+
+    response = client.post(
+        "/story-intelligence/clusters/cluster-1/video/preview",
+        json={"template_id": "short-news"},
+    )
+
+    assert response.status_code == 409
+    assert "16s" in response.json()["detail"]
+    assert "584s" in response.json()["detail"]
+    assert db.cluster_video_jobs.find_one({"cluster_id": "cluster-1"}) is None
+
+
+def test_preview_story_plan_ignores_an_unreachable_vimo_estimate():
+    """Fail-open: an unreachable/erroring vimo-ai estimate call must not
+    block the existing local checks -- same precedent as
+    ScriptPlanner._effective_words_per_second."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seeded_cluster(db)
+    _seed_fact_sheet(db)
+    client, pipeline = build_test_client(db)
+
+    def _boom(story_plan):
+        raise ConnectionError("vimo-ai unreachable")
+
+    pipeline.vimo_client.estimate_story_plan = _boom
+
+    response = client.post(
+        "/story-intelligence/clusters/cluster-1/video/preview",
+        json={"template_id": "short-news"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "DRAFT"
+
+
 def test_preview_story_plan_404_for_missing_cluster():
     db = mongomock.MongoClient().db
     ensure_indexes(db)
@@ -361,7 +415,7 @@ def test_create_video_polls_to_ready(monkeypatch):
     _seed_fact_sheet(db)
     client, pipeline = build_test_client(db)
 
-    monkeypatch.setattr(tracing.threading, "Thread", _SyncThread)
+    monkeypatch.setattr(video_publish_service.threading, "Thread", _SyncThread)
     monkeypatch.setattr(
         pipeline.vimo_client,
         "create_video_project",
@@ -427,7 +481,7 @@ def test_story_and_video_can_be_regenerated_without_overwriting_history(monkeypa
     _seeded_cluster(db)
     _seed_fact_sheet(db)
     client, pipeline = build_test_client(db)
-    monkeypatch.setattr(tracing.threading, "Thread", _NoStartThread)
+    monkeypatch.setattr(video_publish_service.threading, "Thread", _NoStartThread)
 
     project_ids = iter(("vimo-project-1", "vimo-project-2"))
     monkeypatch.setattr(
@@ -503,7 +557,7 @@ def test_script_can_be_reviewed_and_approved_before_rendering(monkeypatch):
             (project_id, idempotency_key)
         ),
     )
-    monkeypatch.setattr(tracing.threading, "Thread", _NoStartThread)
+    monkeypatch.setattr(video_publish_service.threading, "Thread", _NoStartThread)
 
     approved = client.post(
         "/story-intelligence/clusters/cluster-1/video/approve-script"
@@ -576,6 +630,9 @@ def test_get_image_candidates_merges_current_and_search_results(monkeypatch):
         ],
     }
     monkeypatch.setattr(pipeline.vimo_client, "get_script", lambda project_id: script)
+    monkeypatch.setattr(
+        pipeline.vimo_client, "get_media_plan", lambda project_id: {"assignments": []}
+    )
 
     search_calls = []
 
@@ -619,6 +676,98 @@ def test_get_image_candidates_merges_current_and_search_results(monkeypatch):
         {"sceneId": "scene_01", "imageDescription": "Chủ thể 1 keyword1 keyword2"},
         {"sceneId": "scene_02", "imageDescription": "Chủ thể 2 keyword3"},
     ]
+
+
+def test_get_image_candidates_falls_back_to_vimo_ais_own_media_plan(monkeypatch):
+    """The vast majority of clusters are auto-published and never go
+    through render-assemble, so rendered_image_mapping is always empty for
+    them -- current_image must still show what IMAGE_ACQUISITION actually
+    put in the video (asset.originalUrl from GET .../media-plan), not just
+    sit at None forever. scene_01 has an explicit rendered_image_mapping
+    (an editor's manual pick takes priority); scene_02 has none, so it
+    falls back to the media-plan assignment."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seeded_cluster(db)
+    db.cluster_video_jobs.insert_one(
+        {
+            "cluster_id": "cluster-1",
+            "status": "SCRIPT_READY",
+            "vimo_project_id": "vimo-project-1",
+            "rendered_image_mapping": [
+                {"scene_id": "scene_01", "image_url": "https://manual.example/scene1.jpg"},
+            ],
+        }
+    )
+    client, pipeline = build_test_client(db)
+    script = {
+        "story_plan_id": "cluster-1",
+        "version": 1,
+        "language": "vi-VN",
+        "estimated_duration_seconds": 15,
+        "scenes": [
+            {
+                "scene_id": "scene_01",
+                "order": 1,
+                "narration": "Narration 1",
+                "headline": "Headline 1",
+                "subtitle": "Subtitle 1",
+                "fact_ids": ["fact_001"],
+                "target_duration_seconds": 5,
+                "visual_intent": {
+                    "type": "documentary_image",
+                    "subject": "Chủ thể 1",
+                    "keywords": ["keyword1"],
+                },
+            },
+            {
+                "scene_id": "scene_02",
+                "order": 2,
+                "narration": "Narration 2",
+                "headline": "Headline 2",
+                "subtitle": "Subtitle 2",
+                "fact_ids": ["fact_002"],
+                "target_duration_seconds": 5,
+                "visual_intent": {
+                    "type": "information_card",
+                    "subject": "Chủ thể 2",
+                    "keywords": ["keyword2"],
+                },
+            },
+        ],
+    }
+    monkeypatch.setattr(pipeline.vimo_client, "get_script", lambda project_id: script)
+    monkeypatch.setattr(
+        pipeline.vimo_client, "search_scene_images", lambda scenes: {"scenes": []}
+    )
+    monkeypatch.setattr(
+        pipeline.vimo_client,
+        "get_media_plan",
+        lambda project_id: {
+            "assignments": [
+                {
+                    "scene": {"sceneId": "scene_01"},
+                    "asset": {"originalUrl": "https://auto.example/scene1.jpg"},
+                },
+                {
+                    "scene": {"sceneId": "scene_02"},
+                    "asset": {"originalUrl": "https://auto.example/scene2.jpg"},
+                },
+            ]
+        },
+    )
+
+    response = client.get(
+        "/story-intelligence/clusters/cluster-1/video/images/candidates"
+    )
+
+    assert response.status_code == 200
+    scene1, scene2 = response.json()["scenes"]
+    # scene_01's explicit editor mapping wins over the media-plan fallback.
+    assert scene1["current_image"]["url"] == "https://manual.example/scene1.jpg"
+    # scene_02 has no editor mapping -- falls back to what vimo-ai actually
+    # assigned.
+    assert scene2["current_image"]["url"] == "https://auto.example/scene2.jpg"
 
 
 def test_get_image_candidates_caches_search_results(monkeypatch):
@@ -985,7 +1134,7 @@ def test_upload_youtube_publishes_and_marks_published(monkeypatch):
     )
     client, pipeline = build_test_client(db)
 
-    monkeypatch.setattr(tracing.threading, "Thread", _SyncThread)
+    monkeypatch.setattr(video_publish_service.threading, "Thread", _SyncThread)
     monkeypatch.setattr(
         pipeline.youtube_client,
         "publish",
@@ -1063,6 +1212,9 @@ def test_get_image_candidates_exposes_the_thumbnail_vimo_ai_picked(monkeypatch):
     monkeypatch.setattr(
         pipeline.vimo_client, "search_scene_images", lambda scenes: {"scenes": []}
     )
+    monkeypatch.setattr(
+        pipeline.vimo_client, "get_media_plan", lambda project_id: {"assignments": []}
+    )
 
     response = client.get(
         "/story-intelligence/clusters/cluster-1/video/images/candidates"
@@ -1100,6 +1252,72 @@ def test_thumbnail_info_reports_vimo_ais_thumbnail_image_url_as_the_thumbnail():
     assert info["thumbnail_url"] == "https://vimo.example/picked.jpg"
     assert info["image_url"] == "https://plan.example/0.jpg"
     assert info["image_id"] == "s:0"
+
+
+def test_upload_youtube_persists_yb_integrations_real_failure_detail(monkeypatch):
+    """Regression for 2026-10-20: every real UPLOAD_FAILED auto-publish slot
+    stored the exact same uninformative "status=UPLOAD_FAILED" string here
+    for weeks, discarding whatever detail yb-integration's job response
+    actually carried -- undiagnosable after the fact. The stored message
+    must include the rest of the job payload, not just its status."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seeded_cluster(db)
+    db.cluster_video_jobs.insert_one(
+        {
+            "cluster_id": "cluster-1",
+            "status": "VIDEO_READY",
+            "vimo_project_id": "vimo-project-1",
+            "video_uri": "/tmp/video.mp4",
+            "video_checksum": "abc123",
+            "video_file_size": 1024,
+            "duration_seconds": 15.0,
+            "script_snapshot": {
+                "scenes": [],
+                "thumbnail_text": None,
+                "thumbnail_image_id": None,
+                "thumbnail_image_url": None,
+            },
+        }
+    )
+    client, pipeline = build_test_client(db)
+    monkeypatch.setattr(video_publish_service.threading, "Thread", _SyncThread)
+    monkeypatch.setattr(
+        pipeline.vimo_client,
+        "get_video_project_output",
+        lambda project_id: {
+            "videoUri": "/tmp/video.mp4",
+            "contentHash": "abc123",
+            "fileSize": 1024,
+            "durationMs": 15000,
+        },
+    )
+    monkeypatch.setattr(
+        pipeline.vimo_client,
+        "get_script",
+        lambda project_id: {"scenes": []},
+    )
+    monkeypatch.setattr(
+        pipeline.youtube_client, "publish", lambda *args, **kwargs: "yb-job-1"
+    )
+    def _fake_poll_publication_job(job_id, on_update):
+        job = {"status": "UPLOAD_FAILED", "error": "quota exceeded for channel"}
+        on_update(job)
+        return job
+
+    monkeypatch.setattr(
+        pipeline.youtube_client, "poll_publication_job", _fake_poll_publication_job
+    )
+
+    response = client.post(
+        "/story-intelligence/clusters/cluster-1/video/upload-youtube"
+    )
+
+    assert response.status_code == 200
+    job = db.cluster_video_jobs.find_one({"cluster_id": "cluster-1"})
+    assert "quota exceeded for channel" in job["error_message"]
+    publication = db.cluster_publications.find_one({"cluster_id": "cluster-1"})
+    assert "quota exceeded for channel" in publication["last_error"]
 
 
 def test_thumbnail_info_is_all_none_when_nothing_is_recorded_or_resolvable():
@@ -1154,7 +1372,7 @@ def test_upload_youtube_refreshes_a_late_arriving_thumbnail_from_an_out_of_band_
         }
     )
     client, pipeline = build_test_client(db)
-    monkeypatch.setattr(tracing.threading, "Thread", _SyncThread)
+    monkeypatch.setattr(video_publish_service.threading, "Thread", _SyncThread)
     monkeypatch.setattr(
         pipeline.vimo_client,
         "get_video_project_output",

@@ -78,3 +78,6 @@ class ClusterRepository:
         )
         self.collection.create_index([("trend.level", 1), ("trend.score", -1)])
         self.collection.create_index([("category_id", 1), ("last_activity_at", -1)])
+        # Dashboard tiles scope by last_activity_at alone (no category) --
+        # none of the compound indexes above can serve a bare date range.
+        self.collection.create_index([("last_activity_at", -1)])

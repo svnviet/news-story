@@ -5,6 +5,7 @@ import type { ClusterDetail as ClusterDetailData } from '../types'
 import StatusBadge from '../components/StatusBadge'
 import ActionButton from '../components/ActionButton'
 import SourceItemPicker from '../components/SourceItemPicker'
+import { formatScore } from '../format'
 
 type LoadState =
   | { kind: 'loading' }
@@ -129,8 +130,8 @@ export default function LayerDetail() {
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <StatusBadge label={verification.review_required ? 'CẦN REVIEW' : 'OK'} tone={verification.review_required ? 'red' : 'green'} />
                 <span className="text-gray-500">
-                  {verification.member_count} bài · {verification.pair_count} cặp · avg {verification.average_pair_similarity.toFixed(2)} · min{' '}
-                  {verification.minimum_pair_similarity.toFixed(2)}
+                  {verification.member_count} bài · {verification.pair_count} cặp · avg {formatScore(verification.average_pair_similarity)} · min{' '}
+                  {formatScore(verification.minimum_pair_similarity)}
                 </span>
               </div>
               <ActionButton
@@ -159,7 +160,7 @@ export default function LayerDetail() {
                         {item.title_raw}
                       </a>
                       <p className="mt-1 text-xs text-gray-500">
-                        {item.source_id} · similarity {item.similarity_score.toFixed(2)}
+                        {item.source_id} · similarity {formatScore(item.similarity_score)}
                         {unsupported && <span className="ml-2 text-red-600">· không được hỗ trợ bởi bài nào khác</span>}
                       </p>
                     </div>

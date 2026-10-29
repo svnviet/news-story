@@ -55,6 +55,18 @@ class ClusterPublicationRepository:
             self.collection.find({"cluster_id": cluster_id}).sort("created_at", 1)
         )
 
+    def last_attempt_at(self, platform, destination_id):
+        """When reserve() last ran for this platform+channel, across every
+        status -- including "failed". A failed reserve still made a real
+        publish() call against the provider's API, so it counts the same
+        as a successful one for spacing out how often this channel is hit."""
+        platform = self._platform(platform)
+        doc = self.collection.find_one(
+            {"platform": platform, "destination_id": destination_id},
+            sort=[("created_at", -1)],
+        )
+        return doc["created_at"] if doc else None
+
     @staticmethod
     def _platform(platform):
         value = str(platform).strip().lower()

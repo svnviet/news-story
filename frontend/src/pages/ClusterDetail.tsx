@@ -6,6 +6,7 @@ import LayerCard from '../components/LayerCard'
 import ActionButton from '../components/ActionButton'
 import StatusBadge from '../components/StatusBadge'
 import VideoPipeline from '../components/VideoPipeline'
+import { formatScore } from '../format'
 
 type LoadState =
   | { kind: 'loading' }
@@ -123,7 +124,7 @@ export default function ClusterDetail() {
                 <Link to={`/clusters/${encodeURIComponent(flag.cluster_id)}`} className="font-medium text-gray-900 hover:underline">
                   {flag.cluster_id}
                 </Link>
-                <StatusBadge label={`score ${flag.score.toFixed(2)}`} tone="blue" />
+                <StatusBadge label={`score ${formatScore(flag.score)}`} tone="blue" />
                 {flag.reason_codes.map((code) => (
                   <StatusBadge key={code} label={code} tone="gray" />
                 ))}
@@ -148,7 +149,7 @@ export default function ClusterDetail() {
           title="Verification"
           badgeLabel={verification.review_required ? 'CẦN REVIEW' : 'OK'}
           badgeTone={verification.review_required ? 'red' : 'green'}
-          subtext={`Cohesion ${verification.average_pair_similarity.toFixed(2)} · ${verification.member_count} bài`}
+          subtext={`Cohesion ${formatScore(verification.average_pair_similarity)} · ${verification.member_count} bài`}
           code="pipeline/verification/worker.py · VerificationWorker"
           to={`/clusters/${cluster.cluster_id}/layer/verification`}
         />
@@ -260,7 +261,7 @@ export default function ClusterDetail() {
                 </p>
               </div>
               <div className="text-xs text-gray-500 md:text-right">
-                <div>Similarity {item.similarity_score.toFixed(2)}</div>
+                <div>Similarity {formatScore(item.similarity_score)}</div>
                 <div>{item.assignment_status}</div>
               </div>
             </div>

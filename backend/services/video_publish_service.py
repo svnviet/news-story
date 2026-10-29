@@ -9,9 +9,8 @@ which passes auto_approve=True to skip the human script-review pause)."""
 import hashlib
 import json
 import logging
+import threading
 import uuid
-
-from opentelemetry.trace import Status, StatusCode
 
 from pipeline.video import story_plan as story_plan_builder
 from pipeline.video.youtube_metadata import (
@@ -30,7 +29,6 @@ from repositories import (
 )
 from settings import Config
 from settings.exceptions import ClusterNotFound
-from tracing import get_tracer, start_traced_thread
 
 
 # Only templates promising more than a Shorts-length minimum (matches
@@ -46,7 +44,6 @@ from tracing import get_tracer, start_traced_thread
 LONG_FORM_MIN_SECONDS_THRESHOLD = 60
 
 log = logging.getLogger("story_api.video_publish")
-tracer = get_tracer(__name__)
 
 
 class VideoNotReady(Exception):
@@ -139,6 +136,41 @@ class VideoPublishService:
                 f'"{script_plan.get("template_id", template_id)}". Cần thêm '
                 "bài nguồn/fact hoặc chọn template ngắn hơn."
             )
+        # Deeper than the recommended_seconds check above: that's a raw
+        # word-count estimate, which a thin fact pool rephrased across many
+        # short sentences can clear on paper without the video having
+        # enough distinct, substantive content per question (see
+        # ScriptPlanner._evaluate_content_sufficiency). Only set for a
+        # qa_blocks template with content_sufficiency.required: true
+        # (e.g. qna-news.yaml) -- every other template leaves this None and
+        # is unaffected.
+        content_sufficiency = (script_plan or {}).get("content_sufficiency")
+        if content_sufficiency and not content_sufficiency["sufficient"]:
+            # Two independent reasons this can fail -- report whichever one
+            # actually applies instead of always blaming per-question depth,
+            # since a cluster can clear min_answerable_questions and still
+            # fail require_multiple_related_events (a single standalone
+            # cluster has no source_cluster_ids at all -- see
+            # ScriptPlanner._evaluate_content_sufficiency).
+            if (
+                content_sufficiency.get("require_multiple_related_events")
+                and content_sufficiency.get("related_event_count", 0) < 2
+            ):
+                raise ValueError(
+                    f"Cluster chỉ gồm {content_sufficiency['related_event_count']} sự kiện gốc, "
+                    f"chưa đủ để dựng template \"{script_plan.get('template_id', template_id)}\" "
+                    "(cần một cluster group đã merge từ ít nhất 2 cluster liên quan). "
+                    "Hãy duyệt một cluster group thay vì một cluster đơn lẻ."
+                )
+            deep_count = len(content_sufficiency["deep_answerable_questions"])
+            raise ValueError(
+                f"Cluster chỉ trả lời đủ sâu {deep_count}/"
+                f'{content_sufficiency["min_answerable_questions"]} câu hỏi '
+                f"cần thiết cho template \"{script_plan.get('template_id', template_id)}\" "
+                f'(mỗi câu hỏi cần tối thiểu {content_sufficiency["min_words_per_answerable_question"]} '
+                "từ nội dung thực, không tính câu hỏi chưa có lời giải). Cần thêm "
+                "bài nguồn/fact hoặc chọn template ngắn hơn."
+            )
         saved_selection = self.image_selections.get(cluster_id)
         manual_image_urls = (
             [item["image_url"] for item in saved_selection["selections"]]
@@ -148,7 +180,41 @@ class VideoPublishService:
         plan = story_plan_builder.build_story_plan(
             self.db, cluster, script_plan, manual_image_urls
         )
+        estimate = self._vimo_feasibility_estimate(plan["story_plan"])
+        if estimate and not estimate["feasible"]:
+            shortfall = estimate.get("shortfall_seconds")
+            raise ValueError(
+                "vimo-ai ước tính kịch bản chỉ đủ nội dung thực cho khoảng "
+                f'{estimate["achievable_duration_seconds"]:.0f}s'
+                + (f", thiếu khoảng {shortfall:.0f}s" if shortfall is not None else "")
+                + f' so với target_duration_seconds của template "'
+                f'{script_plan.get("template_id", template_id)}". Cần thêm '
+                "bài nguồn/fact hoặc chọn template ngắn hơn."
+            )
         return self.jobs.set_draft(cluster_id, plan, script_plan)
+
+    def _vimo_feasibility_estimate(self, story_plan):
+        """Best-effort pre-check against vimo-ai's POST
+        /v1/story-plans/estimate (stateless, no LLM/TTS call, no cost --
+        see docs/vimo-ai-integration-notes.md). feasible=False previews
+        the exact duration-match check vimo-ai's own SCRIPT_GENERATION/
+        validateScript() would otherwise fail on later, so this rejects
+        before wasting a real generation attempt. Never raises on its
+        own: an unreachable vimo-ai, or one that hasn't shipped this
+        endpoint yet, must not block the existing local checks above --
+        same fail-open precedent as
+        ScriptPlanner._effective_words_per_second. The local min_seconds/
+        content_sufficiency checks above stay the primary, always-on
+        gate; this is a secondary check layered on top of them."""
+        if not self.vimo_client:
+            return None
+        try:
+            return self.vimo_client.estimate_story_plan(story_plan)
+        except Exception:
+            log.warning(
+                "build_preview: vimo-ai story-plan estimate failed", exc_info=True
+            )
+            return None
 
     def submit(self, cluster_id, *, auto_approve=False):
         """Step 8: submit the StoryPlan to vimo-ai and start polling it in
@@ -180,29 +246,17 @@ class VideoPublishService:
         # below). `plan` itself (with resolution, when the template set
         # one) is still what gets stored as story_plan_preview via
         # set_generating, so render-assemble can read it back later.
-        with tracer.start_as_current_span("story.video_generation_request") as span:
-            span.set_attribute("story.id", cluster_id)
-            span.set_attribute("provider.name", "vimo-ai")
-            try:
-                created = self.vimo_client.create_video_project(
-                    {"story_plan": plan["story_plan"]},
-                    idempotency_key=f"story-intelligence:{cluster_id}:{story_generation_id}:{plan_hash}",
-                )
-            except Exception as exc:
-                span.record_exception(exc)
-                span.set_status(Status(StatusCode.ERROR, str(exc)))
-                raise
-            project_id = created["video_project_id"]
-            span.set_attribute("video.project_id", project_id)
-        job = self.jobs.set_generating(cluster_id, project_id, plan)
-        start_traced_thread(
-            self._run_poll,
-            cluster_id,
-            project_id,
-            job["video_generation_id"],
-            auto_approve,
-            daemon=True,
+        created = self.vimo_client.create_video_project(
+            {"story_plan": plan["story_plan"]},
+            idempotency_key=f"story-intelligence:{cluster_id}:{story_generation_id}:{plan_hash}",
         )
+        project_id = created["video_project_id"]
+        job = self.jobs.set_generating(cluster_id, project_id, plan)
+        threading.Thread(
+            target=self._run_poll,
+            args=(cluster_id, project_id, job["video_generation_id"], auto_approve),
+            daemon=True,
+        ).start()
         return job
 
     def _run_poll(
@@ -265,14 +319,11 @@ class VideoPublishService:
         vimo-ai's side (e.g. routes_video.py::retry_video's
         retry_video_project call) that this service didn't itself trigger,
         so there's no existing poll thread already covering it."""
-        start_traced_thread(
-            self._run_poll,
-            cluster_id,
-            project_id,
-            video_generation_id,
-            auto_approve,
+        threading.Thread(
+            target=self._run_poll,
+            args=(cluster_id, project_id, video_generation_id, auto_approve),
             daemon=True,
-        )
+        ).start()
 
     def approve_script(self, cluster_id):
         """Human-triggered approval -- mirrors routes_video.py::approve_script.
@@ -311,6 +362,29 @@ class VideoPublishService:
         if not job or not job.get("vimo_project_id"):
             raise VideoNotReady("Video project not found")
         return job["vimo_project_id"]
+
+    def _media_plan_image_by_scene(self, project_id):
+        """scene_id -> {"url": ...} for whatever image vimo-ai's own
+        IMAGE_ACQUISITION stage actually assigned to that scene (GET
+        /video-projects/:id/media-plan), read from asset.originalUrl --
+        the asset's public source-article/stock URL. NOT asset.storageUri,
+        which is a path on vimo-ai's own render machine (e.g.
+        "C:\\Users\\viet\\Vimo-ai\\artifacts\\images\\...") and is never
+        browser-servable. Confirmed live 2026-10-16 that originalUrl is
+        populated for every asset vimo-ai hands back, regardless of
+        provider. Empty before IMAGE_ACQUISITION has run for this project
+        (get_media_plan returns None) -- not an error, just nothing to
+        show yet."""
+        media_plan = self.vimo_client.get_media_plan(project_id)
+        if not media_plan:
+            return {}
+        by_scene = {}
+        for assignment in media_plan.get("assignments") or []:
+            scene_id = (assignment.get("scene") or {}).get("sceneId")
+            url = (assignment.get("asset") or {}).get("originalUrl")
+            if scene_id and url:
+                by_scene[scene_id] = {"url": url}
+        return by_scene
 
     def _cluster_image_pool(self, cluster_id):
         """Images already collected for this cluster from its own member
@@ -369,27 +443,32 @@ class VideoPublishService:
 
     def get_image_candidates(self, cluster_id):
         """Old vs. new candidate images per scene, for the "Tạo video chi
-        tiết" manual review page. current_image comes from
-        rendered_image_mapping -- the scene->image_url pairs actually
-        submitted by the *last successful render-assemble call*, recorded by
-        record_rendered_image_mapping. Deliberately NOT read from vimo-ai's
-        own media plan: MediaPlan.assets reports each image under
-        asset.storageUri, which is a local vimo-ai filesystem path, never
-        browser-servable, so it can never be shown here regardless of field-
-        name correctness. current_image is therefore None until render-
-        assemble has actually been called at least once for the current
-        script -- an editor's saved-but-not-yet-rendered draft (see
-        save_image_selection/ScriptImageMappingRepository) intentionally
-        doesn't show here until they submit it. candidates come from
-        vimo-ai's search-only image-search endpoint, independent of whatever
-        IMAGE_ACQUISITION already picked -- cached in image_candidates after
-        the first call per vimo_project_id so reopening/reloading this page
-        doesn't re-run (and re-cost) the same search every time; only
-        search_images ("Tìm ảnh", an explicit re-search) hits vimo-ai again
-        after that. keywords is the editable starting query the editor can
-        tweak and resend via search_images. cluster_images (see
-        _cluster_image_pool) is a third, cluster-wide pool -- not part of
-        this cache, always current."""
+        tiết" manual review page. current_image is, in priority order:
+        (1) rendered_image_mapping -- the scene->image_url pairs an editor
+        actually submitted via the *last successful render-assemble call*,
+        recorded by record_rendered_image_mapping; (2) vimo-ai's own media
+        plan (see _media_plan_image_by_scene) -- whatever image
+        IMAGE_ACQUISITION actually assigned to that scene, read from
+        asset.originalUrl (a public source-article/stock URL), never
+        asset.storageUri (a local path on vimo-ai's render machine, never
+        browser-servable). (2) is what shows for the vast majority of
+        clusters -- the auto-publish pipeline never calls render-assemble at
+        all, so only a cluster that went through manual image review and was
+        explicitly re-rendered ever has (1). current_image is None only when
+        neither exists yet (video hasn't reached IMAGE_ACQUISITION). Computed
+        fresh on every call, never part of the cache below -- cheap, and a
+        page loaded before IMAGE_ACQUISITION assigned anything must pick up
+        the real assignment on a later reload of the same vimo_project_id
+        rather than keep serving the None it saw the first time. candidates
+        come from vimo-ai's search-only image-search endpoint,
+        independent of whatever IMAGE_ACQUISITION already picked -- cached
+        in image_candidates after the first call per vimo_project_id so
+        reopening/reloading this page doesn't re-run (and re-cost) the same
+        search every time; only search_images ("Tìm ảnh", an explicit
+        re-search) hits vimo-ai again after that. keywords is the editable
+        starting query the editor can tweak and resend via search_images.
+        cluster_images (see _cluster_image_pool) is a third, cluster-wide
+        pool -- not part of this cache, always current."""
         job = self.jobs.get(cluster_id)
         if not job or not job.get("vimo_project_id"):
             raise VideoNotReady("Video project not found")
@@ -398,6 +477,7 @@ class VideoPublishService:
             mapping["scene_id"]: {"url": mapping["image_url"]}
             for mapping in (job.get("rendered_image_mapping") or [])
         }
+        assigned_by_scene = self._media_plan_image_by_scene(project_id)
         cluster_images = self._cluster_image_pool(cluster_id)
         cached = self.image_candidates.get(cluster_id, project_id)
         if cached:
@@ -406,66 +486,76 @@ class VideoPublishService:
                 "(cached_at=%s), no vimo-ai call",
                 cluster_id, project_id, cached.get("updated_at"),
             )
-            return {
-                "cluster_id": cluster_id,
-                "cluster_images": cluster_images,
-                "thumbnail": self._thumbnail_info(job),
-                "scenes": cached["scenes"],
+            scenes = cached["scenes"]
+        else:
+            log.info(
+                "image_candidates[cluster=%s project=%s]: no cache -- calling "
+                "vimo-ai search_scene_images",
+                cluster_id, project_id,
+            )
+            # Local-first, same reasoning/pattern as routes_video.py's
+            # get_generated_script: script_snapshot is already durably saved
+            # (record_script, called the moment SCRIPT_GENERATION first
+            # succeeds) -- calling vimo-ai live here is also actively wrong
+            # once a render-assemble has swapped vimo_project_id to its own
+            # returned id (see mark_retrying's vimo_project_id param): that
+            # id was never the one SCRIPT_GENERATION ran on, so
+            # get_script(project_id) 404s on it even though the script
+            # itself hasn't changed.
+            script = job.get("script_snapshot") or self.vimo_client.get_script(project_id)
+            if not script:
+                raise VideoNotReady("Generated script not ready")
+            search_result = self.vimo_client.search_scene_images(
+                [
+                    {
+                        "sceneId": scene["scene_id"],
+                        "imageDescription": self._default_scene_keywords(scene),
+                    }
+                    for scene in script["scenes"]
+                ]
+            )
+            candidates_by_scene = {
+                entry["sceneId"]: entry["images"] for entry in search_result["scenes"]
             }
-        log.info(
-            "image_candidates[cluster=%s project=%s]: no cache -- calling "
-            "vimo-ai search_scene_images",
-            cluster_id, project_id,
-        )
-        # Local-first, same reasoning/pattern as routes_video.py's
-        # get_generated_script: script_snapshot is already durably saved
-        # (record_script, called the moment SCRIPT_GENERATION first
-        # succeeds) -- calling vimo-ai live here is also actively wrong once
-        # a render-assemble has swapped vimo_project_id to its own returned
-        # id (see mark_retrying's vimo_project_id param): that id was never
-        # the one SCRIPT_GENERATION ran on, so get_script(project_id) 404s
-        # on it even though the script itself hasn't changed.
-        script = job.get("script_snapshot") or self.vimo_client.get_script(project_id)
-        if not script:
-            raise VideoNotReady("Generated script not ready")
-        search_result = self.vimo_client.search_scene_images(
-            [
-                {
-                    "sceneId": scene["scene_id"],
-                    "imageDescription": self._default_scene_keywords(scene),
-                }
-                for scene in script["scenes"]
-            ]
-        )
-        candidates_by_scene = {
-            entry["sceneId"]: entry["images"] for entry in search_result["scenes"]
-        }
-        result = {
-            "cluster_id": cluster_id,
-            "cluster_images": cluster_images,
-            "thumbnail": self._thumbnail_info(job),
-            "scenes": [
+            scenes = [
                 {
                     "scene_id": scene["scene_id"],
                     "headline": scene["headline"],
                     "narration": scene["narration"],
                     "keywords": self._default_scene_keywords(scene),
-                    "current_image": current_by_scene.get(scene["scene_id"]),
                     "candidates": [
                         self._serialize_candidate(image)
                         for image in candidates_by_scene.get(scene["scene_id"], [])
                     ],
                 }
                 for scene in script["scenes"]
+            ]
+            self.image_candidates.save(cluster_id, project_id, scenes)
+            log.info(
+                "image_candidates[cluster=%s project=%s]: fetched %d scene(s) from "
+                "vimo-ai and cached",
+                cluster_id, project_id, len(scenes),
+            )
+        return {
+            "cluster_id": cluster_id,
+            "cluster_images": cluster_images,
+            "thumbnail": self._thumbnail_info(job),
+            # current_image is deliberately computed here, outside the cache
+            # above (and never stored in it) -- unlike the search candidates,
+            # it's cheap to recompute and must never go stale: a page loaded
+            # before IMAGE_ACQUISITION assigned anything, then reloaded after,
+            # needs to pick up the now-available assignment on this same
+            # cached vimo_project_id, not keep serving the None it saw the
+            # first time.
+            "scenes": [
+                {
+                    **scene,
+                    "current_image": current_by_scene.get(scene["scene_id"])
+                    or assigned_by_scene.get(scene["scene_id"]),
+                }
+                for scene in scenes
             ],
         }
-        self.image_candidates.save(cluster_id, project_id, result["scenes"])
-        log.info(
-            "image_candidates[cluster=%s project=%s]: fetched %d scene(s) from "
-            "vimo-ai and cached",
-            cluster_id, project_id, len(result["scenes"]),
-        )
-        return result
 
     def search_images(self, cluster_id, keywords_by_scene: dict[str, str]):
         """Re-runs vimo-ai's search-only image-search endpoint with the
@@ -658,14 +748,11 @@ class VideoPublishService:
             ],
             job.get("video_generation_id"),
         )
-        start_traced_thread(
-            self._run_poll,
-            cluster_id,
-            new_project_id,
-            job.get("video_generation_id"),
-            False,
+        threading.Thread(
+            target=self._run_poll,
+            args=(cluster_id, new_project_id, job.get("video_generation_id"), False),
             daemon=True,
-        )
+        ).start()
         return {"job": self.jobs.get(cluster_id), "vimo": response, "rendered": True}
 
     def _approve(self, cluster_id, *, continue_inline):
@@ -694,14 +781,11 @@ class VideoPublishService:
                 cluster_id, project_id, video_generation_id, auto_approve=True
             )
         else:
-            start_traced_thread(
-                self._run_poll,
-                cluster_id,
-                project_id,
-                video_generation_id,
-                False,
+            threading.Thread(
+                target=self._run_poll,
+                args=(cluster_id, project_id, video_generation_id, False),
                 daemon=True,
-            )
+            ).start()
         return job
 
     # Platforms with an actual working upload integration. yb-integration
@@ -799,38 +883,31 @@ class VideoPublishService:
         self.jobs.mark_uploading(cluster_id)
 
         def run():
-            with tracer.start_as_current_span("story.publish") as span:
-                span.set_attribute("story.id", cluster_id)
-                span.set_attribute("provider.name", "youtube")
-                span.set_attribute("platform", platform)
-                try:
-                    job_id = self.youtube_client.publish(
-                        cluster_id,
-                        job["vimo_project_id"],
-                        headline,
-                        file_url,
-                        job.get("video_checksum"),
-                        job.get("video_file_size"),
-                        job.get("duration_seconds"),
-                        channel_id=channel_id,
-                        description=description,
-                        tags=tags,
-                        thumbnail_url=thumbnail_url_for(job),
-                    )
-                    self.jobs.link_upload_job(cluster_id, job_id)
-                    self.publications.mark_uploading(
-                        publication["publication_id"], job_id
-                    )
-                    span.set_attribute("job.id", str(job_id))
-                except Exception as exc:
-                    span.record_exception(exc)
-                    span.set_status(Status(StatusCode.ERROR, str(exc)))
-                    self.jobs.mark_upload_failed(cluster_id, str(exc))
-                    self.publications.mark_failed(publication["publication_id"], exc)
-                    return
+            try:
+                job_id = self.youtube_client.publish(
+                    cluster_id,
+                    job["vimo_project_id"],
+                    headline,
+                    file_url,
+                    job.get("video_checksum"),
+                    job.get("video_file_size"),
+                    job.get("duration_seconds"),
+                    channel_id=channel_id,
+                    description=description,
+                    tags=tags,
+                    thumbnail_url=thumbnail_url_for(job),
+                )
+                self.jobs.link_upload_job(cluster_id, job_id)
+                self.publications.mark_uploading(
+                    publication["publication_id"], job_id
+                )
+            except Exception as exc:
+                self.jobs.mark_upload_failed(cluster_id, str(exc))
+                self.publications.mark_failed(publication["publication_id"], exc)
+                return
             self._poll_upload(cluster_id, job_id, publication["publication_id"])
 
-        start_traced_thread(run, daemon=True)
+        threading.Thread(target=run, daemon=True).start()
         return job
 
     def _poll_upload(self, cluster_id, yb_job_id, publication_id=None):
@@ -854,11 +931,24 @@ class VideoPublishService:
                         public_url=youtube_url,
                     )
             else:
-                self.jobs.mark_upload_failed(cluster_id, f"status={result['status']}")
+                # Regression found 2026-10-20: every real UPLOAD_FAILED
+                # auto-publish slot for weeks stored the exact same
+                # uninformative "status=UPLOAD_FAILED" string here -- this
+                # discarded whatever detail yb-integration's job response
+                # actually carried (error/failure_reason/validation errors,
+                # exact field name unconfirmed without live access to
+                # yb-integration), leaving every real failure
+                # undiagnosable after the fact. Capture the whole response
+                # instead of guessing one field name, so whatever detail is
+                # there survives regardless of its key.
+                detail = {k: v for k, v in result.items() if k not in ("id",)}
+                error_message = (
+                    f"status={result['status']}: "
+                    f"{json.dumps(detail, ensure_ascii=False, default=str)}"
+                )
+                self.jobs.mark_upload_failed(cluster_id, error_message)
                 if publication_id:
-                    self.publications.mark_failed(
-                        publication_id, f"status={result['status']}"
-                    )
+                    self.publications.mark_failed(publication_id, error_message)
         except Exception as exc:
             self.jobs.mark_upload_failed(cluster_id, str(exc))
             if publication_id:
@@ -870,9 +960,11 @@ class VideoPublishService:
         generation. See resume_pending."""
         publication = self.publications.get(cluster_id, "youtube")
         publication_id = publication.get("publication_id") if publication else None
-        start_traced_thread(
-            self._poll_upload, cluster_id, yb_job_id, publication_id, daemon=True
-        )
+        threading.Thread(
+            target=self._poll_upload,
+            args=(cluster_id, yb_job_id, publication_id),
+            daemon=True,
+        ).start()
 
     def resume_pending(self):
         """Call once at startup (see api/app.py's lifespan). A job stuck in

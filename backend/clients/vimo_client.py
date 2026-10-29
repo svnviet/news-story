@@ -13,6 +13,8 @@ from .dto import (
     RenderAssembleRequest,
     RenderAssembleResponse,
     RetryStageResponse,
+    StoryPlan,
+    StoryPlanEstimateResponse,
     StructuredScript,
     VideoProjectOutput,
     VideoProjectStatus,
@@ -76,6 +78,24 @@ class VimoClient:
         return self.http.request_optional_json(
             "GET", "/v1/media/tts-settings", params={"words": words}
         )
+
+    def estimate_story_plan(self, story_plan: dict) -> dict:
+        """POST /v1/story-plans/estimate -- stateless feasibility check, no
+        LLM/TTS call, no VideoProject created, no cost (see
+        docs/vimo-ai-integration-notes.md). Body is the same StoryPlan
+        shape sent to create_video_project; a feasible=False response
+        previews the exact duration-match check vimo-ai's own
+        SCRIPT_GENERATION/validateScript() would otherwise fail on later,
+        so a caller can reject before paying for a real generation
+        attempt. Does NOT look at narrative_template -- a template only
+        reorganizes presentation, it can't manufacture missing evidence."""
+        payload = StoryPlan.model_validate(story_plan).model_dump(
+            mode="json", exclude_none=True
+        )
+        body = self.http.request_json(
+            "POST", "/v1/story-plans/estimate", json=payload
+        )
+        return StoryPlanEstimateResponse.model_validate(body).model_dump(mode="json")
 
     def create_video_project(self, request: dict, *, idempotency_key: str) -> dict:
         if not idempotency_key.strip():

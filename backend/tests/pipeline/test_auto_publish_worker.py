@@ -6,7 +6,7 @@ independent schedules can run concurrently (auto_publish_schedules), each
 owning one channel -- not per-category, since a channel doesn't need
 topical consistency within itself."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import mongomock
 from pipeline.auto_publish.worker import VN_TZ, AutoPublishWorker
@@ -255,6 +255,52 @@ def test_full_lifecycle_across_ticks(monkeypatch):
     assert pipeline.video_jobs.get("cluster-1")["status"] == "PUBLISHED"
 
 
+def test_upload_waits_for_the_minimum_gap_since_the_channels_last_attempt(
+    monkeypatch,
+):
+    from settings import Config
+
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seed_eligible_cluster(db)
+    _enable_publisher(db)
+    worker, pipeline = _build_worker(db, monkeypatch)
+    monkeypatch.setattr(Config, "AUTO_PUBLISH_MIN_UPLOAD_INTERVAL_SECONDS", 600)
+
+    # A previous upload attempt on this same channel 2 minutes ago -- well
+    # inside the 10-minute gate -- regardless of how it turned out.
+    worker.publications.reserve(
+        "some-other-cluster",
+        "youtube",
+        video_generation_id="video_prior",
+        destination_id="channel-1",
+    )
+    db.cluster_publications.update_one(
+        {"video_generation_id": "video_prior"},
+        {
+            "$set": {
+                "created_at": _NOW.astimezone(timezone.utc).replace(tzinfo=None)
+                - timedelta(minutes=2)
+            }
+        },
+    )
+
+    worker.run(now_vn=_NOW)  # generation started
+    worker.run(now_vn=_NOW)  # generating -> ready
+    third = worker.run(now_vn=_NOW)  # ready, but held by the gate
+
+    assert third["uploads_started"] == 0
+    slot = db.auto_publish_slots.find_one({})
+    assert slot["status"] == "ready"
+
+    # Past the 10-minute gate now -- the same tick proceeds normally.
+    monkeypatch.setattr(Config, "AUTO_PUBLISH_MIN_UPLOAD_INTERVAL_SECONDS", 60)
+    fourth = worker.run(now_vn=_NOW)
+    assert fourth["uploads_started"] == 1
+    slot = db.auto_publish_slots.find_one({})
+    assert slot["status"] == "uploading"
+
+
 def test_check_upload_renudges_the_upload_worker_while_job_is_still_ready(monkeypatch):
     """Regression for production incidents 2026-09-15 and 2026-09-16:
     publish()'s one-time POST /ops/jobs/{id}/run at job creation can lose
@@ -288,6 +334,42 @@ def test_check_upload_renudges_the_upload_worker_while_job_is_still_ready(monkey
     assert nudge_calls == ["yb-job-1"]
     slot = db.auto_publish_slots.find_one({})
     assert slot["status"] == "uploading"  # not stuck silently -- still being retried
+
+
+def test_check_upload_persists_yb_integrations_real_failure_detail(monkeypatch):
+    """Regression for 2026-10-20: this worker's own _check_upload has a
+    separate polling path from video_publish_service.py::_poll_upload (fixed
+    the same day) -- every real UPLOAD_FAILED auto-publish slot still stored
+    the exact same uninformative "status=UPLOAD_FAILED" string here,
+    discarding whatever detail yb-integration's job response actually
+    carried. The stored message (on the job, the publication, and the slot's
+    last_error) must include the rest of the job payload, not just status."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seed_eligible_cluster(db)
+    _enable_publisher(db)
+    worker, pipeline = _build_worker(db, monkeypatch)
+    monkeypatch.setattr(
+        pipeline.youtube_client,
+        "get_publication_job",
+        lambda job_id: {
+            "status": "UPLOAD_FAILED",
+            "id": job_id,
+            "error": "quota exceeded for channel @tin-360-pr",
+        },
+    )
+
+    worker.run(now_vn=_NOW)  # pending_selection -> generating
+    worker.run(now_vn=_NOW)  # generating -> ready
+    worker.run(now_vn=_NOW)  # ready -> uploading
+    worker.run(now_vn=_NOW)  # uploading -> failed
+
+    slot = db.auto_publish_slots.find_one({})
+    assert slot["status"] == "failed"
+    assert "quota exceeded for channel @tin-360-pr" in slot["last_error"]
+
+    job = db.cluster_video_jobs.find_one({"cluster_id": "cluster-1"})
+    assert "quota exceeded for channel @tin-360-pr" in job["error_message"]
 
 
 def test_check_generation_approves_from_media_ready_not_just_script_ready(monkeypatch):
@@ -513,6 +595,38 @@ def test_generation_is_skipped_for_a_slot_time_already_passed_today(monkeypatch)
     # not resurrect it into generating.
     second = worker.run(now_vn=_NOW)
     assert second["generation_started"] == 0
+    assert db.auto_publish_slots.find_one({})["status"] == "missed"
+
+
+def test_generation_proceeds_within_the_missed_grace_period(monkeypatch):
+    """MISSED_GRACE_PERIOD (10 min) absorbs a brief in-process restart
+    landing right at a slot's deadline -- a slot only 5 minutes past its
+    own clock time must still be allowed to start, not marked missed."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seed_eligible_cluster(db)
+    _enable_publisher(db, slot_time="08:55")  # _NOW is 09:00 -- 5 min past
+    worker, _pipeline = _build_worker(db, monkeypatch)
+
+    counters = worker.run(now_vn=_NOW)
+
+    assert counters["generation_started"] == 1
+    assert db.auto_publish_slots.find_one({})["status"] != "missed"
+
+
+def test_generation_is_still_skipped_well_beyond_the_missed_grace_period(monkeypatch):
+    """The grace period is bounded -- a slot 15 minutes past its own clock
+    time (beyond MISSED_GRACE_PERIOD) must still be marked missed, same as
+    before this grace period existed."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seed_eligible_cluster(db)
+    _enable_publisher(db, slot_time="08:45")  # _NOW is 09:00 -- 15 min past
+    worker, _pipeline = _build_worker(db, monkeypatch)
+
+    counters = worker.run(now_vn=_NOW)
+
+    assert counters["generation_started"] == 0
     assert db.auto_publish_slots.find_one({})["status"] == "missed"
 
 

@@ -4,6 +4,7 @@ import { ApiError, approveClusterGroup, getClusterGroup, rejectClusterGroup } fr
 import type { ClusterGroup, ClusterGroupStatus, ClusterGroupType } from '../types'
 import ActionButton from '../components/ActionButton'
 import StatusBadge from '../components/StatusBadge'
+import { formatScore } from '../format'
 
 type LoadState =
   | { kind: 'loading' }
@@ -133,7 +134,7 @@ export default function ClusterGroupDetail() {
                     <StatusBadge label="Seed" tone="gray" />
                   ) : match ? (
                     <>
-                      <StatusBadge label={`score ${match.score.toFixed(2)}`} tone="blue" />
+                      <StatusBadge label={`score ${formatScore(match.score)}`} tone="blue" />
                       {match.reason_codes.map((code) => (
                         <StatusBadge key={code} label={code} tone="gray" />
                       ))}

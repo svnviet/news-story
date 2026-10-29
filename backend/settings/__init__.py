@@ -112,6 +112,25 @@ class Config:
     # count / words-per-second) divided by this before use -- the raw
     # word-count estimate consistently runs longer than vimo-ai's actual
     # rendered video, so a value > 1 here shortens the estimate.
+    #
+    # NOTE 2026-10-20: a real dense cluster (ffbc9f67-...,
+    # facts_word_count=9548, extended-news/qa_blocks) computed
+    # recommended_seconds=1537s at this 1.3 factor, but vimo-ai's own
+    # /v1/story-plans/estimate formula (achievable_word_count =
+    # facts_word_count*0.4, see docs/vimo-ai-integration-notes.md) only
+    # supports ~849s of real narration for that same content at the
+    # corrected TARGET_WPM (pipeline/video/story_plan.py, now 300 since
+    # vimo-ai raised its target_wpm ceiling) -- a ~1.8x overshoot at the
+    # time this was measured. Tried bumping this to 2.6 to match, but it's
+    # a GLOBAL
+    # factor applied to every template (short/long/extended/qna-news alike)
+    # -- doubling it broke 13 previously-passing
+    # tests/pipeline/test_auto_publish_worker.py tests whose short/long-news
+    # fixtures were already correctly calibrated at 1.3, so a single global
+    # bump isn't safe. Left at 1.3 pending a template-scoped (or
+    # content-volume-scoped) correction instead of a blanket one -- see
+    # TARGET_WPM's own comment for the qa_blocks-specific data this
+    # discovery came from.
     SCRIPT_DURATION_COMPRESSION_FACTOR = float(
         os.environ.get("SCRIPT_DURATION_COMPRESSION_FACTOR", default="1.3")
     )
@@ -123,6 +142,19 @@ class Config:
     AUTO_PUBLISH_INTERVAL_SECONDS = int(
         os.environ.get("AUTO_PUBLISH_INTERVAL_SECONDS", default="300")
     )
+    # Minimum gap between successive real YouTube upload attempts on the
+    # same channel. worker.py's _maybe_upload holds a "ready" slot rather
+    # than starting its upload when the channel's last attempt (reserve(),
+    # regardless of outcome -- even a failed one still hit the provider
+    # API) was more recent than this. Exists because a burst of
+    # back-to-back upload/retry calls in a short window is a plausible
+    # trigger for YouTube flagging the channel's OAuth grant as abuse and
+    # revoking it (observed in production 2026-10-14/15: 5-7 retries within
+    # minutes of each other on '@tin-360-pr', credentials revoked
+    # throughout). 600s (10 min) per user instruction.
+    AUTO_PUBLISH_MIN_UPLOAD_INTERVAL_SECONDS = int(
+        os.environ.get("AUTO_PUBLISH_MIN_UPLOAD_INTERVAL_SECONDS", default="600")
+    )
     # How often api/app.py runs one GroupProposalWorker.run() tick,
     # in-process -- same "runs automatically as soon as story-api starts"
     # model as STORY_PIPELINE_INTERVAL_SECONDS above. Much longer than
@@ -132,6 +164,14 @@ class Config:
     # own grow/shrink re-check).
     GROUP_PROPOSAL_INTERVAL_SECONDS = int(
         os.environ.get("GROUP_PROPOSAL_INTERVAL_SECONDS", default="1800")
+    )
+    # policy/ cycle (new government documents -> briefs, article links,
+    # per-document cluster groups, "Chính sách" cluster classification).
+    POLICY_WORKER_ENABLED = os.environ.get(
+        "POLICY_WORKER_ENABLED", "true"
+    ).strip().lower() in {"1", "true", "yes"}
+    POLICY_WORKER_INTERVAL_SECONDS = int(
+        os.environ.get("POLICY_WORKER_INTERVAL_SECONDS", default="3600")
     )
     GOOGLE_TRENDS_ENABLED = os.environ.get(
         "GOOGLE_TRENDS_ENABLED", "true"
@@ -143,16 +183,6 @@ class Config:
     GOOGLE_TRENDS_TIMEOUT_SECONDS = float(
         os.environ.get("GOOGLE_TRENDS_TIMEOUT_SECONDS", "20")
     )
-    # OpenTelemetry tracing -- see tracing.py. OTEL_EXPORTER_OTLP_ENDPOINT
-    # empty (the default) is how tracing stays off: init_tracing() no-ops
-    # rather than pointing at a guessed default collector, so nothing here
-    # is a hardcoded endpoint/credential -- both must be supplied by the
-    # deployment environment.
-    OTEL_SERVICE_NAME = os.environ.get("OTEL_SERVICE_NAME", default="story-api")
-    OTEL_EXPORTER_OTLP_ENDPOINT = os.environ.get(
-        "OTEL_EXPORTER_OTLP_ENDPOINT", default=""
-    )
-    OTEL_TOKEN = os.environ.get("OTEL_TOKEN", default="")
     APP_ENV = os.environ.get("APP_ENV", default="production")
     LOG_LEVEL = logging.DEBUG
     LOG_FORMAT = "('%(asctime)s - %(levelname)s - %(message)s')"

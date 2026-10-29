@@ -76,7 +76,19 @@ class ClusterGroupRepository:
             query["group_type"] = self._group_type_query(group_type)
         return self.collection.find_one(query)
 
+    def find_by_policy_document(self, document_number):
+        """The live (non-rejected) group tracking one government document,
+        group_type "policy" -- one per document_number by construction."""
+        return self.collection.find_one(
+            {
+                "group_type": "policy",
+                "policy_document_number": document_number,
+                "status": {"$ne": "rejected"},
+            }
+        )
+
     def ensure_indexes(self):
         self.collection.create_index("group_id", unique=True)
+        self.collection.create_index("policy_document_number", sparse=True)
         self.collection.create_index("status")
         self.collection.create_index("member_cluster_ids")

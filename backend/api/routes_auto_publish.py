@@ -63,6 +63,9 @@ class ScheduleItemRequest(BaseModel):
     # None means "any category" (previous, still-default behavior) -- see
     # selector.py's find_eligible_cluster.
     category_id: str | None = None
+    # Editorial cluster-category (cluster_categories, e.g. "chinh-sach"):
+    # picks only clusters filed under it. Independent of category_id.
+    cluster_category_id: str | None = None
 
 
 class ScheduleRequest(BaseModel):
@@ -77,6 +80,7 @@ class ScheduleRequest(BaseModel):
         schedules: AutoPublishScheduleRepository | None = None,
         *,
         schedule_id: str | None = None,
+        cluster_categories=None,
     ) -> None:
         self.platform = self.platform.strip().lower()
         if not self.platform:
@@ -108,6 +112,12 @@ class ScheduleRequest(BaseModel):
                 raise HTTPException(
                     422, f"Unknown category {item.category_id!r}"
                 )
+            if item.cluster_category_id and cluster_categories is not None and not cluster_categories.find_one(
+                {"category_id": item.cluster_category_id}
+            ):
+                raise HTTPException(
+                    422, f"Unknown cluster category {item.cluster_category_id!r}"
+                )
 
 
 def create_auto_publish_router(db, *, wakeup: asyncio.Event | None = None) -> APIRouter:
@@ -123,7 +133,7 @@ def create_auto_publish_router(db, *, wakeup: asyncio.Event | None = None) -> AP
 
     @router.post("/story-intelligence/auto-publish/schedules")
     def create_schedule(body: ScheduleRequest):
-        body.validate_items(schedules, schedule_id=None)
+        body.validate_items(schedules, schedule_id=None, cluster_categories=db.cluster_categories)
         return MongoJSONResponse(schedules.create(body.model_dump()))
 
     @router.get("/story-intelligence/auto-publish/schedules/{schedule_id}")
@@ -137,7 +147,7 @@ def create_auto_publish_router(db, *, wakeup: asyncio.Event | None = None) -> AP
     def update_schedule(schedule_id: str, body: ScheduleRequest):
         if not schedules.get(schedule_id):
             raise HTTPException(404, f"Schedule {schedule_id!r} not found")
-        body.validate_items(schedules, schedule_id=schedule_id)
+        body.validate_items(schedules, schedule_id=schedule_id, cluster_categories=db.cluster_categories)
         return MongoJSONResponse(schedules.update(schedule_id, body.model_dump()))
 
     @router.delete("/story-intelligence/auto-publish/schedules/{schedule_id}")

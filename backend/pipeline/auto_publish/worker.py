@@ -38,9 +38,6 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-from opentelemetry import context as otel_context
-from opentelemetry.trace import Status, StatusCode
-
 from pipeline.video import story_plan as story_plan_builder
 from pipeline.video.youtube_metadata import (
     build_youtube_metadata,
@@ -55,18 +52,36 @@ from repositories import (
     ClusterPublicationRepository,
 )
 from settings import Config
-from tracing import get_tracer
 
 from .selector import find_eligible_cluster
 
+# An editorial cluster-category slot (e.g. policy explainers) is not tied to
+# today's news: a policy stays worth a video for weeks, and clusters
+# that already have a video are excluded anyway, so a wider window cannot
+# cause a re-publish.
+POLICY_LOOKBACK_DAYS = 30
+
 VN_TZ = timezone(timedelta(hours=7))
-tracer = get_tracer(__name__)
 
 # How far ahead of a slot's clock time generation is allowed to start.
 # Generation (script -> images -> TTS -> render) isn't instant; slots
 # further out than this are left alone so the same slot isn't claimed
 # hours early on every tick.
 LEAD_TIME = timedelta(hours=2)
+
+# A brief in-process restart (deploy, crash-and-recover, or a developer
+# restarting story-api) must not instantly doom a slot that was otherwise
+# on track -- this worker runs in-process (services/auto_publish_worker_loop
+# .py), so it has zero coverage while the process is down, with no catch-up
+# once a slot is marked "missed" (terminal, by design -- see
+# _select_and_start's own comment on why "catching up" late is unwanted).
+# Confirmed 2026-10-20: 3 real slots were marked "missed" with zero
+# selection attempts purely from repeated short restarts during testing,
+# each probably well under this grace window on its own. This only
+# protects against a brief gap landing right at a slot's deadline -- a
+# sustained outage spanning the whole LEAD_TIME window still needs real
+# infra investigation, this can't catch that case.
+MISSED_GRACE_PERIOD = timedelta(minutes=10)
 
 
 class AutoPublishWorker:
@@ -112,41 +127,21 @@ class AutoPublishWorker:
                         min_articles=item.get("min_articles", 4),
                         min_images=item.get("min_images", 4),
                         category_id=item.get("category_id"),
+                        cluster_category_id=item.get("cluster_category_id"),
                     )
                 )
                 counters["slots_ensured"] += 1
 
-        # ThreadPoolExecutor.submit()/map() do NOT carry the calling
-        # thread's contextvars into the worker thread (unlike
-        # asyncio.to_thread, which does) -- without explicitly attaching
-        # it, any span started inside process() would come up parentless
-        # even when run() itself was called from within an active trace.
-        caller_context = otel_context.get_current()
-
         def process(slot):
-            token = otel_context.attach(caller_context)
             try:
-                with tracer.start_as_current_span("job.auto_publish_slot") as span:
-                    span.set_attribute("job.id", str(slot["_id"]))
-                    span.set_attribute("queue.name", "auto_publish_slots")
-                    span.set_attribute("slot.status", slot.get("status") or "")
-                    if slot.get("schedule_id"):
-                        span.set_attribute("schedule.id", str(slot["schedule_id"]))
-                    if slot.get("cluster_id"):
-                        span.set_attribute("story.id", str(slot["cluster_id"]))
-                    try:
-                        self._advance_slot(slot, now_vn, counters, counters_lock)
-                    except Exception as exc:
-                        with counters_lock:
-                            counters["errors"] += 1
-                        self.slots.update(
-                            slot["_id"],
-                            {"last_error": f"{type(exc).__name__}: {exc}"},
-                        )
-                        span.record_exception(exc)
-                        span.set_status(Status(StatusCode.ERROR, str(exc)))
-            finally:
-                otel_context.detach(token)
+                self._advance_slot(slot, now_vn, counters, counters_lock)
+            except Exception as exc:
+                with counters_lock:
+                    counters["errors"] += 1
+                self.slots.update(
+                    slot["_id"],
+                    {"last_error": f"{type(exc).__name__}: {exc}"},
+                )
 
         # A slow/stuck slot must not hold up another slot's own progress --
         # each work item is an independent slot, so they're safe to fan out
@@ -191,15 +186,18 @@ class AutoPublishWorker:
         # AutoPublishSlotRepository.request_run_now) bypasses every
         # clock-time gate so the flow can be exercised on demand.
         run_now = bool(slot.get("run_now"))
-        if now_vn > slot_at and not run_now:
+        if now_vn > slot_at + MISSED_GRACE_PERIOD and not run_now:
             # A schedule enabled (or a slot first created) after its own
             # clock time has already passed today must not "catch up" by
             # generating/publishing for it late -- e.g. enabling a schedule
             # at 18:00 with slots at 08:00/12:00/15:00 used to immediately
             # fire all three at once, since the only existing guard
             # (LEAD_TIME below) only ever blocked starting *too early*, never
-            # too late. Mark it missed instead of silently leaving it in
-            # pending_selection, which would otherwise sit there being
+            # too late. MISSED_GRACE_PERIOD (see its own comment) only
+            # absorbs a brief in-process restart landing right at the
+            # deadline -- still "too late" well before anyone would call
+            # this catching up. Mark it missed instead of silently leaving
+            # it in pending_selection, which would otherwise sit there being
             # re-checked (and re-skipped) every tick for the rest of the day
             # while showing a misleading "Đang chọn tin" status in the UI.
             self.slots.update(
@@ -244,11 +242,13 @@ class AutoPublishWorker:
             # regardless (has_video_job/already_publishing below), so this
             # only ever surfaces yesterday's clusters nothing has touched
             # yet -- never a re-publish.
-            since=(now_vn - timedelta(days=1)).replace(
-                hour=0, minute=0, second=0, microsecond=0
-            ),
+            since=(
+                now_vn
+                - timedelta(days=POLICY_LOOKBACK_DAYS if slot.get("cluster_category_id") else 1)
+            ).replace(hour=0, minute=0, second=0, microsecond=0),
             platform=slot["platform"],
             category_id=slot.get("category_id"),
+            cluster_category_id=slot.get("cluster_category_id"),
         )
         if not cluster_id:
             revert()
@@ -263,17 +263,9 @@ class AutoPublishWorker:
             self.slots.add_tried_cluster(slot["_id"], cluster_id)
             revert()
             return
-        with tracer.start_as_current_span("story.script_generation") as span:
-            span.set_attribute("story.id", cluster_id)
-            span.set_attribute("template.id", slot.get("template_id") or "short-news")
-            script_plan = self.pipeline.script_planner.generate(
-                fact_sheet, template_id=slot.get("template_id") or "short-news"
-            )
-            span.set_attribute("script.status", script_plan.get("status") or "")
-            span.set_attribute(
-                "script.recommended_seconds",
-                (script_plan.get("duration") or {}).get("recommended_seconds") or 0,
-            )
+        script_plan = self.pipeline.script_planner.generate(
+            fact_sheet, template_id=slot.get("template_id") or "short-news"
+        )
         recommended_seconds = (script_plan.get("duration") or {}).get(
             "recommended_seconds"
         ) or 0
@@ -298,26 +290,20 @@ class AutoPublishWorker:
                 plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False
             ).encode("utf-8")
         ).hexdigest()[:16]
-        with tracer.start_as_current_span("story.video_generation_request") as span:
-            span.set_attribute("story.id", cluster_id)
-            span.set_attribute("provider.name", "vimo-ai")
-            try:
-                # vimo-ai's create-video-project endpoint rejects an
-                # unrecognized "resolution" key outright (400
-                # UNRECOGNIZED_KEYS) -- resolution only applies at the
-                # render step. `plan` itself (with resolution, when the
-                # template set one) is still what gets stored as
-                # story_plan_preview via set_generating below.
-                created = self.vimo_client.create_video_project(
-                    {"story_plan": plan["story_plan"]},
-                    idempotency_key=f"story-intelligence:auto:{cluster_id}:{job['story_generation_id']}:{plan_hash}",
-                )
-            except Exception as exc:
-                span.record_exception(exc)
-                span.set_status(Status(StatusCode.ERROR, str(exc)))
-                revert()
-                raise
-            span.set_attribute("video.project_id", created["video_project_id"])
+        try:
+            # vimo-ai's create-video-project endpoint rejects an
+            # unrecognized "resolution" key outright (400
+            # UNRECOGNIZED_KEYS) -- resolution only applies at the
+            # render step. `plan` itself (with resolution, when the
+            # template set one) is still what gets stored as
+            # story_plan_preview via set_generating below.
+            created = self.vimo_client.create_video_project(
+                {"story_plan": plan["story_plan"]},
+                idempotency_key=f"story-intelligence:auto:{cluster_id}:{job['story_generation_id']}:{plan_hash}",
+            )
+        except Exception:
+            revert()
+            raise
         self.jobs.set_generating(cluster_id, created["video_project_id"], plan)
         self.slots.update(
             slot["_id"], {"cluster_id": cluster_id, "status": "generating"}
@@ -394,6 +380,17 @@ class AutoPublishWorker:
     def _maybe_upload(self, slot, now_vn, slot_at, counters, counters_lock):
         if now_vn < slot_at and not slot.get("run_now"):
             return  # video's ready early -- hold until the configured clock time
+        last_attempt_at = self.publications.last_attempt_at(
+            slot["platform"], slot.get("channel_id")
+        )
+        if last_attempt_at and last_attempt_at.tzinfo is None:
+            last_attempt_at = last_attempt_at.replace(tzinfo=timezone.utc)
+        if (
+            last_attempt_at
+            and now_vn - last_attempt_at
+            < timedelta(seconds=Config.AUTO_PUBLISH_MIN_UPLOAD_INTERVAL_SECONDS)
+        ):
+            return  # too soon after this channel's last upload attempt -- retried next tick
         claimed = self.slots.claim(
             slot["_id"], from_status="ready", to_status="uploading"
         )
@@ -440,35 +437,28 @@ class AutoPublishWorker:
         # non-YouTube integration exists yet; scheduling is platform-aware
         # ahead of there being anywhere else to actually publish to.
 
-        with tracer.start_as_current_span("story.publish") as span:
-            span.set_attribute("story.id", cluster_id)
-            span.set_attribute("provider.name", "youtube")
-            span.set_attribute("platform", slot["platform"])
-            try:
-                yb_job_id = self.youtube_client.publish(
-                    cluster_id,
-                    job["vimo_project_id"],
-                    headline,
-                    file_url,
-                    job.get("video_checksum"),
-                    job.get("video_file_size"),
-                    job.get("duration_seconds"),
-                    channel_id=slot.get("channel_id"),
-                    description=description,
-                    tags=tags,
-                    thumbnail_url=thumbnail_url_for(job),
-                )
-            except Exception as exc:
-                span.record_exception(exc)
-                span.set_status(Status(StatusCode.ERROR, str(exc)))
-                self.publications.mark_failed(
-                    publication["publication_id"], "YouTube publish request failed"
-                )
-                self.slots.claim(
-                    slot["_id"], from_status="uploading", to_status="ready"
-                )
-                raise
-            span.set_attribute("job.id", str(yb_job_id))
+        try:
+            yb_job_id = self.youtube_client.publish(
+                cluster_id,
+                job["vimo_project_id"],
+                headline,
+                file_url,
+                job.get("video_checksum"),
+                job.get("video_file_size"),
+                job.get("duration_seconds"),
+                channel_id=slot.get("channel_id"),
+                description=description,
+                tags=tags,
+                thumbnail_url=thumbnail_url_for(job),
+            )
+        except Exception:
+            self.publications.mark_failed(
+                publication["publication_id"], "YouTube publish request failed"
+            )
+            self.slots.claim(
+                slot["_id"], from_status="uploading", to_status="ready"
+            )
+            raise
         self.jobs.mark_uploading(cluster_id)
         self.jobs.link_upload_job(cluster_id, yb_job_id)
         self.publications.mark_uploading(publication["publication_id"], yb_job_id)
@@ -511,14 +501,25 @@ class AutoPublishWorker:
             )
             self._bump(counters, "published", counters_lock)
         elif pub_job["status"] in self.youtube_client.FAILED_STATUSES:
-            self.jobs.mark_upload_failed(cluster_id, f"status={pub_job['status']}")
+            # Same regression as video_publish_service.py::_poll_upload (fixed
+            # 2026-10-20) but in this worker's own separate upload-polling
+            # path -- _check_upload never went through that fix, so every
+            # auto-publish UPLOAD_FAILED slot kept storing the same
+            # uninformative "status=UPLOAD_FAILED" with yb-integration's
+            # actual failure detail discarded. Capture the whole response.
+            detail = {k: v for k, v in pub_job.items() if k != "id"}
+            error_message = (
+                f"status={pub_job['status']}: "
+                f"{json.dumps(detail, ensure_ascii=False, default=str)}"
+            )
+            self.jobs.mark_upload_failed(cluster_id, error_message)
             publication = self.publications.get(cluster_id, "youtube")
             if publication:
                 self.publications.mark_failed(
-                    publication["publication_id"], f"status={pub_job['status']}"
+                    publication["publication_id"], error_message
                 )
             self.slots.update(
                 slot["_id"],
-                {"status": "failed", "last_error": f"status={pub_job['status']}"},
+                {"status": "failed", "last_error": error_message},
             )
         # else: still uploading/processing -- checked again next tick.

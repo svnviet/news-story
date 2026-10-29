@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router-dom'
 import Dashboard from './pages/Dashboard'
 import ClusterDetail from './pages/ClusterDetail'
+import ClusterCategoryPage from './pages/ClusterCategoryPage'
 import ClusterGroups from './pages/ClusterGroups'
 import ClusterGroupDetail from './pages/ClusterGroupDetail'
 import LayerDetail from './pages/LayerDetail'
@@ -15,15 +16,18 @@ import GoogleTrendsReview from './pages/GoogleTrendsReview'
 import ImageMapping from './pages/ImageMapping'
 import FactSelection from './pages/FactSelection'
 import StoryStructureReview from './pages/StoryStructureReview'
+import SystemStats from './pages/SystemStats'
 
 export default function App() {
   return (
     <Routes>
       <Route path="/" element={<Dashboard />} />
+      <Route path="/system-stats" element={<SystemStats />} />
       <Route path="/auto-publish" element={<AutoPublishSettings />} />
       <Route path="/auto-publish/schedules/new" element={<AutoPublishScheduleCreate />} />
       <Route path="/auto-publish/schedules/:scheduleId" element={<AutoPublishScheduleDetail />} />
       <Route path="/jobs" element={<JobsList />} />
+      <Route path="/cluster-categories/:categoryId" element={<ClusterCategoryPage />} />
       <Route path="/cluster-groups" element={<ClusterGroups />} />
       <Route path="/cluster-groups/:groupId" element={<ClusterGroupDetail />} />
       <Route path="/jobs/:queue/:jobId" element={<JobDetail />} />

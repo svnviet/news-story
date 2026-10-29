@@ -96,3 +96,51 @@ def test_cluster_image_pool_for_an_unknown_cluster_id_falls_back_to_itself():
     service = VideoPublishService(_pipeline(db), db)
 
     assert service._cluster_image_pool("ghost") == []
+
+
+def test_vimo_feasibility_estimate_is_none_when_no_vimo_client_is_configured():
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    service = VideoPublishService(_pipeline(db), db)  # vimo_client=None
+
+    assert service._vimo_feasibility_estimate({"story_plan_id": "cluster-1"}) is None
+
+
+def test_vimo_feasibility_estimate_returns_the_estimate_when_a_vimo_client_is_set():
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    pipeline = _pipeline(db)
+    pipeline.vimo_client = SimpleNamespace(
+        estimate_story_plan=lambda story_plan: {
+            "feasible": False,
+            "achievable_duration_seconds": 120,
+            "shortfall_seconds": 480,
+        }
+    )
+    service = VideoPublishService(pipeline, db)
+
+    estimate = service._vimo_feasibility_estimate({"story_plan_id": "cluster-1"})
+
+    assert estimate == {
+        "feasible": False,
+        "achievable_duration_seconds": 120,
+        "shortfall_seconds": 480,
+    }
+
+
+def test_vimo_feasibility_estimate_fails_open_when_the_vimo_client_raises():
+    # An unreachable/misconfigured vimo-ai, or one that hasn't shipped
+    # POST /v1/story-plans/estimate yet, must not block build_preview's
+    # existing local checks -- same fail-open precedent as
+    # ScriptPlanner._effective_words_per_second.
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    pipeline = _pipeline(db)
+
+    def _boom(story_plan):
+        raise ConnectionError("vimo-ai unreachable")
+
+    pipeline.vimo_client = SimpleNamespace(estimate_story_plan=_boom)
+    service = VideoPublishService(pipeline, db)
+
+    assert service._vimo_feasibility_estimate({"story_plan_id": "cluster-1"}) is None

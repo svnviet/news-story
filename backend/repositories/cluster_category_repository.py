@@ -1,0 +1,99 @@
+from datetime import datetime, timezone
+
+# Editorial groupings of clusters (menus like "Chính sách"), deliberately
+# separate from story_clusters.category_id (the topical category the
+# pipeline assigns): a cluster can sit in several of these at once and
+# assigning one never touches category_id. "chinh-sach" is the first.
+DEFAULT_CLUSTER_CATEGORIES = (
+    {"category_id": "chinh-sach", "name": "Chính sách", "position": 1},
+)
+
+
+class ClusterCategoryRepository:
+    """The cluster-category catalogue itself: one row per menu."""
+
+    def __init__(self, db):
+        self.collection = db.cluster_categories
+
+    def get(self, category_id):
+        return self.collection.find_one({"category_id": category_id})
+
+    def list(self):
+        return list(self.collection.find({}).sort("position", 1))
+
+    def ensure_indexes(self):
+        self.collection.create_index("category_id", unique=True)
+        for default in DEFAULT_CLUSTER_CATEGORIES:
+            self.collection.update_one(
+                {"category_id": default["category_id"]},
+                {
+                    "$setOnInsert": {
+                        **default,
+                        "created_at": datetime.now(timezone.utc),
+                    }
+                },
+                upsert=True,
+            )
+
+
+class ClusterCategoryMapRepository:
+    """Many-to-many map: one row per (cluster, cluster-category) pair, so a
+    cluster can belong to several categories independently of each other and
+    of story_clusters.category_id."""
+
+    def __init__(self, db):
+        self.collection = db.cluster_category_map
+
+    def assign(self, cluster_id, category_id, assigned_by=None, meta=None):
+        """Idempotent: assigning a pair that already exists keeps the
+        original assigned_at/assigned_by."""
+        self.collection.update_one(
+            {"cluster_id": cluster_id, "category_id": category_id},
+            {
+                "$setOnInsert": {
+                    "cluster_id": cluster_id,
+                    "category_id": category_id,
+                    "assigned_at": datetime.now(timezone.utc),
+                    "assigned_by": assigned_by,
+                    **({"meta": meta} if meta else {}),
+                }
+            },
+            upsert=True,
+        )
+
+    def remove(self, cluster_id, category_id):
+        return self.collection.delete_one(
+            {"cluster_id": cluster_id, "category_id": category_id}
+        ).deleted_count
+
+    def count_by_category(self):
+        rows = self.collection.aggregate(
+            [{"$group": {"_id": "$category_id", "count": {"$sum": 1}}}]
+        )
+        return {row["_id"]: row["count"] for row in rows}
+
+    def count(self, category_id):
+        return self.collection.count_documents({"category_id": category_id})
+
+    def page(self, category_id, skip, limit):
+        return list(
+            self.collection.find({"category_id": category_id})
+            .sort("assigned_at", -1)
+            .skip(skip)
+            .limit(limit)
+        )
+
+    def category_ids_by_cluster(self, cluster_ids):
+        mapping = {}
+        for row in self.collection.find(
+            {"cluster_id": {"$in": list(cluster_ids)}},
+            {"cluster_id": 1, "category_id": 1},
+        ):
+            mapping.setdefault(row["cluster_id"], []).append(row["category_id"])
+        return mapping
+
+    def ensure_indexes(self):
+        self.collection.create_index(
+            [("cluster_id", 1), ("category_id", 1)], unique=True
+        )
+        self.collection.create_index([("category_id", 1), ("assigned_at", -1)])

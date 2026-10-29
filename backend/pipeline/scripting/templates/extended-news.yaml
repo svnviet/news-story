@@ -16,6 +16,43 @@ duration:
   preferred_seconds: 600
   min_seconds: 180
   max_seconds: 1800
+  # Scoped override of Config.SCRIPT_DURATION_COMPRESSION_FACTOR (default
+  # 1.3) -- see script_planner.py::build's own comment on duration.
+  # compression_factor. Confirmed 2026-10-20 against a real dense cluster
+  # (ffbc9f67-..., facts_word_count=9548): 1.3 computed recommended_seconds
+  # =1537s, but vimo-ai's writer only narrates ~35-40% of raw fact word count
+  # (docs/vimo-ai-integration-notes.md's achievable_word_count=
+  # facts_word_count*0.4), i.e. a content-only correction of ~2.6 (1/0.4).
+  # Was backed off to 1.8 while editorial_profile.target_wpm was still
+  # hard-capped by vimo-ai at 180, well under the real measured TTS pace
+  # (~269-288 WPM) -- the writer under-filled target_duration_seconds by
+  # ~0.65-0.67x on top of the content condensing, so 1.8 pre-compensated by
+  # requesting a correspondingly larger target_duration_seconds. vimo-ai has
+  # since raised that ceiling (TARGET_WPM is now 300, inside their stated
+  # real pace), which removes the pacing-shortfall component -- back to 2.6,
+  # the pure content-condensing correction. Re-tune from real extended-news
+  # renders (requested target_duration_seconds vs GET :id/output's real
+  # durationMs) once a few land at the new TARGET_WPM.
+  compression_factor: 2.6
+# Proposed to vimo-ai, not yet confirmed -- see
+# docs/vimo-ai-integration-notes.md and clients/dto/vimo.py's
+# EditorialProfile.article_type. Same tier as qna-news (both are real
+# deep-dive long-form, unlike long-news' 3-5 minute standard report) --
+# this is purely a voice/pace signal, not a structural one, so sharing it
+# with qna-news here doesn't imply sharing its Q&A content-sufficiency
+# gate.
+article_type: in_depth_feature
+# Same Q&A structuring as qna-news.yaml (script_planner.py::_build_qa_blocks)
+# -- a real narrative arc (what happened / why / timeline / who's
+# responsible / what's next / what's still unclear) instead of flat
+# key_details -> explanation -> timeline sections, which is what actually
+# sustains a 10+ minute single-cluster video instead of padding. No
+# content_sufficiency block set here, unlike qna-news -- deliberately: this
+# template exists precisely so a single rich cluster can reach long-form
+# without qna-news's require_multiple_related_events gate (merged cluster
+# group only). duration.mode=content_adaptive above already lets a thinner
+# cluster land on a shorter runtime instead of being rejected outright.
+qa_blocks: true
 sections:
   hook:
     required: true
@@ -35,11 +72,17 @@ sections:
       đi thẳng vào sự kiện. Giữ nguyên modality (đề xuất/đã duyệt/đang điều
       tra...). Không dùng câu đệm hoặc chuyển ý chậm.
   key_details:
-    # No cap: a dense, well-corroborated cluster should be able to use every
-    # qualifying key detail its fact sheet has, not be trimmed to an
-    # arbitrary count the way long-news's max_items=8 would.
+    # "No cap" per this comment, but max_items=60 was a real cap in practice
+    # -- confirmed 2026-10-20: a 325-fact cluster (ffbc9f67-...) excluded 86
+    # real facts as max_items_exceeded, capping its achievable real spoken
+    # content at ~9 real minutes even after fixing target_wpm's separate
+    # calibration bug (see TARGET_WPM's comment in pipeline/video/story_plan.py)
+    # -- well short of this template's actual purpose (10+ minute video from
+    # a single dense cluster). 500 is a high-enough ceiling that no cluster
+    # observed so far comes close to hitting it, while still bounding
+    # unbounded growth.
     required: true
-    max_items: 60
+    max_items: 500
     instruction: >
       Trình bày đầy đủ các chi tiết quan trọng theo đúng trình tự diễn
       biến, giúp người xem hiểu trọn vẹn sự kiện. Tránh lặp lại main event
@@ -49,7 +92,7 @@ sections:
       ngay sau, để giữ người xem theo dõi suốt video dài.
   explanation:
     required: false
-    max_items: 60
+    max_items: 500
     instruction: >
       Trình bày đầy đủ lý do, mục đích, bối cảnh, tác động và các luồng ý
       kiến liên quan nếu có -- video chuyên sâu nên đi sâu hơn long-news,

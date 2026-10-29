@@ -17,6 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from services.auto_publish_worker_loop import run_auto_publish_worker_forever
 from services.google_trends_worker_loop import run_google_trends_worker_forever
 from services.group_proposal_worker_loop import run_group_proposal_worker_forever
+from services.policy_worker_loop import run_policy_worker_forever
 from services.story_api_services import StoryApiServices
 from services.story_pipeline_worker_loop import run_story_pipeline_worker_forever
 from services.video_publish_service import VideoPublishService
@@ -24,24 +25,16 @@ from settings import Config
 from settings.db import get_db
 from settings.exceptions import StoryIntelligenceError
 
-from tracing import init_tracing, instrument_app, instrument_libraries
-
 from . import create_router
 from .responses import MongoJSONResponse
 from .routes_auto_publish import create_auto_publish_router
+from .routes_cluster_categories import create_cluster_categories_router
 from .routes_cluster_groups import create_cluster_groups_router
 from .routes_dashboard import create_dashboard_router
+from .routes_system_stats import create_system_stats_router
 from .routes_google_trends import create_google_trends_router
 from .routes_verification import create_verification_router
 from .routes_video import create_video_router
-
-# Must run before anything below makes an outbound `requests` call or a
-# pymongo query (get_db() two lines down does exactly that) -- both
-# instrumentors patch their target library in place, so tracing them
-# retroactively after calls have already started wouldn't miss much in
-# practice, but there's no reason to race it.
-init_tracing()
-instrument_libraries()
 
 config = Config()
 
@@ -110,8 +103,17 @@ async def lifespan(app: FastAPI):
             story_services, config.GROUP_PROPOSAL_INTERVAL_SECONDS
         )
     )
+    # policy/ is a self-contained context (see policy/__init__.py); this loop
+    # is its only scheduler. Disable with POLICY_WORKER_ENABLED=false.
+    policy_task = None
+    if config.POLICY_WORKER_ENABLED:
+        policy_task = asyncio.create_task(
+            run_policy_worker_forever(db, config.POLICY_WORKER_INTERVAL_SECONDS)
+        )
     yield
     task.cancel()
+    if policy_task:
+        policy_task.cancel()
     auto_publish_task.cancel()
     if google_trends_task:
         google_trends_task.cancel()
@@ -132,7 +134,6 @@ app = FastAPI(
     lifespan=lifespan,
     redirect_slashes=False,
 )
-instrument_app(app)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=(
@@ -189,6 +190,12 @@ def handle_unexpected_error(request: Request, exc: Exception):
 app.include_router(create_router(story_services), dependencies=[Depends(verify_token)])
 app.include_router(
     create_dashboard_router(story_services), dependencies=[Depends(verify_token)]
+)
+app.include_router(
+    create_system_stats_router(db), dependencies=[Depends(verify_token)]
+)
+app.include_router(
+    create_cluster_categories_router(db), dependencies=[Depends(verify_token)]
 )
 app.include_router(
     create_verification_router(story_services), dependencies=[Depends(verify_token)]

@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ApiError, getDashboard } from '../api'
+import { ApiError, assignClusterCategory, getDashboard, removeClusterCategory } from '../api'
 import type { Cluster, DashboardResponse } from '../types'
 import StatTile from '../components/StatTile'
 import StatusBadge from '../components/StatusBadge'
 import { usePersistedFilters } from '../hooks/usePersistedFilters'
+
+// First editorial cluster-category (cluster_categories, seeded by the
+// backend); the dashboard's per-row button toggles a cluster in/out of it.
+const POLICY_CATEGORY = { id: 'chinh-sach', name: 'Chính sách' }
 
 const TREND_TONE: Record<string, 'gray' | 'blue' | 'amber' | 'red'> = {
   normal: 'gray',
@@ -144,6 +148,26 @@ export default function Dashboard() {
     setParams(next)
   }
 
+  async function togglePolicy(cluster: Cluster) {
+    const inPolicy = (cluster.cluster_category_ids ?? []).includes(POLICY_CATEGORY.id)
+    try {
+      if (inPolicy) await removeClusterCategory(cluster.cluster_id, POLICY_CATEGORY.id)
+      else await assignClusterCategory(cluster.cluster_id, POLICY_CATEGORY.id)
+    } catch (err) {
+      window.alert(err instanceof ApiError ? err.message : 'Không cập nhật được nhóm cluster.')
+      return
+    }
+    setState((current) => {
+      if (current.kind !== 'ready') return current
+      const clusters = current.data.clusters.map((item) => {
+        if (item.cluster_id !== cluster.cluster_id) return item
+        const others = (item.cluster_category_ids ?? []).filter((id) => id !== POLICY_CATEGORY.id)
+        return { ...item, cluster_category_ids: inPolicy ? others : [...others, POLICY_CATEGORY.id] }
+      })
+      return { kind: 'ready', data: { ...current.data, clusters } }
+    })
+  }
+
   function goToPage(target: number) {
     const next = new URLSearchParams(params)
     next.set('page', String(target))
@@ -184,7 +208,9 @@ export default function Dashboard() {
           <Link to="/google-trends/review" className="text-sm text-blue-600 hover:underline">Google Trends review →</Link>
           <Link to="/jobs" className="text-sm text-blue-600 hover:underline">Hàng đợi xử lý →</Link>
           <Link to="/cluster-groups" className="text-sm text-blue-600 hover:underline">Cluster Groups →</Link>
+          <Link to={`/cluster-categories/${POLICY_CATEGORY.id}`} className="text-sm text-blue-600 hover:underline">Cluster {POLICY_CATEGORY.name} →</Link>
           <Link to="/auto-publish" className="text-sm text-blue-600 hover:underline">Tự động đăng video →</Link>
+          <Link to="/system-stats" className="text-sm text-blue-600 hover:underline">Thống kê hệ thống →</Link>
         </div>
       </div>
 
@@ -317,6 +343,7 @@ export default function Dashboard() {
                   <Th sortkey="video" />
                   <Th sortkey="youtube" />
                   <Th sortkey="last_added" />
+                  <th scope="col" className="px-3 py-2" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -363,6 +390,32 @@ export default function Dashboard() {
                       )}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-gray-500">{formatDateTime(cluster.last_added_at)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right">
+                      {(cluster.cluster_category_ids ?? []).includes(POLICY_CATEGORY.id) ? (
+                        <button
+                          type="button"
+                          title={`Bỏ khỏi nhóm ${POLICY_CATEGORY.name}`}
+                          className="rounded border border-green-300 bg-green-50 px-2 py-1 text-xs text-green-700 hover:bg-green-100"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            void togglePolicy(cluster)
+                          }}
+                        >
+                          ✓ {POLICY_CATEGORY.name}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="rounded border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            void togglePolicy(cluster)
+                          }}
+                        >
+                          + {POLICY_CATEGORY.name}
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

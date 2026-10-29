@@ -308,3 +308,46 @@ def test_category_id_none_matches_any_category():
     )
 
     assert picked == "uncategorized"
+
+
+def test_cluster_category_restricts_to_clusters_filed_under_it():
+    db = _db()
+    for cid, score in (("hot-news", 9.0), ("policy-a", 1.0), ("policy-b", 2.0)):
+        _cluster(db, cid, trend_score=score)
+        _images(db, cid, 5)
+    for cid in ("policy-a", "policy-b"):
+        db.cluster_category_map.insert_one({"cluster_id": cid, "category_id": "chinh-sach"})
+
+    picked = find_eligible_cluster(
+        db, min_articles=4, min_images=4, excluded_cluster_ids=set(), cluster_category_id="chinh-sach"
+    )
+    assert picked == "policy-b"  # best trend score among the filed clusters, not hot-news
+
+    again = find_eligible_cluster(
+        db, min_articles=4, min_images=4, excluded_cluster_ids={"policy-b"}, cluster_category_id="chinh-sach"
+    )
+    assert again == "policy-a"
+
+
+def test_cluster_category_with_nothing_filed_picks_nothing():
+    db = _db()
+    _cluster(db, "hot-news")
+    _images(db, "hot-news", 5)
+    assert find_eligible_cluster(
+        db, min_articles=4, min_images=4, excluded_cluster_ids=set(), cluster_category_id="chinh-sach"
+    ) is None
+
+
+def test_group_cluster_counts_images_of_its_member_clusters():
+    db = _db()
+    _cluster(db, "member-a", article_count=2)
+    _cluster(db, "member-b", article_count=2)
+    _images(db, "member-a", 3)
+    _images(db, "member-b", 3)
+    db.story_clusters.insert_one(
+        {"cluster_id": "group-1", "status": "developing", "article_count": 4, "is_group": True,
+         "member_cluster_ids": ["member-a", "member-b"], "clustering": {"review_required": False},
+         "trend": {"score": 1.0}, "last_activity_at": None}
+    )
+    db.story_clusters.update_many({"cluster_id": {"$in": ["member-a", "member-b"]}}, {"$set": {"folded_into_group_id": "group-1"}})
+    assert find_eligible_cluster(db, min_articles=4, min_images=4, excluded_cluster_ids=set()) == "group-1"

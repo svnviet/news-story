@@ -129,6 +129,37 @@ def test_dashboard_total_clusters_is_not_capped_at_the_500_fetch_limit():
     assert body["total_pages"] == 26
 
 
+def test_dashboard_hides_group_clusters_and_their_folded_members():
+    """The cluster list and the cluster-group screens show disjoint data: a
+    group's synthetic cluster (is_group) and the originals folded into it
+    (folded_into_group_id) are not listed or counted here."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    now = datetime.now(timezone.utc)
+    base = {"status": "developing", "article_count": 5, "last_activity_at": now}
+    db.story_clusters.insert_many(
+        [
+            {**base, "cluster_id": "plain", "trend": {"score": 1.0}},
+            {**base, "cluster_id": "group_1", "is_group": True, "trend": {"score": 9.0}},
+            {
+                **base,
+                "cluster_id": "folded",
+                "folded_into_group_id": "group_1",
+                "trend": {"score": 8.0},
+            },
+        ]
+    )
+    pipeline = StoryApiServices(db)
+    client, _ = build_test_client(db, pipeline)
+
+    body = client.get("/story-intelligence/dashboard").json()
+
+    assert [c["cluster_id"] for c in body["clusters"]] == ["plain"]
+    assert body["total_clusters"] == 1
+    assert body["stats"]["clusters"] == 1
+    assert body["stats"]["developing"] == 1
+
+
 def test_dashboard_min_articles_filters_out_smaller_clusters():
     db, pipeline, result = _seeded_pipeline()
     client, _ = build_test_client(db, pipeline)

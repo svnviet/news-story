@@ -22,6 +22,11 @@ duration:
   preferred_seconds: 28
   min_seconds: 15
   max_seconds: 30
+# Proposed to vimo-ai, not yet confirmed -- see
+# docs/vimo-ai-integration-notes.md and clients/dto/vimo.py's
+# EditorialProfile.article_type. A <30s single-event flash reads as
+# breaking news, not a deep-dive.
+article_type: breaking_news
 sections:
   hook:
     required: true

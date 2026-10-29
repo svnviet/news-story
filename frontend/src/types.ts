@@ -22,6 +22,10 @@ export interface Cluster {
     components?: Record<string, number>
   }
   source_ids?: string[]
+  // Slugs of the editorial cluster-categories ("chinh-sach", ...) this
+  // cluster was assigned to by hand (cluster_category_map) -- independent of
+  // category_id above.
+  cluster_category_ids?: string[]
   script_status?: string
   // Joined from cluster_video_jobs for the list view. video_created_at is
   // set once the render finishes (VIDEO_READY); youtube_published_at only
@@ -39,7 +43,7 @@ export interface Cluster {
 
 export interface FollowupFlag {
   cluster_id: string
-  score: number
+  score: number | null
   reason_codes: string[]
   flagged_at: string
 }
@@ -50,7 +54,7 @@ export interface Membership {
   title_raw: string
   source_id: string
   published_at?: string | null
-  similarity_score: number
+  similarity_score: number | null
   assignment_status: string
 }
 
@@ -195,8 +199,8 @@ export interface VerificationResult {
   review_required: boolean
   member_count: number
   pair_count: number
-  average_pair_similarity: number
-  minimum_pair_similarity: number
+  average_pair_similarity: number | null
+  minimum_pair_similarity: number | null
   unsupported_source_item_ids: string[]
   contradictions_observed?: string[]
   reason_codes: string[]
@@ -490,7 +494,7 @@ export type ClusterGroupType = 'same_event' | 'topic_series'
 
 export interface ClusterGroupMatch {
   cluster_id: string
-  score: number
+  score: number | null
   reason_codes: string[]
 }
 
@@ -544,6 +548,34 @@ export interface ClusterPublication {
   created_at: string
   updated_at: string
   published_at?: string | null
+}
+
+// GET /story-intelligence/cluster-categories -- editorial menus ("Chính
+// sách", ...), see services/cluster_category_service.py.
+export interface ClusterCategory {
+  category_id: string
+  name: string
+  cluster_count: number
+}
+
+export interface CategoryClusterRow {
+  cluster_id: string
+  canonical_title: string | null
+  status: string | null
+  category_id: string | null
+  article_count: number
+  source_count: number
+  trend: { score?: number; level?: string }
+  last_activity_at: string | null
+  assigned_at: string | null
+}
+
+export interface CategoryClustersResponse {
+  category: { category_id: string; name: string }
+  clusters: CategoryClusterRow[]
+  page: number
+  total_pages: number
+  total: number
 }
 
 export interface DashboardStats {
@@ -707,4 +739,37 @@ export interface GoogleTrendReviewRow {
 export interface GoogleTrendReviewResponse {
   summary: GoogleTrendReviewSummary
   rows: GoogleTrendReviewRow[]
+}
+
+// GET /story-intelligence/system-stats -- services/system_stats_service.py's
+// SystemStatsService.snapshot(). Ops-level counts across the whole system,
+// separate from DashboardResponse above (which lists individual clusters for
+// an editor to review). Every `by_status` map's keys are whatever status
+// values actually exist right now -- not a fixed enum -- so the page renders
+// them generically instead of hardcoding one.
+export interface SystemStats {
+  generated_at: string
+  clusters: {
+    total: number
+    by_status: Record<string, number>
+    materialized_groups: number
+    folded_into_group: number
+  }
+  cluster_groups: {
+    by_status: Record<string, number>
+  }
+  video_jobs: {
+    total: number
+    by_status: Record<string, number>
+  }
+  publications: {
+    by_status: Record<string, number>
+    published_today: number
+  }
+  auto_publish: {
+    schedules_total: number
+    schedules_enabled: number
+    slots_today_by_status: Record<string, number>
+  }
+  job_queues: Record<string, Record<string, number>>
 }

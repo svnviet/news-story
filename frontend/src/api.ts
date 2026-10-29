@@ -1,4 +1,4 @@
-import type { AutoPublishSlot, AvailableTemplate, ClusterDetail, ClusterGroup, DashboardResponse, GeneratedVideoScript, GoogleTrendReviewResponse, ImageCandidatesResponse, ImageSearchResponse, ImageSelection, Job, JobListResponse, JobQueue, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, StoryStructurePreview, VerificationResult, VideoJob, YoutubeChannel } from './types'
+import type { AutoPublishSlot, AvailableTemplate, CategoryClustersResponse, ClusterCategory, ClusterDetail, ClusterGroup, DashboardResponse, GeneratedVideoScript, GoogleTrendReviewResponse, ImageCandidatesResponse, ImageSearchResponse, ImageSelection, Job, JobListResponse, JobQueue, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, StoryStructurePreview, SystemStats, VerificationResult, VideoJob, YoutubeChannel } from './types'
 
 // Calls story_intelligence's FastAPI service (CORS enabled server-side in
 // story_intelligence/api/app.py). See .env.example. window.__ENV__ (public/
@@ -101,6 +101,30 @@ export function getDashboard(params: DashboardParams = {}): Promise<DashboardRes
   }
   const qs = query.toString()
   return request(`/story-intelligence/dashboard${qs ? `?${qs}` : ''}`)
+}
+
+// Editorial cluster-categories ("Chính sách", ...): hand-assigned,
+// many-to-many, independent of the pipeline's own category_id.
+export function listClusterCategories(): Promise<ClusterCategory[]> {
+  return request('/story-intelligence/cluster-categories')
+}
+
+export function listCategoryClusters(categoryId: string, page = 1): Promise<CategoryClustersResponse> {
+  return request(`/story-intelligence/cluster-categories/${encodeURIComponent(categoryId)}/clusters?page=${page}`)
+}
+
+export function assignClusterCategory(clusterId: string, categoryId: string): Promise<unknown> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/cluster-categories/${encodeURIComponent(categoryId)}`, { method: 'PUT' })
+}
+
+export function removeClusterCategory(clusterId: string, categoryId: string): Promise<unknown> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/cluster-categories/${encodeURIComponent(categoryId)}`, { method: 'DELETE' })
+}
+
+// System Stats dashboard (separate page/service from the editorial
+// dashboard above) -- see services/system_stats_service.py.
+export function getSystemStats(): Promise<SystemStats> {
+  return request('/story-intelligence/system-stats')
 }
 
 export function getGoogleTrendsReview(params: { review_only?: boolean; min_abs_impact?: number } = {}): Promise<GoogleTrendReviewResponse> {

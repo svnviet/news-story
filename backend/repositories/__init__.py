@@ -1,5 +1,9 @@
 from .auto_publish_schedule_repository import AutoPublishScheduleRepository
 from .auto_publish_slot_repository import AutoPublishSlotRepository
+from .cluster_category_repository import (
+    ClusterCategoryMapRepository,
+    ClusterCategoryRepository,
+)
 from .cluster_group_repository import ClusterGroupRepository
 from .cluster_publication_repository import ClusterPublicationRepository
 from .cluster_repository import ClusterRepository
@@ -40,6 +44,9 @@ def ensure_indexes(db):
         GoogleTrendRepository(db),
         GoogleTrendMatchRepository(db),
         StoryStructurePreviewRepository(db),
+        SourceItemRepository(db),
+        ClusterCategoryRepository(db),
+        ClusterCategoryMapRepository(db),
     ):
         repository.ensure_indexes()
     db.story_runs.create_index(

@@ -235,6 +235,19 @@ class YouTubeIntegrationClient:
                 or job["status"] in self.FAILED_STATUSES
             ):
                 return job
+            if job["status"] == "READY":
+                # Same FIFO-starvation risk nudge_upload_worker's docstring
+                # describes for worker.py::_check_upload -- this blocking
+                # poller (used by VideoPublishService._poll_upload, for
+                # manual/retry uploads outside the auto-publish schedule) had
+                # no equivalent safety net: a job that lost the strict-FIFO
+                # claim to an older due job would just sit at READY with
+                # zero attempts until this method's own poll_timeout_seconds
+                # gave up, with nothing left to ever give it another turn.
+                # Found 2026-10-21 retrying a previously-failed auto-publish
+                # upload manually. Re-nudge every tick, same as the other
+                # poller.
+                self.nudge_upload_worker(job_id)
             if time.monotonic() > deadline:
                 raise TimeoutError(
                     f"publication-job {job_id} did not finish within {self.poll_timeout_seconds}s"

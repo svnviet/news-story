@@ -111,6 +111,232 @@ def test_vimo_client_creates_project_with_deterministic_idempotency_key():
     )
 
 
+def _minimal_story_plan(**overrides):
+    plan = {
+        "story_plan_id": "cluster-1",
+        "story_plan_version": 1,
+        "language": "vi-VN",
+        "category": "general",
+        "event_type": "story-cluster",
+        "headline": "Tin mới",
+        "target_duration_seconds": 600,
+        "facts": [
+            {
+                "fact_id": "f1",
+                "statement": "Một sự kiện.",
+                "source_ids": ["s1"],
+                "certainty": "confirmed",
+            }
+        ],
+        "sources": [
+            {
+                "source_id": "s1",
+                "article_url": "https://example.test",
+                "title": "Tin",
+                "image_urls": [],
+            }
+        ],
+        "editorial_profile": {
+            "tone": "neutral",
+            "style": "television_news",
+            "sentence_style": "short",
+            "target_wpm": 140,
+        },
+    }
+    plan.update(overrides)
+    return plan
+
+
+def test_estimate_story_plan_posts_to_the_estimate_endpoint():
+    http = Mock(spec=HttpServiceClient)
+    http.request_json.return_value = {
+        "feasible": True,
+        "expected_word_count": 1500,
+        "achievable_word_count": 1800,
+        "achievable_duration_seconds": 720,
+        "shortfall_seconds": None,
+    }
+    client = VimoClient("https://vimo.test", http=http)
+
+    result = client.estimate_story_plan(_minimal_story_plan())
+
+    assert result["feasible"] is True
+    assert result["achievable_duration_seconds"] == 720
+    http.request_json.assert_called_once_with(
+        "POST", "/v1/story-plans/estimate", json=_minimal_story_plan()
+    )
+
+
+def test_estimate_story_plan_surfaces_a_feasible_false_shortfall():
+    http = Mock(spec=HttpServiceClient)
+    http.request_json.return_value = {
+        "feasible": False,
+        "expected_word_count": 2250,
+        "achievable_word_count": 900,
+        "achievable_duration_seconds": 360,
+        "shortfall_seconds": 540,
+    }
+    client = VimoClient("https://vimo.test", http=http)
+
+    result = client.estimate_story_plan(_minimal_story_plan())
+
+    assert result["feasible"] is False
+    assert result["shortfall_seconds"] == 540
+
+
+def test_story_plan_accepts_a_narrative_template():
+    http = Mock(spec=HttpServiceClient)
+    http.request_json.return_value = {"video_project_id": "project-1", "status": "RECEIVED"}
+    client = VimoClient("https://vimo.test", http=http)
+    plan = _minimal_story_plan(
+        narrative_template={
+            "template_id": "qna-news-qa",
+            "sections": [
+                {"section_id": "main_event", "role": "main_event", "fact_ids": ["f1"]}
+            ],
+        }
+    )
+
+    client.create_video_project(
+        {"story_plan": plan}, idempotency_key="story-intelligence:cluster-1:v1"
+    )
+
+    sent = http.request_json.call_args.kwargs["json"]["story_plan"]
+    assert sent["narrative_template"]["sections"][0]["fact_ids"] == ["f1"]
+
+
+def test_story_plan_rejects_a_narrative_template_citing_an_unknown_fact_id():
+    http = Mock(spec=HttpServiceClient)
+    client = VimoClient("https://vimo.test", http=http)
+    plan = _minimal_story_plan(
+        narrative_template={
+            "template_id": "qna-news-qa",
+            "sections": [
+                {"section_id": "main_event", "role": "main_event", "fact_ids": ["ghost"]}
+            ],
+        }
+    )
+
+    try:
+        client.create_video_project(
+            {"story_plan": plan}, idempotency_key="story-intelligence:cluster-1:v1"
+        )
+    except Exception as exc:
+        assert "unknown facts" in str(exc)
+    else:
+        raise AssertionError("Expected an unknown fact_id reference to be rejected")
+    http.request_json.assert_not_called()
+
+
+def test_story_plan_rejects_duplicate_narrative_template_section_ids():
+    http = Mock(spec=HttpServiceClient)
+    client = VimoClient("https://vimo.test", http=http)
+    plan = _minimal_story_plan(
+        narrative_template={
+            "template_id": "qna-news-qa",
+            "sections": [
+                {"section_id": "dup", "role": "main_event", "fact_ids": ["f1"]},
+                {"section_id": "dup", "role": "analysis", "fact_ids": ["f1"]},
+            ],
+        }
+    )
+
+    try:
+        client.create_video_project(
+            {"story_plan": plan}, idempotency_key="story-intelligence:cluster-1:v1"
+        )
+    except Exception as exc:
+        assert "section_id must be unique" in str(exc)
+    else:
+        raise AssertionError("Expected duplicate section_id to be rejected")
+    http.request_json.assert_not_called()
+
+
+def test_story_plan_accepts_an_explainer_section_on_an_eligible_role_and_category():
+    http = Mock(spec=HttpServiceClient)
+    http.request_json.return_value = {"video_project_id": "project-1", "status": "RECEIVED"}
+    client = VimoClient("https://vimo.test", http=http)
+    plan = _minimal_story_plan(
+        category="thoi-su",
+        narrative_template={
+            "template_id": "qna-news-qa",
+            "sections": [
+                {
+                    "section_id": "q_why",
+                    "role": "analysis",
+                    "fact_ids": ["f1"],
+                    "instruction_type": "explainer",
+                }
+            ],
+        },
+    )
+
+    client.create_video_project(
+        {"story_plan": plan}, idempotency_key="story-intelligence:cluster-1:v1"
+    )
+
+    sent = http.request_json.call_args.kwargs["json"]["story_plan"]
+    assert sent["narrative_template"]["sections"][0]["instruction_type"] == "explainer"
+
+
+def test_story_plan_rejects_an_explainer_section_on_an_ineligible_role():
+    http = Mock(spec=HttpServiceClient)
+    client = VimoClient("https://vimo.test", http=http)
+    plan = _minimal_story_plan(
+        category="thoi-su",
+        narrative_template={
+            "template_id": "qna-news-qa",
+            "sections": [
+                {
+                    "section_id": "q_next",
+                    "role": "outlook",
+                    "fact_ids": ["f1"],
+                    "instruction_type": "explainer",
+                }
+            ],
+        },
+    )
+
+    try:
+        client.create_video_project(
+            {"story_plan": plan}, idempotency_key="story-intelligence:cluster-1:v1"
+        )
+    except Exception as exc:
+        assert "EXPLAINER_ELIGIBLE_ROLES" in str(exc)
+    else:
+        raise AssertionError("Expected an ineligible role + explainer to be rejected")
+    http.request_json.assert_not_called()
+
+
+def test_story_plan_rejects_an_explainer_section_for_a_restricted_category():
+    http = Mock(spec=HttpServiceClient)
+    client = VimoClient("https://vimo.test", http=http)
+    plan = _minimal_story_plan(
+        category="suc-khoe",
+        narrative_template={
+            "template_id": "qna-news-qa",
+            "sections": [
+                {
+                    "section_id": "q_why",
+                    "role": "analysis",
+                    "fact_ids": ["f1"],
+                    "instruction_type": "explainer",
+                }
+            ],
+        },
+    )
+
+    try:
+        client.create_video_project(
+            {"story_plan": plan}, idempotency_key="story-intelligence:cluster-1:v1"
+        )
+    except Exception as exc:
+        assert "forbidden for category" in str(exc)
+    else:
+        raise AssertionError("Expected a restricted category to be rejected")
+    http.request_json.assert_not_called()
+
+
 def test_get_video_project_accepts_fields_vimo_ai_added_without_a_version_bump():
     """Regression for 2026-09-18: vimo-ai started including output_profile/
     resolution_auto_detect/source_duration_seconds on GET
@@ -162,6 +388,37 @@ def test_youtube_client_returns_only_active_channels_from_active_accounts():
     assert client.list_active_channels() == [
         {"channel_id": "channel-1", "title": "News", "account_id": "active"}
     ]
+
+
+def test_poll_publication_job_renudges_the_upload_worker_while_job_is_ready():
+    """Regression for 2026-10-21: worker.py::_check_upload already re-nudges
+    the upload worker every tick while a job sits at READY (a job can lose
+    yb-integration's strict-FIFO claim to an older due job and otherwise
+    never get another turn), but this blocking poller -- used by
+    VideoPublishService._poll_upload for manual/retry uploads outside the
+    auto-publish schedule -- had no equivalent safety net and would just
+    time out. It must call nudge_upload_worker (POST /ops/jobs/{id}/run)
+    every iteration the job is still READY."""
+    http = Mock(spec=HttpServiceClient)
+    http.request_json.side_effect = [
+        {"status": "READY"},
+        {"status": "PUBLISHED"},
+    ]
+    client = YouTubeIntegrationClient(
+        "https://youtube.test", http=http, poll_interval_seconds=0
+    )
+
+    updates = []
+    result = client.poll_publication_job("job-1", updates.append)
+
+    assert result == {"status": "PUBLISHED"}
+    assert [u["status"] for u in updates] == ["READY", "PUBLISHED"]
+    run_calls = [
+        call
+        for call in http.request_optional_json.call_args_list
+        if call.args == ("POST", "/ops/jobs/job-1/run")
+    ]
+    assert len(run_calls) == 1
 
 
 def test_vimo_client_approves_script_with_required_idempotency_key():
@@ -362,6 +619,48 @@ def test_get_script_accepts_thumbnail_image_url():
     script = client.get_script("project-1")
 
     assert script["thumbnail_image_url"] == "https://cdn.example/rain.jpg"
+
+
+def test_get_script_accepts_section_id_and_grounding_mode_on_a_narrative_template_generation():
+    """Regression for 2026-10-19: submitting a StoryPlan with
+    narrative_template set, vimo-ai's GET :id/script came back with every
+    scene carrying section_id (echoing narrative_template.sections[].
+    section_id) and grounding_mode ("general_knowledge" on a scene written
+    under instruction_type="explainer", "fact_grounded" otherwise) --
+    StrictDto's extra="forbid" made this crash with 24 validation errors
+    on a real generation, marking a perfectly succeeded vimo-ai pipeline
+    VIDEO_FAILED on this side alone."""
+    http = Mock(spec=HttpServiceClient)
+    http.request_optional_json.return_value = {
+        "story_plan_id": "story-1",
+        "version": 1,
+        "language": "vi-VN",
+        "estimated_duration_seconds": 42.0,
+        "scenes": [
+            {
+                "scene_id": "scene_01",
+                "order": 1,
+                "narration": "Xin chào.",
+                "headline": "Mưa kỷ lục",
+                "subtitle": "Mưa kỷ lục 399mm trong 8 giờ",
+                "fact_ids": ["fact_001"],
+                "target_duration_seconds": 10,
+                "visual_intent": {
+                    "type": "documentary_image",
+                    "subject": "Mưa lớn",
+                    "keywords": ["mưa"],
+                },
+                "section_id": "q_timeline",
+                "grounding_mode": "general_knowledge",
+            }
+        ],
+    }
+    client = VimoClient("https://vimo.test", http=http)
+
+    script = client.get_script("project-1")
+
+    assert script["scenes"][0]["section_id"] == "q_timeline"
+    assert script["scenes"][0]["grounding_mode"] == "general_knowledge"
 
 
 def test_youtube_client_publish_returns_job_id_when_a_failed_nudge_check_shows_the_job_is_fine():

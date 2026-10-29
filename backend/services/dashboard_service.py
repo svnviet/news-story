@@ -5,8 +5,21 @@ shell over pipeline/service calls instead of querying collections itself."""
 
 from datetime import datetime, timedelta, timezone
 
+from repositories.cluster_category_repository import ClusterCategoryMapRepository
+
+from .ttl_cache import TTLCache
+
 DASHBOARD_PAGE_SIZE = 20
 VN_TZ = timezone(timedelta(hours=7))
+
+# The cluster list and the cluster-group screens show disjoint data: a group's
+# synthetic cluster (is_group) and the original clusters folded into it
+# (folded_into_group_id) belong to the group screen only. $exists: False (not
+# == None) matches how ClusterRepository.unset frees a cluster from a group.
+UNGROUPED_CLUSTERS = {
+    "is_group": {"$ne": True},
+    "folded_into_group_id": {"$exists": False},
+}
 
 
 def _parse_vn_date(value, end_of_day=False):
@@ -31,6 +44,7 @@ class DashboardService:
     def __init__(self, pipeline):
         self.pipeline = pipeline
         self.db = pipeline.db
+        self._cache = TTLCache(ttl_seconds=60)
 
     def list_clusters(
         self,
@@ -68,6 +82,7 @@ class DashboardService:
         if min_articles:
             query["article_count"] = {"$gte": min_articles}
         query["last_activity_at"] = {"$gte": start_utc, "$lte": end_utc}
+        query.update(UNGROUPED_CLUSTERS)
         # Separate from the date_from/date_to filter above (which is about
         # each member's own published_at range) -- this one is about when a
         # member last *joined* the cluster (last_added_at), the freshness
@@ -115,7 +130,13 @@ class DashboardService:
                 {"cluster_id": 1, "status": 1, "completed_at": 1, "published_at": 1},
             )
         }
+        cluster_category_ids = ClusterCategoryMapRepository(
+            self.db
+        ).category_ids_by_cluster(list(cluster_map))
         for cluster in clusters:
+            cluster["cluster_category_ids"] = sorted(
+                cluster_category_ids.get(cluster["cluster_id"], [])
+            )
             cluster["source_ids"] = sorted(cluster.get("source_ids", []))
             fact_sheet = latest_facts.get(cluster["cluster_id"])
             plan = plans_by_fact_sheet.get(fact_sheet["_id"]) if fact_sheet else None
@@ -184,12 +205,12 @@ class DashboardService:
         # status/trend_level/script_status stay out of this scope -- ANDing
         # e.g. status=closed into the "Đang phát triển" tile would just
         # zero it out instead of narrowing it.
-        cluster_scope = {"last_activity_at": {"$gte": start_utc, "$lte": end_utc}}
+        cluster_scope = {
+            "last_activity_at": {"$gte": start_utc, "$lte": end_utc},
+            **UNGROUPED_CLUSTERS,
+        }
         if category:
             cluster_scope["category_id"] = category
-        scoped_cluster_ids = list(
-            self.db.story_clusters.distinct("cluster_id", cluster_scope)
-        )
 
         def cluster_count(extra):
             return self.db.story_clusters.count_documents({**cluster_scope, **extra})
@@ -198,31 +219,63 @@ class DashboardService:
         if category:
             item_scope["category_id"] = category
 
-        stats = {
-            "unprocessed": self.pipeline.sources.count_unclustered(
-                self.pipeline.memberships, extra_query=item_scope
-            ),
-            "clusters": total_clusters,
-            "developing": cluster_count({"status": "developing"}),
-            "trending": cluster_count(
-                {"trend.level": {"$in": ["trending", "hot", "breaking"]}}
-            ),
-            "review": self.db.cluster_memberships.count_documents(
+        def review_count():
+            scoped_cluster_ids = self.db.story_clusters.distinct(
+                "cluster_id", cluster_scope
+            )
+            return self.db.cluster_memberships.count_documents(
                 {
                     "active": True,
                     "assignment_status": "review_required",
                     "cluster_id": {"$in": scoped_cluster_ids},
                 }
+            )
+
+        # These tile counts depend only on the date/category filters (the
+        # window is rolling, so key on the raw params, not the resolved
+        # datetimes) and are a few seconds cold; a short cache keeps filter
+        # tweaks and reloads instant. status/trend/script filters don't
+        # affect them (see the scope comment above).
+        scope_key = (date_from, date_to, category)
+
+        def cached(name, compute):
+            return self._cache.get_or_compute((name, *scope_key), compute)
+
+        stats = {
+            "unprocessed": cached(
+                "unprocessed",
+                lambda: self.pipeline.sources.count_unclustered(
+                    self.pipeline.memberships, extra_query=item_scope
+                ),
             ),
-            "category_review": self.db.source_items.count_documents(
-                {**item_scope, "category_review_required": True}
+            "clusters": total_clusters,
+            "developing": cached(
+                "developing", lambda: cluster_count({"status": "developing"})
+            ),
+            "trending": cached(
+                "trending",
+                lambda: cluster_count(
+                    {"trend.level": {"$in": ["trending", "hot", "breaking"]}}
+                ),
+            ),
+            "review": cached("review", review_count),
+            "category_review": cached(
+                "category_review",
+                lambda: self.db.source_items.count_documents(
+                    {**item_scope, "category_review_required": True}
+                ),
             ),
             "script_ready": script_counts["READY_FOR_WRITER"],
             "script_needs_review": script_counts["NEEDS_REVIEW"],
             "script_insufficient": script_counts["INSUFFICIENT"],
         }
-        categories = sorted(
-            value for value in self.db.story_clusters.distinct("category_id") if value
+        categories = self._cache.get_or_compute(
+            ("categories",),
+            lambda: sorted(
+                value
+                for value in self.db.story_clusters.distinct("category_id")
+                if value
+            ),
         )
         return {
             "clusters": clusters,

@@ -54,10 +54,26 @@ CLUSTER_SIZE_RAMP_STEP = _float_env("SI_CLUSTER_SIZE_RAMP_STEP", 0.005)
 CLUSTER_SIZE_RAMP_MAX = _float_env("SI_CLUSTER_SIZE_RAMP_MAX", 0.70)
 
 # §6 candidate finding
-CANDIDATE_WINDOW_HOURS_DEFAULT = _int_env("SI_WINDOW_HOURS_DEFAULT", 48)
+# Raised from 48h (2 days) to 14 days 2026-10-24: auto-close to "closed"
+# (CLUSTER_INACTIVITY_HOURS) essentially never fires in practice (almost
+# every story_clusters doc observed is stuck at status="developing" no
+# matter its age), so a slow-moving story -- e.g. a policy/legislative
+# cluster that only gets a follow-up article every several days -- kept
+# spawning a near-duplicate new cluster instead of merging into its own
+# still-"developing", just-dormant-for-a-few-days one. A wider default
+# window lets find_candidates see those older dormant clusters again;
+# AUTO_MERGE_THRESHOLD/entity+content similarity still gate whether a
+# candidate actually merges, so this only grows the candidate pool, not
+# the merge rate directly.
+CANDIDATE_WINDOW_HOURS_DEFAULT = _int_env("SI_WINDOW_HOURS_DEFAULT", 24 * 14)
 CANDIDATE_WINDOW_HOURS_EXTENDED = _int_env("SI_WINDOW_HOURS_EXTENDED", 24 * 7)
 # category_id slugs that get the extended 7-day window; inert today since category_id is
 # essentially never populated (see plan doc) -- activates automatically once enrichment lands.
+# NOTE: now narrower than the new default above (14d > 7d) -- extended was
+# meant to be the *wider* window for noisier categories, but the default
+# overtook it when the default was raised. Left as-is for now since
+# EXTENDED_WINDOW_CATEGORIES is already inert (category_id unpopulated);
+# revisit both constants together once category_id enrichment lands.
 EXTENDED_WINDOW_CATEGORIES = {
     "thien-tai",
     "vu-an",

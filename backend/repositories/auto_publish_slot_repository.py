@@ -55,7 +55,8 @@ class AutoPublishSlotRepository:
         template_id,
         min_articles,
         min_images,
-        category_id=None
+        category_id=None,
+        cluster_category_id=None
     ):
         now = datetime.now(timezone.utc)
         self.collection.update_one(
@@ -72,6 +73,7 @@ class AutoPublishSlotRepository:
                     "min_articles": min_articles,
                     "min_images": min_images,
                     "category_id": category_id,
+                    "cluster_category_id": cluster_category_id,
                     "status": "pending_selection",
                     "cluster_id": None,
                     "tried_cluster_ids": [],
