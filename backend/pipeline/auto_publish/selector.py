@@ -1,5 +1,60 @@
 """Finds the best eligible cluster for the next auto-publish slot."""
 
+import re
+from datetime import datetime, timedelta, timezone
+
+# Words that carry no topic ("bộ", "người", "về"...): two titles sharing only
+# these are not about the same thing.
+_STOPWORDS = frozenset(
+    "của và các những một này khi nói về với cho được trong sau trước đã sẽ đang có không là bị tại từ ra vào "
+    "người bộ năm ngày tháng mới lên làm rõ xúc động".split()
+)
+RECENT_VIDEO_DAYS = 7
+MIN_SHARED_TOKENS = 4  # distinct topic words two clusters must share to count as one story
+
+
+def _topic_tokens(cluster):
+    text = " ".join([cluster.get("canonical_title") or "", *(cluster.get("keywords") or [])]).lower()
+    return {t for t in re.findall(r"\w+", text) if len(t) > 1 and t not in _STOPWORDS and not t.isdigit()}
+
+
+GENERIC_SHARE = 0.08  # a word in more than this share of recent clusters names no story
+
+
+def generic_tokens(clusters):
+    """Words too widespread to identify a story ("tổng", "chủ tịch"...)."""
+    counts = {}
+    for cluster in clusters:
+        for token in _topic_tokens(cluster):
+            counts[token] = counts.get(token, 0) + 1
+    limit = max(3, GENERIC_SHARE * len(clusters))
+    return {token for token, n in counts.items() if n > limit}
+
+
+def same_story(a, b, generic=frozenset()):
+    """Cheap topic test for two clusters. Same-event grouping can miss a
+    story that is re-reported from new angles (observed: four clusters on
+    one draft law, pairwise scores 0.01-0.33 < the 0.35 grouping bar), so
+    the publisher also compares topic words before spending a slot."""
+    ta, tb = _topic_tokens(a) - generic, _topic_tokens(b) - generic
+    return len(ta & tb) >= MIN_SHARED_TOKENS
+
+
+def _recent_video_clusters(db, platform, days=RECENT_VIDEO_DAYS):
+    """Clusters whose video was published (or is in flight) recently."""
+    since = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=days)
+    ids = db.cluster_publications.distinct(
+        "cluster_id",
+        {
+            "platform": str(platform).strip().lower(),
+            "status": {"$in": ["reserved", "uploading", "published"]},
+            "created_at": {"$gte": since},
+        },
+    )
+    if not ids:
+        return []
+    return list(db.story_clusters.find({"cluster_id": {"$in": ids}}, {"canonical_title": 1, "keywords": 1}))
+
 
 def find_eligible_cluster(
     db,
@@ -65,7 +120,7 @@ def find_eligible_cluster(
     # image-poor recurring content like lottery results/horoscopes -- so
     # the slot came back with no eligible cluster despite one existing).
     candidates = list(
-        db.story_clusters.find(query, {"cluster_id": 1, "is_group": 1, "member_cluster_ids": 1})
+        db.story_clusters.find(query, {"cluster_id": 1, "is_group": 1, "member_cluster_ids": 1, "canonical_title": 1, "keywords": 1})
         .sort([("trend.score", -1), ("last_activity_at", -1)])
         .limit(100)
     )
@@ -89,9 +144,15 @@ def find_eligible_cluster(
         )
     )
 
+    recent_videos = _recent_video_clusters(db, platform)
+    generic = generic_tokens([*recent_videos, *candidates]) if recent_videos else frozenset()
     for candidate in candidates:
         cluster_id = candidate["cluster_id"]
         if cluster_id in has_video_job or cluster_id in already_publishing:
+            continue
+        # Same story as a video from the last week: skip, otherwise a topic
+        # that keeps producing new single-article clusters gets a video each.
+        if any(same_story(candidate, done, generic) for done in recent_videos):
             continue
         # A materialized group owns no images itself: its pictures live on
         # its member clusters (same rule as VideoPublishService's image pool).

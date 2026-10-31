@@ -433,6 +433,8 @@ def _build_narrative_template(
             }
         )
     for block in qa_blocks:
+        if not block["answer_fact_ids"] and block["question_id"] not in explainer_question_ids:
+            continue  # nothing to say and vimo-ai may not supplement it: no filler section
         section = {
             "section_id": block["question_id"],
             "role": _QA_QUESTION_ROLE.get(block["question_id"], "analysis"),
@@ -450,6 +452,23 @@ def _build_narrative_template(
             }
         )
     return {"template_id": f"{template_id}-qa", "sections": sections}
+
+
+def _drop_unexplained_gaps(qa_sections, qa_blocks, explainer_question_ids):
+    """Remove the "chưa có lời giải đáp" prompt of a question nothing
+    answered, unless vimo-ai will write a real explainer for it. Read aloud
+    it is a filler scene that tells the viewer nothing. The block itself
+    stays in qa_blocks (status="unanswerable") for the sufficiency score."""
+    dropped = {
+        block["prompt_fact_id"]
+        for block in qa_blocks
+        if not block["answer_fact_ids"] and block["question_id"] not in explainer_question_ids
+    }
+    return [
+        section
+        for section in qa_sections
+        if not (section["section"] == "qa_question" and section["items"][0]["fact_id"] in dropped)
+    ]
 
 
 def _match_any(text, markers):
@@ -954,6 +973,8 @@ class ScriptPlanner:
             template_id, hook_items, main_event_items, qa_blocks, closing_items,
             explainer_question_ids=explainer_question_ids,
         )
+        if qa_sections is not None:
+            qa_sections = _drop_unexplained_gaps(qa_sections, qa_blocks, explainer_question_ids)
 
         sections = []
 

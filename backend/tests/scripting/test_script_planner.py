@@ -513,9 +513,11 @@ def test_narrative_template_maps_qa_blocks_to_vimo_ais_narrative_roles():
     assert "f2" in sections_by_id["q_why"]["fact_ids"]
     assert sections_by_id["q_responsibility"]["role"] == "impact"
     assert "f3" in sections_by_id["q_responsibility"]["fact_ids"]
-    # Every section always carries its synthetic qa_question prompt/gap
-    # fact_id too (see _build_qa_blocks), even one nothing answered.
-    assert sections_by_id["q_next"]["fact_ids"] == ["q_next_gap"]
+    # An unanswered question vimo-ai will not explain gets no section (no
+    # filler scene); its qa_block stays "unanswerable" for the sufficiency score.
+    assert "q_next" not in sections_by_id
+    gap_ids = {i["fact_id"] for s in plan["sections"] for i in s["items"]}
+    assert "q_next_gap" not in gap_ids
 
     all_fact_ids = {item["fact_id"] for section in plan["sections"] for item in section["items"]}
     for section in narrative_template["sections"]:
@@ -637,8 +639,8 @@ def test_narrative_template_marks_explainer_only_on_vimo_can_supplement_buckets(
     assert sections_by_id["q_why"]["instruction_type"] == "explainer"
     assert sections_by_id["q_timeline"]["instruction_type"] == "explainer"
     assert sections_by_id["q_unresolved"]["instruction_type"] == "explainer"
-    assert "instruction_type" not in sections_by_id["q_responsibility"]
-    assert "instruction_type" not in sections_by_id["q_next"]
+    assert "q_responsibility" not in sections_by_id  # unanswered and not explainable: dropped, no filler
+    assert "q_next" not in sections_by_id
     assert "instruction_type" not in sections_by_id["q_what_happened"]
 
 

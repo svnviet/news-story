@@ -20,6 +20,8 @@ def _cluster(
     trend_score=1.0,
     last_activity_at=None,
     category_id=None,
+    title=None,
+    keywords=(),
 ):
     db.story_clusters.insert_one(
         {
@@ -30,6 +32,8 @@ def _cluster(
             "trend": {"score": trend_score},
             "last_activity_at": last_activity_at,
             "category_id": category_id,
+            "canonical_title": title,
+            "keywords": list(keywords),
         }
     )
 
@@ -351,3 +355,38 @@ def test_group_cluster_counts_images_of_its_member_clusters():
     )
     db.story_clusters.update_many({"cluster_id": {"$in": ["member-a", "member-b"]}}, {"$set": {"folded_into_group_id": "group-1"}})
     assert find_eligible_cluster(db, min_articles=4, min_images=4, excluded_cluster_ids=set()) == "group-1"
+
+
+def _published(db, cluster_id, days_ago=1):
+    db.cluster_publications.insert_one(
+        {
+            "cluster_id": cluster_id,
+            "platform": "youtube",
+            "status": "published",
+            "created_at": datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=days_ago),
+        }
+    )
+
+
+def test_skips_cluster_on_the_same_story_as_a_recent_video():
+    db = _db()
+    _cluster(db, "done", title="Bộ Y tế làm rõ đề xuất hiến mô, tạng ở trẻ dưới 18 tuổi", keywords=["Mô Tạng", "Dưới 18"])
+    _published(db, "done")
+    _cluster(db, "again", title="Bộ Y tế lên tiếng về hiến mô, bộ phận cơ thể người dưới 18 tuổi", keywords=["Hiến", "Mô"])
+    _images(db, "again", 5)
+    _cluster(db, "other", trend_score=0.1, title="Bão Dolphin mạnh lên rất nhanh", keywords=["Bão"])
+    _images(db, "other", 5)
+
+    picked = find_eligible_cluster(db, min_articles=4, min_images=4, excluded_cluster_ids=set())
+
+    assert picked == "other"
+
+
+def test_same_story_check_ignores_videos_older_than_a_week():
+    db = _db()
+    _cluster(db, "done", title="Bộ Y tế làm rõ đề xuất hiến mô, tạng ở trẻ dưới 18 tuổi")
+    _published(db, "done", days_ago=10)
+    _cluster(db, "again", title="Bộ Y tế lên tiếng về hiến mô, bộ phận cơ thể người dưới 18 tuổi")
+    _images(db, "again", 5)
+
+    assert find_eligible_cluster(db, min_articles=4, min_images=4, excluded_cluster_ids=set()) == "again"
