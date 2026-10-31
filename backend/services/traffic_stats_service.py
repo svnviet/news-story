@@ -1,10 +1,10 @@
 """Who actually reads the site: real people vs bots, and what Google crawls.
 
-Read-only aggregation over the two raw collections news-collection's web
-app writes (web/traffic.py in that repo): `traffic_hits` -- every HTML page
-request that reached the origin, bots included -- and `traffic_events` --
-beacons from the page's own JavaScript, which only real browsers send. This
-service never writes; it classifies on read.
+Read-only aggregation over the two raw collections news-collection writes:
+`traffic_hits` -- every request that reached the origin, bots included,
+imported from nginx's access log (web/traffic_logs.py in that repo) -- and
+`traffic_events` -- beacons from the page's own JavaScript, which only real
+browsers send. This service never writes; it classifies on read.
 
 A visitor (a random id kept in the browser's localStorage) over the window is:
   bot        any beacon came from a bot user-agent, or the browser reported
@@ -31,6 +31,9 @@ HUMAN_MIN_ACTIVE_SECONDS = 3
 HUMAN_MIN_SCROLL_PERCENT = 25
 
 TOP_N = 15
+
+# Hit rows for things that are not pages a reader opened (static files, load_more).
+NOT_PAGES = ["asset", "xhr"]
 
 
 def classify_visitor(row: dict) -> str:
@@ -106,19 +109,54 @@ class TrafficStatsService:
 
     def _hits_by_day_class(self, since_day: str) -> list[dict]:
         pipeline = [
-            {"$match": {"day": {"$gte": since_day}}},
+            {"$match": {"day": {"$gte": since_day}, "kind": {"$nin": NOT_PAGES}}},
             {"$group": {"_id": {"d": "$day", "c": "$ua_class"}, "n": {"$sum": 1}}},
         ]
         return [{"day": r["_id"]["d"], "class": r["_id"]["c"], "n": r["n"]} for r in self.db.traffic_hits.aggregate(pipeline)]
 
     def _googlebot_paths(self, since_day: str) -> list[dict]:
         pipeline = [
-            {"$match": {"day": {"$gte": since_day}, "ua_class": "search_bot_verified", "bot_name": {"$regex": "google"}}},
+            {
+                "$match": {
+                    "day": {"$gte": since_day},
+                    "ua_class": "search_bot_verified",
+                    "bot_name": {"$regex": "google"},
+                    "kind": "page",
+                }
+            },
             {"$group": {"_id": "$path", "n": {"$sum": 1}}},
             {"$sort": {"n": -1}},
             {"$limit": TOP_N},
         ]
         return [{"path": r["_id"], "count": r["n"]} for r in self.db.traffic_hits.aggregate(pipeline)]
+
+    def _browser_asset_signal(self, since_day: str) -> dict:
+        """Log-only human signal, no JavaScript needed: a real browser fetches
+        a page's stylesheet/script/images, most crawlers fetch the page alone.
+        Counted per (ip, user-agent) per day among browser-looking hits."""
+        pipeline = [
+            {"$match": {"day": {"$gte": since_day}, "ua_class": "browser", "kind": {"$in": ["page", "asset"]}}},
+            {
+                "$group": {
+                    "_id": {"ip": "$ip_hash", "ua": "$ua"},
+                    "pages": {"$sum": {"$cond": [{"$eq": ["$kind", "page"]}, 1, 0]}},
+                    "assets": {"$sum": {"$cond": [{"$eq": ["$kind", "asset"]}, 1, 0]}},
+                }
+            },
+            {"$match": {"pages": {"$gt": 0}}},
+            {
+                "$group": {
+                    "_id": {"$gt": ["$assets", 0]},
+                    "visitors": {"$sum": 1},
+                    "pages": {"$sum": "$pages"},
+                }
+            },
+        ]
+        out = {"with_assets": {"visitors": 0, "pages": 0}, "page_only": {"visitors": 0, "pages": 0}}
+        for row in self.db.traffic_hits.aggregate(pipeline):
+            key = "with_assets" if row["_id"] else "page_only"
+            out[key] = {"visitors": row["visitors"], "pages": row["pages"]}
+        return out
 
     # -- assembly ----------------------------------------------------------
 
@@ -222,4 +260,5 @@ class TrafficStatsService:
                 "browser_hits": hits_total.get("browser", 0),
                 "pageview_events": pageview_events,
             },
+            "browser_log_signal": self._browser_asset_signal(since_day),
         }

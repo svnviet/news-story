@@ -13,9 +13,9 @@ def event(visitor, ev="pv", **kw):
             "active_s": 0, "max_scroll": 0, "interactions": 0, "country": "VN", **kw}
 
 
-def hit(ua_class, path="/tin-a", bot_name=None):
+def hit(ua_class, path="/tin-a", bot_name=None, kind="page", ip="ip1", ua="UA"):
     return {"at": datetime.now(timezone.utc).replace(tzinfo=None), "day": TODAY, "path": path, "ua_class": ua_class,
-            "bot_name": bot_name, "ref_class": "direct", "country": "VN"}
+            "bot_name": bot_name, "ref_class": "direct", "country": "VN", "kind": kind, "ip_hash": ip, "ua": ua}
 
 
 def test_traffic_stats_separates_humans_unengaged_and_bots():
@@ -29,6 +29,8 @@ def test_traffic_stats_separates_humans_unengaged_and_bots():
     db.traffic_hits.insert_many([
         hit("browser"), hit("search_bot_verified", "/robots.txt", "googlebot"), hit("search_bot_verified", "/tin-a", "googlebot"),
         hit("search_bot_fake", "/tin-a", "googlebot"), hit("ai_crawler"),
+        hit("browser", "/static/app.css", kind="asset"),  # not a page: must not count as a hit
+        hit("browser", "/tin-b", ip="ip2", ua="Real"), hit("browser", "/static/app.css", kind="asset", ip="ip2", ua="Real"),
     ])
     client, _ = build_test_client(db)
 
@@ -42,7 +44,10 @@ def test_traffic_stats_separates_humans_unengaged_and_bots():
     assert body["google"]["robots_fetches"] == 1
     assert body["google"]["organic_human_visitors"] == 1
     assert body["daily"][-1]["day"] == TODAY and body["daily"][-1]["human_visitors"] == 1
-    assert body["coverage"] == {"browser_hits": 1, "pageview_events": 4}
+    assert body["coverage"] == {"browser_hits": 2, "pageview_events": 4}
+    # ip1 fetched a page and an asset, ip2 too; only a page-only visitor would be suspicious
+    assert body["browser_log_signal"]["with_assets"] == {"visitors": 2, "pages": 2}
+    assert body["browser_log_signal"]["page_only"] == {"visitors": 0, "pages": 0}
 
 
 def test_traffic_stats_is_empty_not_an_error_without_data():

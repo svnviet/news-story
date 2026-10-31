@@ -805,4 +805,10 @@ export interface TrafficStats {
     organic_human_visitors: number
   }
   coverage: { browser_hits: number; pageview_events: number }
+  // From nginx's access log only: browser-looking visitors that did / did not
+  // fetch any static file after the page (real browsers do, most crawlers don't).
+  browser_log_signal: {
+    with_assets: { visitors: number; pages: number }
+    page_only: { visitors: number; pages: number }
+  }
 }

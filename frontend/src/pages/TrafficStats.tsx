@@ -179,6 +179,20 @@ export default function TrafficStats() {
               </p>
             </section>
             <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+              <h2 className="mb-3 text-sm font-semibold text-gray-700">Trình duyệt theo log nginx</h2>
+              <p className="text-sm text-gray-600">
+                Có tải file tĩnh (giống người thật): <b className="text-green-600">{data.browser_log_signal.with_assets.visitors}</b> khách ·{' '}
+                {data.browser_log_signal.with_assets.pages} lượt xem
+              </p>
+              <p className="mt-1 text-sm text-gray-600">
+                Chỉ tải trang, không tải file tĩnh (nghi bot): <b className="text-amber-600">{data.browser_log_signal.page_only.visitors}</b> khách ·{' '}
+                {data.browser_log_signal.page_only.pages} lượt xem
+              </p>
+              <p className="mt-2 text-xs text-gray-400">
+                Tính từ log truy cập nginx, không cần JavaScript, nên có cả dữ liệu từ trước khi có script đo. Cloudflare có thể cache file tĩnh nên con số này là ước lượng.
+              </p>
+            </section>
+            <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
               <h2 className="mb-3 text-sm font-semibold text-gray-700">Độ phủ của beacon</h2>
               <p className="text-sm text-gray-600">Lượt tải trang từ trình duyệt: <b className="text-gray-900">{data.coverage.browser_hits}</b></p>
               <p className="mt-1 text-sm text-gray-600">Lượt xem có beacon JavaScript: <b className="text-gray-900">{data.coverage.pageview_events}</b></p>
