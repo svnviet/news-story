@@ -32,6 +32,7 @@ from .routes_cluster_categories import create_cluster_categories_router
 from .routes_cluster_groups import create_cluster_groups_router
 from .routes_dashboard import create_dashboard_router
 from .routes_system_stats import create_system_stats_router
+from .routes_traffic_stats import create_traffic_stats_router
 from .routes_google_trends import create_google_trends_router
 from .routes_verification import create_verification_router
 from .routes_video import create_video_router
@@ -193,6 +194,9 @@ app.include_router(
 )
 app.include_router(
     create_system_stats_router(db), dependencies=[Depends(verify_token)]
+)
+app.include_router(
+    create_traffic_stats_router(db), dependencies=[Depends(verify_token)]
 )
 app.include_router(
     create_cluster_categories_router(db), dependencies=[Depends(verify_token)]

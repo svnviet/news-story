@@ -10,6 +10,7 @@ from api.routes_cluster_categories import create_cluster_categories_router
 from api.routes_dashboard import create_dashboard_router
 from api.routes_google_trends import create_google_trends_router
 from api.routes_system_stats import create_system_stats_router
+from api.routes_traffic_stats import create_traffic_stats_router
 from api.routes_video import create_video_router
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
@@ -30,6 +31,7 @@ def build_test_client(db, pipeline=None):
     api.include_router(create_router(pipeline))
     api.include_router(create_dashboard_router(pipeline))
     api.include_router(create_system_stats_router(db))
+    api.include_router(create_traffic_stats_router(db))
     api.include_router(create_cluster_categories_router(db))
     api.include_router(create_video_router(pipeline, db))
     api.include_router(create_google_trends_router(pipeline.google_trends))

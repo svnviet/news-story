@@ -211,6 +211,7 @@ export default function Dashboard() {
           <Link to={`/cluster-categories/${POLICY_CATEGORY.id}`} className="text-sm text-blue-600 hover:underline">Cluster {POLICY_CATEGORY.name} →</Link>
           <Link to="/auto-publish" className="text-sm text-blue-600 hover:underline">Tự động đăng video →</Link>
           <Link to="/system-stats" className="text-sm text-blue-600 hover:underline">Thống kê hệ thống →</Link>
+          <Link to="/traffic-stats" className="text-sm text-blue-600 hover:underline">Lượt truy cập →</Link>
         </div>
       </div>
 

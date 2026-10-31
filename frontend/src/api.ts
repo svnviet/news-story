@@ -1,4 +1,4 @@
-import type { AutoPublishSlot, AvailableTemplate, CategoryClustersResponse, ClusterCategory, ClusterDetail, ClusterGroup, DashboardResponse, GeneratedVideoScript, GoogleTrendReviewResponse, ImageCandidatesResponse, ImageSearchResponse, ImageSelection, Job, JobListResponse, JobQueue, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, StoryStructurePreview, SystemStats, VerificationResult, VideoJob, YoutubeChannel } from './types'
+import type { AutoPublishSlot, AvailableTemplate, CategoryClustersResponse, ClusterCategory, ClusterDetail, ClusterGroup, DashboardResponse, GeneratedVideoScript, GoogleTrendReviewResponse, ImageCandidatesResponse, ImageSearchResponse, ImageSelection, Job, JobListResponse, JobQueue, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, StoryStructurePreview, SystemStats, TrafficStats, VerificationResult, VideoJob, YoutubeChannel } from './types'
 
 // Calls story_intelligence's FastAPI service (CORS enabled server-side in
 // story_intelligence/api/app.py). See .env.example. window.__ENV__ (public/
@@ -125,6 +125,11 @@ export function removeClusterCategory(clusterId: string, categoryId: string): Pr
 // dashboard above) -- see services/system_stats_service.py.
 export function getSystemStats(): Promise<SystemStats> {
   return request('/story-intelligence/system-stats')
+}
+
+// Traffic Stats page -- see services/traffic_stats_service.py.
+export function getTrafficStats(days = 7): Promise<TrafficStats> {
+  return request(`/story-intelligence/traffic-stats?days=${days}`)
 }
 
 export function getGoogleTrendsReview(params: { review_only?: boolean; min_abs_impact?: number } = {}): Promise<GoogleTrendReviewResponse> {

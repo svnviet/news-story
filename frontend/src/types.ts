@@ -773,3 +773,36 @@ export interface SystemStats {
   }
   job_queues: Record<string, Record<string, number>>
 }
+
+// GET /story-intelligence/traffic-stats -- services/traffic_stats_service.py.
+// Real readers vs bots, from the beacons and page hits news-collection records.
+export interface TrafficStats {
+  generated_at: string
+  days: number
+  visitors: { human: number; unengaged: number; bot: number; total: number }
+  human_pageviews: number
+  avg_active_seconds: number
+  avg_max_scroll: number
+  daily: {
+    day: string
+    human_visitors: number
+    human_pageviews: number
+    unengaged_visitors: number
+    bot_visitors: number
+    hits_by_class: Record<string, number>
+  }[]
+  hits_by_class: Record<string, number>
+  referrers: Record<string, number>
+  countries: Record<string, number>
+  top_pages: { path: string; pageviews: number; visitors: number }[]
+  google: {
+    verified_hits: number
+    fake_hits: number
+    daily: { day: string; count: number }[]
+    top_paths: { path: string; count: number }[]
+    robots_fetches: number
+    sitemap_fetches: number
+    organic_human_visitors: number
+  }
+  coverage: { browser_hits: number; pageview_events: number }
+}

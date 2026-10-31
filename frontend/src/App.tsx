@@ -17,12 +17,14 @@ import ImageMapping from './pages/ImageMapping'
 import FactSelection from './pages/FactSelection'
 import StoryStructureReview from './pages/StoryStructureReview'
 import SystemStats from './pages/SystemStats'
+import TrafficStats from './pages/TrafficStats'
 
 export default function App() {
   return (
     <Routes>
       <Route path="/" element={<Dashboard />} />
       <Route path="/system-stats" element={<SystemStats />} />
+      <Route path="/traffic-stats" element={<TrafficStats />} />
       <Route path="/auto-publish" element={<AutoPublishSettings />} />
       <Route path="/auto-publish/schedules/new" element={<AutoPublishScheduleCreate />} />
       <Route path="/auto-publish/schedules/:scheduleId" element={<AutoPublishScheduleDetail />} />
