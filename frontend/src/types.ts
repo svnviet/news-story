@@ -285,13 +285,7 @@ export interface StoryPlanPreview {
   target_duration_seconds: number
   facts: StoryPlanFact[]
   sources: StoryPlanSource[]
-  editorial_profile: {
-    tone: string
-    style: string
-    sentence_style: string
-    target_wpm: number
-  }
-  hook?: { instruction: string } | null
+  editorial_profile?: { article_type?: string } | null
 }
 
 // story_plan.py::build_story_plan returns {"story_plan": {...}} -- the same

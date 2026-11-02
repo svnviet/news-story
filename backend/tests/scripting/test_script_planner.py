@@ -506,7 +506,7 @@ def test_narrative_template_maps_qa_blocks_to_vimo_ais_narrative_roles():
 
     assert sections_by_id["hook"]["role"] == "hook"
     assert sections_by_id["hook"]["fact_ids"] == ["f1"]
-    assert sections_by_id["hook"]["instruction_type"] == "hook_prompt"
+    assert "instruction_type" not in sections_by_id["hook"]
     assert sections_by_id["q_what_happened"]["role"] == "main_event"
     assert "f1" in sections_by_id["q_what_happened"]["fact_ids"]
     assert sections_by_id["q_why"]["role"] == "analysis"
@@ -619,8 +619,8 @@ def test_narrative_template_marks_explainer_only_on_vimo_can_supplement_buckets(
     no content_sufficiency gate, so a thin single cluster still gets a
     narrative_template -- q_why/q_timeline/q_unresolved land on
     background/analysis (EXPLAINER_ELIGIBLE_ROLES) and are missing here, so
-    they alone should carry instruction_type=explainer; q_responsibility/
-    q_next (impact/outlook) stay the default even though also missing."""
+    they alone are listed in explainer_section_ids; q_responsibility/
+    q_next (impact/outlook) are not even though also missing."""
     plan = ScriptPlanner().build(
         sheet(
             event={"title": "Sự kiện X", "started_at": "20/7", "category_id": "thoi-su"},
@@ -636,12 +636,11 @@ def test_narrative_template_marks_explainer_only_on_vimo_can_supplement_buckets(
     )
 
     sections_by_id = {s["section_id"]: s for s in plan["narrative_template"]["sections"]}
-    assert sections_by_id["q_why"]["instruction_type"] == "explainer"
-    assert sections_by_id["q_timeline"]["instruction_type"] == "explainer"
-    assert sections_by_id["q_unresolved"]["instruction_type"] == "explainer"
+    assert set(plan["explainer_section_ids"]) == {"q_why", "q_timeline", "q_unresolved"}
+    assert all("instruction_type" not in s for s in sections_by_id.values())
     assert "q_responsibility" not in sections_by_id  # unanswered and not explainable: dropped, no filler
     assert "q_next" not in sections_by_id
-    assert "instruction_type" not in sections_by_id["q_what_happened"]
+    assert "q_what_happened" not in plan["explainer_section_ids"]
 
 
 def test_recommended_seconds_budgets_headroom_for_each_explainer_section():
@@ -649,7 +648,7 @@ def test_recommended_seconds_budgets_headroom_for_each_explainer_section():
     so eligible for explainer) must come back with a strictly higher
     recommended_seconds than a plain qa_blocks-less template would compute
     from the identical sections, because 3 buckets here get tagged
-    instruction_type=explainer (see EXPLAINER_ASSUMED_WORD_COUNT)."""
+    an explainer section (see EXPLAINER_ASSUMED_WORD_COUNT)."""
     data = sheet(
         event={"title": "Sự kiện X", "started_at": "20/7", "category_id": "thoi-su"},
         confirmed_facts=[
@@ -661,11 +660,7 @@ def test_recommended_seconds_budgets_headroom_for_each_explainer_section():
         ],
     )
     plan = ScriptPlanner().build(data, template_id="extended-news")
-    explainer_count = sum(
-        1
-        for s in plan["narrative_template"]["sections"]
-        if s.get("instruction_type") == "explainer"
-    )
+    explainer_count = len(plan["explainer_section_ids"])
     assert explainer_count > 0
 
     from pipeline.scripting.script_planner import (

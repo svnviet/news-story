@@ -136,12 +136,15 @@ print(json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", "
 """
     outputs = []
     for seed in (0, 1, 42):
-        environment = dict(os.environ, PYTHONHASHSEED=str(seed))
+        # The script prints non-ASCII JSON; force UTF-8 so a Windows (cp1252)
+        # pipe doesn't fail the child before it can print anything.
+        environment = dict(os.environ, PYTHONHASHSEED=str(seed), PYTHONIOENCODING="utf-8")
         completed = subprocess.run(
             [sys.executable, "-c", script],
             check=True,
             capture_output=True,
             text=True,
+            encoding="utf-8",
             env=environment,
         )
         outputs.append(json.loads(completed.stdout))

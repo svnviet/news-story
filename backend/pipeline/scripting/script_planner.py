@@ -308,19 +308,16 @@ _QA_QUESTION_ROLE = {
     "q_unresolved": "analysis",
 }
 
-# Mirrored (not imported -- pipeline/ doesn't depend on clients/, see
-# backend/CLAUDE.md's layering) from
-# clients/dto/vimo.py::EXPLAINER_ELIGIBLE_ROLES, which is the set vimo-ai's
-# contract actually enforces for instruction_type="explainer". Used here to
-# route an empty qa_blocks bucket into enrichment_plan.vimo_can_supplement
-# vs needs_evidence_retrieval. Keep both copies in sync by hand.
+# Which empty qa_blocks buckets vimo-ai may write itself. Used here only to
+# route a bucket into enrichment_plan.vimo_can_supplement vs
+# needs_evidence_retrieval and to budget its duration; vimo-ai derives the
+# same eligibility from role+category on its side, so nothing is sent.
 EXPLAINER_ELIGIBLE_ROLES = {"background", "analysis"}
-# Mirrored from clients/dto/vimo.py::EXPLAINER_RESTRICTED_CATEGORIES --
-# health/legal pieces must never get vimo-ai-invented "explainer" content,
+# Health/legal pieces must never get vimo-ai-invented "explainer" content,
 # see docs/vimo-ai-integration-notes.md's content-policy table.
 EXPLAINER_RESTRICTED_CATEGORIES = {"suc-khoe", "phap-luat"}
 
-# A section marked instruction_type="explainer" has vimo-ai write real
+# An explainer section (see plan["explainer_section_ids"]) has vimo-ai write real
 # narration from general knowledge for a bucket that had zero supporting
 # facts locally -- there is no raw fact text to count toward
 # recommended_seconds for it (unlike every other section). Without
@@ -341,7 +338,7 @@ def _evaluate_sufficiency_scoring(qa_blocks, category_id):
     today), this is computed for every qa_blocks template unconditionally:
     informational metadata for a future review UI, and the input
     _build_narrative_template uses to decide which missing bucket vimo-ai
-    may fill via instruction_type="explainer" (see EXPLAINER_ELIGIBLE_ROLES/
+    may supplement itself (see EXPLAINER_ELIGIBLE_ROLES/
     EXPLAINER_RESTRICTED_CATEGORIES above)."""
     if not qa_blocks:
         return None
@@ -416,9 +413,9 @@ def _build_narrative_template(
     here with real data avoids ever sending a malformed request.
     `explainer_question_ids` -- from
     _evaluate_sufficiency_scoring(...)["enrichment_plan"]["vimo_can_supplement"]
-    -- marks exactly those qa_block sections instruction_type="explainer";
-    every other section stays the default (grounded_elaboration) except
-    hook, which is always "hook_prompt".
+    -- only decides which empty buckets still get a section (vimo-ai may
+    write those itself); the template carries structure only, no flag. The
+    ids of those sections are reported separately as plan["explainer_section_ids"].
     Returns None when there's nothing to structure (no qa_blocks)."""
     if not qa_blocks:
         return None
@@ -429,20 +426,18 @@ def _build_narrative_template(
                 "section_id": "hook",
                 "role": "hook",
                 "fact_ids": [main_event_items[0]["fact_id"]],
-                "instruction_type": "hook_prompt",
             }
         )
     for block in qa_blocks:
         if not block["answer_fact_ids"] and block["question_id"] not in explainer_question_ids:
             continue  # nothing to say and vimo-ai may not supplement it: no filler section
-        section = {
-            "section_id": block["question_id"],
-            "role": _QA_QUESTION_ROLE.get(block["question_id"], "analysis"),
-            "fact_ids": [block["prompt_fact_id"], *block["answer_fact_ids"]],
-        }
-        if block["question_id"] in explainer_question_ids:
-            section["instruction_type"] = "explainer"
-        sections.append(section)
+        sections.append(
+            {
+                "section_id": block["question_id"],
+                "role": _QA_QUESTION_ROLE.get(block["question_id"], "analysis"),
+                "fact_ids": [block["prompt_fact_id"], *block["answer_fact_ids"]],
+            }
+        )
     if closing_items and closing_items[0].get("fact_id"):
         sections.append(
             {
@@ -961,7 +956,7 @@ class ScriptPlanner:
             # runs when a template opts into the required gate) -- every
             # qa_blocks template gets this depth/gap report, since it's
             # also what decides which bucket narrative_template may mark
-            # instruction_type="explainer" below.
+            # explainer_section_ids below.
             sufficiency_scoring = _evaluate_sufficiency_scoring(qa_blocks, category_id)
 
         explainer_question_ids = (
@@ -1011,17 +1006,19 @@ class ScriptPlanner:
             )
 
         total_words = _narration_word_count(sections)
+        # Internal only: which template sections vimo-ai will write itself.
+        # Never on the wire -- vimo-ai derives eligibility from role+category.
+        explainer_section_ids = [
+            section["section_id"]
+            for section in (narrative_template or {}).get("sections", [])
+            if section["section_id"] in explainer_question_ids
+        ]
         if narrative_template:
             # An explainer section has vimo-ai write real narration from
             # general knowledge for a bucket with zero local facts -- see
             # EXPLAINER_ASSUMED_WORD_COUNT's own comment for why this must
             # be budgeted here, not left at 0.
-            explainer_section_count = sum(
-                1
-                for section in narrative_template["sections"]
-                if section.get("instruction_type") == "explainer"
-            )
-            total_words += explainer_section_count * EXPLAINER_ASSUMED_WORD_COUNT
+            total_words += len(explainer_section_ids) * EXPLAINER_ASSUMED_WORD_COUNT
         # Per-template override (duration.compression_factor in the YAML) --
         # falls back to the global Config default when a template doesn't
         # set one, same opt-in discipline as duration.preferred_seconds/
@@ -1121,8 +1118,8 @@ class ScriptPlanner:
             # qa_blocks template (not gated by content_sufficiency.required)
             # -- see _evaluate_sufficiency_scoring. Purely informational
             # (future review UI) except for enrichment_plan.vimo_can_supplement,
-            # which narrative_template above already consumed to decide its
-            # instruction_type="explainer" sections.
+            # which narrative_template above already consumed to decide which empty
+            # buckets keep a section (explainer_section_ids).
             "sufficiency_scoring": sufficiency_scoring,
             # Only set for a qa_blocks template (see above) -- None for
             # every other template/config, same opt-in discipline as
@@ -1130,6 +1127,7 @@ class ScriptPlanner:
             # only adds StoryPlan.narrative_template to the outbound
             # request when this is present.
             "narrative_template": narrative_template,
+            "explainer_section_ids": explainer_section_ids,
             "excluded": excluded,
             "constraints": list(DEFAULT_CONSTRAINTS),
         }

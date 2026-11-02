@@ -85,12 +85,7 @@ def test_vimo_client_creates_project_with_deterministic_idempotency_key():
                     "image_urls": [],
                 }
             ],
-            "editorial_profile": {
-                "tone": "neutral",
-                "style": "television_news",
-                "sentence_style": "short",
-                "target_wpm": 140,
-            },
+            "editorial_profile": {"article_type": "standard_report"},
         }
     }
 
@@ -136,12 +131,7 @@ def _minimal_story_plan(**overrides):
                 "image_urls": [],
             }
         ],
-        "editorial_profile": {
-            "tone": "neutral",
-            "style": "television_news",
-            "sentence_style": "short",
-            "target_wpm": 140,
-        },
+        "editorial_profile": {"article_type": "standard_report"},
     }
     plan.update(overrides)
     return plan
@@ -252,7 +242,7 @@ def test_story_plan_rejects_duplicate_narrative_template_section_ids():
     http.request_json.assert_not_called()
 
 
-def test_story_plan_accepts_an_explainer_section_on_an_eligible_role_and_category():
+def test_story_plan_sends_narrative_structure_without_writing_instructions():
     http = Mock(spec=HttpServiceClient)
     http.request_json.return_value = {"video_project_id": "project-1", "status": "RECEIVED"}
     client = VimoClient("https://vimo.test", http=http)
@@ -260,14 +250,7 @@ def test_story_plan_accepts_an_explainer_section_on_an_eligible_role_and_categor
         category="thoi-su",
         narrative_template={
             "template_id": "qna-news-qa",
-            "sections": [
-                {
-                    "section_id": "q_why",
-                    "role": "analysis",
-                    "fact_ids": ["f1"],
-                    "instruction_type": "explainer",
-                }
-            ],
+            "sections": [{"section_id": "q_why", "role": "analysis", "fact_ids": ["f1"]}],
         },
     )
 
@@ -276,65 +259,36 @@ def test_story_plan_accepts_an_explainer_section_on_an_eligible_role_and_categor
     )
 
     sent = http.request_json.call_args.kwargs["json"]["story_plan"]
-    assert sent["narrative_template"]["sections"][0]["instruction_type"] == "explainer"
+    assert sent["narrative_template"]["sections"] == [
+        {"section_id": "q_why", "role": "analysis", "fact_ids": ["f1"]}
+    ]
 
 
-def test_story_plan_rejects_an_explainer_section_on_an_ineligible_role():
-    http = Mock(spec=HttpServiceClient)
-    client = VimoClient("https://vimo.test", http=http)
-    plan = _minimal_story_plan(
-        category="thoi-su",
-        narrative_template={
-            "template_id": "qna-news-qa",
-            "sections": [
-                {
-                    "section_id": "q_next",
-                    "role": "outlook",
-                    "fact_ids": ["f1"],
-                    "instruction_type": "explainer",
-                }
-            ],
-        },
-    )
-
-    try:
-        client.create_video_project(
-            {"story_plan": plan}, idempotency_key="story-intelligence:cluster-1:v1"
-        )
-    except Exception as exc:
-        assert "EXPLAINER_ELIGIBLE_ROLES" in str(exc)
-    else:
-        raise AssertionError("Expected an ineligible role + explainer to be rejected")
-    http.request_json.assert_not_called()
-
-
-def test_story_plan_rejects_an_explainer_section_for_a_restricted_category():
-    http = Mock(spec=HttpServiceClient)
-    client = VimoClient("https://vimo.test", http=http)
-    plan = _minimal_story_plan(
-        category="suc-khoe",
-        narrative_template={
-            "template_id": "qna-news-qa",
-            "sections": [
-                {
-                    "section_id": "q_why",
-                    "role": "analysis",
-                    "fact_ids": ["f1"],
-                    "instruction_type": "explainer",
-                }
-            ],
-        },
-    )
-
-    try:
-        client.create_video_project(
-            {"story_plan": plan}, idempotency_key="story-intelligence:cluster-1:v1"
-        )
-    except Exception as exc:
-        assert "forbidden for category" in str(exc)
-    else:
-        raise AssertionError("Expected a restricted category to be rejected")
-    http.request_json.assert_not_called()
+def test_story_plan_rejects_fields_vimo_ai_now_owns():
+    """hook / instruction_type / framing_instruction / tone / target_wpm are
+    LLM-side decisions; vimo-ai's strict schema 400s on them, so the DTO must
+    refuse to build a request that still carries one."""
+    section = {"section_id": "q_why", "role": "analysis", "fact_ids": ["f1"]}
+    legacy_overrides = [
+        {"hook": {"instruction": "Nêu ngay diễn biến chính"}},
+        {"editorial_profile": {"tone": "neutral"}},
+        {"editorial_profile": {"target_wpm": 300}},
+        {"narrative_template": {"template_id": "t", "sections": [{**section, "instruction_type": "explainer"}]}},
+        {"narrative_template": {"template_id": "t", "sections": [{**section, "framing_instruction": "x"}]}},
+    ]
+    for override in legacy_overrides:
+        http = Mock(spec=HttpServiceClient)
+        client = VimoClient("https://vimo.test", http=http)
+        try:
+            client.create_video_project(
+                {"story_plan": _minimal_story_plan(**override)},
+                idempotency_key="story-intelligence:cluster-1:v1",
+            )
+        except Exception:
+            pass
+        else:
+            raise AssertionError(f"Expected {override} to be rejected")
+        http.request_json.assert_not_called()
 
 
 def test_get_video_project_accepts_fields_vimo_ai_added_without_a_version_bump():
@@ -626,7 +580,7 @@ def test_get_script_accepts_section_id_and_grounding_mode_on_a_narrative_templat
     narrative_template set, vimo-ai's GET :id/script came back with every
     scene carrying section_id (echoing narrative_template.sections[].
     section_id) and grounding_mode ("general_knowledge" on a scene written
-    under instruction_type="explainer", "fact_grounded" otherwise) --
+    under an explainer section, "fact_grounded" otherwise) --
     StrictDto's extra="forbid" made this crash with 24 validation errors
     on a real generation, marking a perfectly succeeded vimo-ai pipeline
     VIDEO_FAILED on this side alone."""

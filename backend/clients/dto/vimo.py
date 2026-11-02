@@ -23,24 +23,11 @@ class StorySource(StrictDto):
     image_urls: list[str]
 
 
-class StoryHook(StrictDto):
-    instruction: str = Field(min_length=1)
-
-
 class EditorialProfile(StrictDto):
-    tone: Literal["neutral"]
-    style: Literal["television_news"]
-    sentence_style: Literal["short"]
-    # le=180 WAS a real vimo-ai server-side rule (confirmed 2026-10-20 via a
-    # real 400 VALIDATION_ERROR on target_wpm=270: "Number must be less
-    # than or equal to 180"). vimo-ai has since raised that ceiling to let
-    # callers declare the writer's pace close to the real measured TTS
-    # speed (~269-288 WPM, see TARGET_WPM's comment) instead of forcing the
-    # gap to be absorbed indirectly via target_duration_seconds/
-    # compression_factor. 330 matches what vimo-ai told us their update
-    # now accepts (2026-10-20) -- not yet re-confirmed locally against a
-    # real 400/200 round trip the way the old 180 ceiling was.
-    target_wpm: int = Field(ge=100, le=330)
+    # The only editorial hint news-story still sends: a content
+    # classification, not a production setting. tone/style/sentence_style/
+    # target_wpm are vimo-ai's own to decide (LLM/TTS side); sending them
+    # is rejected by its strict schema.
     # Proposed to vimo-ai, not yet confirmed on their side (see
     # docs/vimo-ai-integration-notes.md) -- lets their TTS pick a reading
     # voice/pace suited to the piece (a 60s breaking-news flash vs. an
@@ -52,20 +39,6 @@ class EditorialProfile(StrictDto):
     # never set it are byte-for-byte unchanged on the wire. Rename/extend
     # this enum the moment vimo-ai confirms their real field name/values.
     article_type: Literal["breaking_news", "standard_report", "in_depth_feature"] | None = None
-
-
-# "explainer" (ask vimo-ai's writer to elaborate beyond the literal facts
-# given, filling a thin/missing qa_blocks bucket) is content-policy
-# sensitive: suc-khoe/phap-luat pieces must never have vimo-ai inventing
-# medical/legal elaboration past what the sourced facts actually say.
-# Mirrored (not imported -- pipeline/ doesn't depend on clients/, see
-# backend/CLAUDE.md's layering) in
-# pipeline/scripting/script_planner.py::EXPLAINER_ELIGIBLE_ROLES, which
-# uses the same set to route a qa_blocks' empty bucket into
-# enrichment_plan.vimo_can_supplement vs needs_evidence_retrieval. Keep
-# both copies in sync by hand.
-EXPLAINER_ELIGIBLE_ROLES = {"background", "analysis"}
-EXPLAINER_RESTRICTED_CATEGORIES = {"suc-khoe", "phap-luat"}
 
 
 class NarrativeTemplateSection(StrictDto):
@@ -81,17 +54,6 @@ class NarrativeTemplateSection(StrictDto):
         "closing",
     ]
     fact_ids: list[str] = Field(min_length=1)
-    # None (omitted on the wire via exclude_none=True) means
-    # "grounded_elaboration", vimo-ai's own default -- see
-    # docs/vimo-ai-integration-notes.md. "hook_prompt" is set for the hook
-    # section (narrative_template's hook reuses main_event's own fact_id
-    # rather than asking vimo-ai for a new rhetorical question --
-    # see script_planner.py::_build_narrative_template). "explainer" is
-    # restricted to EXPLAINER_ELIGIBLE_ROLES and
-    # EXPLAINER_RESTRICTED_CATEGORIES below -- see
-    # StoryPlan.validate_narrative_template_instruction_types.
-    instruction_type: Literal["grounded_elaboration", "hook_prompt", "explainer"] | None = None
-    framing_instruction: str | None = None
 
 
 class NarrativeTemplate(StrictDto):
@@ -118,8 +80,7 @@ class StoryPlan(StrictDto):
     target_duration_seconds: float = Field(ge=10)
     facts: list[StoryFact] = Field(min_length=1)
     sources: list[StorySource] = Field(min_length=1)
-    editorial_profile: EditorialProfile
-    hook: StoryHook | None = None
+    editorial_profile: EditorialProfile | None = None
     # Optional per-section narrative structure for a 10+ minute script --
     # see docs/vimo-ai-integration-notes.md. Omitting it entirely (the
     # default) keeps vimo-ai's existing flat "one scene per fact" behavior,
@@ -153,31 +114,6 @@ class StoryPlan(StrictDto):
                 raise ValueError(
                     "narrative_template.sections[].fact_ids reference unknown "
                     f"facts: {sorted(unknown_facts)}"
-                )
-        return self
-
-    @model_validator(mode="after")
-    def validate_narrative_template_instruction_types(self):
-        # Fail fast here with the real category/role, rather than
-        # discovering a vimo-ai 400 (or worse, a silently-accepted request
-        # that elaborates past sourced facts on a sensitive category) after
-        # the fact.
-        if not self.narrative_template:
-            return self
-        for section in self.narrative_template.sections:
-            if section.instruction_type != "explainer":
-                continue
-            if section.role not in EXPLAINER_ELIGIBLE_ROLES:
-                raise ValueError(
-                    f"narrative_template section {section.section_id!r} sets "
-                    f"instruction_type=explainer but role {section.role!r} is "
-                    f"not in EXPLAINER_ELIGIBLE_ROLES {sorted(EXPLAINER_ELIGIBLE_ROLES)}"
-                )
-            if self.category in EXPLAINER_RESTRICTED_CATEGORIES:
-                raise ValueError(
-                    f"narrative_template section {section.section_id!r} sets "
-                    f"instruction_type=explainer, forbidden for category "
-                    f"{self.category!r}"
                 )
         return self
 

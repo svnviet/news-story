@@ -111,10 +111,11 @@ def test_story_plan_is_a_lossless_editorial_plan_projection():
         "source-b",
     ]
     assert result["sources"][1]["image_urls"] == ["https://example.com/b.jpg"]
-    assert result["hook"] == {"instruction": "Nêu ngay diễn biến chính"}
+    assert "hook" not in result  # framing is vimo-ai's LLM-side decision
+    assert "editorial_profile" not in result  # template sets no article_type
 
 
-def test_story_plan_omits_hook_when_no_instruction_is_configured():
+def test_story_plan_never_sends_hook_even_with_empty_instruction():
     db = mongomock.MongoClient().db
     db.source_items.insert_one(
         {
@@ -149,6 +150,49 @@ def test_story_plan_omits_hook_when_no_instruction_is_configured():
     )["story_plan"]
 
     assert "hook" not in result
+
+
+def test_story_plan_keeps_article_type_and_strips_legacy_section_keys():
+    """A plan stored before instruction_type/framing_instruction left the
+    contract still has them in narrative_template; they must not reach
+    vimo-ai (strict schema, 400 on unknown fields)."""
+    db = mongomock.MongoClient().db
+    db.source_items.insert_one(
+        {"_id": "source-a", "canonical_url": "https://example.com/a", "title_raw": "Nguồn A"}
+    )
+    main_item = {
+        "fact_id": "fact-1",
+        "sentence_raw": "Nội dung",
+        "certainty": "corroborated",
+        "source_ids": ["source-a"],
+    }
+    plan = {
+        "fact_sheet_revision": 1,
+        "duration": {"recommended_seconds": 30},
+        "article_type": "in_depth_feature",
+        "sections": [{"section": "main_event", "items": [main_item]}],
+        "narrative_template": {
+            "template_id": "extended-news-qa",
+            "sections": [
+                {
+                    "section_id": "q_why",
+                    "role": "analysis",
+                    "fact_ids": ["fact-1"],
+                    "instruction_type": "explainer",
+                    "framing_instruction": "x",
+                }
+            ],
+        },
+    }
+
+    result = build_story_plan(
+        db, {"cluster_id": "cluster-1", "canonical_title": "Tiêu đề"}, plan
+    )["story_plan"]
+
+    assert result["editorial_profile"] == {"article_type": "in_depth_feature"}
+    assert result["narrative_template"]["sections"] == [
+        {"section_id": "q_why", "role": "analysis", "fact_ids": ["fact-1"]}
+    ]
 
 
 def test_story_plan_prepends_manual_image_urls_as_an_uncited_source():

@@ -53,6 +53,22 @@ def _seeded_cluster(db):
     )
 
 
+def _seed_script_job(db):
+    """Saving an image selection is scoped to the script being reviewed, so it
+    needs a job that already has a generated script (see
+    VideoPublishService.save_image_selection)."""
+    db.cluster_video_jobs.insert_one(
+        {
+            "cluster_id": "cluster-1",
+            "vimo_project_id": "project-1",
+            "video_generation_id": "generation-1",
+            "script_snapshot": {
+                "scenes": [{"scene_id": "scene_01"}, {"scene_id": "scene_02"}]
+            },
+        }
+    )
+
+
 def _seed_fact_sheet(db):
     db.fact_sheets.insert_one(
         {
@@ -108,6 +124,7 @@ def test_image_selection_round_trips_and_defaults_to_null():
     db = mongomock.MongoClient().db
     ensure_indexes(db)
     _seeded_cluster(db)
+    _seed_script_job(db)
     client, _pipeline = build_test_client(db)
 
     empty = client.get("/story-intelligence/clusters/cluster-1/video/images/selection")
@@ -156,6 +173,7 @@ def test_preview_story_plan_feeds_saved_image_selection_into_the_story_plan(
     ensure_indexes(db)
     _seeded_cluster(db)
     _seed_fact_sheet(db)
+    _seed_script_job(db)
     client, _pipeline = build_test_client(db)
     client.put(
         "/story-intelligence/clusters/cluster-1/video/images/selection",

@@ -241,3 +241,26 @@ for future training data.
   against. Verifying would require either direct server/SSH access to that
   host, or triggering a real (costed) video generation to inspect a fresh
   media-plan response.
+
+## 2026-11-03 — ownership split: vimo-ai = LLM/TTS decisions, news-story = NLP facts
+
+news-story no longer sends fields that tell vimo-ai *how to write or read*.
+vimo-ai's StoryPlan schema is strict, so a stale field is a 400, not ignored.
+
+- **Removed from the wire**: `hook`, `editorial_profile.{tone,style,sentence_style,target_wpm}`,
+  `narrative_template.sections[].{instruction_type,framing_instruction}`.
+  This supersedes the `target_wpm` and `instruction_type` notes above.
+- **Kept**: facts, sources, category, event_type, headline,
+  `editorial_profile.article_type` (content classification; whole profile omitted when
+  the template sets none), `narrative_template.sections[].{section_id,role,fact_ids}`,
+  and `target_duration_seconds` as an estimate only.
+- **Internal only**: `ScriptPlanner` still decides which empty qa_blocks buckets vimo-ai
+  may write itself (EXPLAINER_ELIGIBLE_ROLES / EXPLAINER_RESTRICTED_CATEGORIES) and budgets
+  EXPLAINER_ASSUMED_WORD_COUNT words each into `recommended_seconds`. The result is
+  `plan["explainer_section_ids"]`, never sent. vimo-ai derives the same eligibility from
+  role + category (its `isExplainerEligible`), so the rule is no longer hand-copied to the wire.
+- `story_plan.py` rebuilds narrative sections from a whitelist so plans stored before this
+  change (still carrying `instruction_type`) cannot leak a stale key.
+- Auto-publish behavior is unchanged: NLP still picks the cluster and the estimated duration.
+- Deploy together with vimo-ai's `video.contracts.ts` change: either side alone breaks
+  create-video-project.
