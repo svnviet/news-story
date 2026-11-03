@@ -51,6 +51,11 @@ class Config:
     # APIs -- fine for local dev, must be locked down before this crosses
     # onto a shared/production host.
     VIMO_AI_URL = os.environ.get("VIMO_AI_URL", default="http://127.0.0.1:8000")
+    # Kill switch for fact_condenser's same-metric-at-several-dates merge
+    # (timeline dedupe stays on); set to "0" to send every metric fact as-is.
+    CONDENSE_STORY_PLAN_METRICS = (
+        os.environ.get("CONDENSE_STORY_PLAN_METRICS", default="1") != "0"
+    )
     YB_INTEGRATION_URL = os.environ.get(
         "YB_INTEGRATION_URL", default="http://127.0.0.1:8002"
     )

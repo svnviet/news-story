@@ -2,10 +2,13 @@
 
 The Editorial Plan owns every content decision: selection, wording, order,
 certainty, provenance, and duration.  This module only changes the JSON shape.
-It must never rewrite, truncate, re-rank, or invent editorial content.
+It must never truncate, re-rank, or invent editorial content; the only
+rewriting is fact_condenser.py merging facts that already exist.
 """
 
 from repositories.source_item_repository import mongo_id
+
+from .fact_condenser import condense_facts, remap_narrative_template
 
 # Wire shape of a narrative_template section: structure only. Plans stored
 # before instruction_type/framing_instruction left the contract may still
@@ -83,8 +86,14 @@ def _build_sources(db, source_ids, headline):
     ]
 
 
-def build_story_plan(db, cluster, plan, manual_image_urls=None):
+def build_story_plan(
+    db, cluster, plan, manual_image_urls=None, metric_grouper=None
+):
     """Convert an existing Editorial Plan without making content decisions.
+
+    Selected facts are then condensed (fact_condenser.py): duplicate/standalone
+    timeline facts folded into related facts, and -- only if ``metric_grouper``
+    is injected -- the same metric at several dates reduced to its newest.
 
     manual_image_urls: an editor's saved per-scene picks from the "Tạo
     video chi tiết" review page (ImageMapping.tsx), in scene order --
@@ -130,6 +139,11 @@ def build_story_plan(db, cluster, plan, manual_image_urls=None):
     if not facts:
         raise ValueError("Editorial Plan contains no selected facts")
 
+    facts, merged_into = condense_facts(facts, metric_grouper)
+    all_source_ids = list(
+        dict.fromkeys(source_id for fact in facts for source_id in fact["source_ids"])
+    )
+
     duration = plan.get("duration") or {}
     target_duration = duration.get("recommended_seconds")
     if target_duration is None:
@@ -164,6 +178,9 @@ def build_story_plan(db, cluster, plan, manual_image_urls=None):
     # docs/vimo-ai-integration-notes.md).
     narrative_template = plan.get("narrative_template")
     if narrative_template:
+        narrative_template = remap_narrative_template(
+            narrative_template, merged_into, {fact["fact_id"] for fact in facts}
+        )
         story_plan["narrative_template"] = {
             "template_id": narrative_template["template_id"],
             "sections": [

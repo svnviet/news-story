@@ -13,6 +13,7 @@ import threading
 import uuid
 
 from pipeline.video import story_plan as story_plan_builder
+from pipeline.video.fact_condenser import deterministic_metric_groups
 from pipeline.video.youtube_metadata import (
     build_youtube_metadata,
     merge_scene_timing,
@@ -178,7 +179,13 @@ class VideoPublishService:
             else None
         )
         plan = story_plan_builder.build_story_plan(
-            self.db, cluster, script_plan, manual_image_urls
+            self.db,
+            cluster,
+            script_plan,
+            manual_image_urls,
+            metric_grouper=(
+                deterministic_metric_groups if Config.CONDENSE_STORY_PLAN_METRICS else None
+            ),
         )
         estimate = self._vimo_feasibility_estimate(plan["story_plan"])
         if estimate and not estimate["feasible"]:
