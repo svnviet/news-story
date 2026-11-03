@@ -7,8 +7,6 @@ from .vimo import (
     CreateVideoProjectResponse,
     ImageSearchRequest,
     ImageSearchResponse,
-    NarrativeTemplate,
-    NarrativeTemplateSection,
     PipelineStage,
     RenderAssembleRequest,
     RenderAssembleResponse,
@@ -34,8 +32,6 @@ __all__ = [
     "ImageSearchResponse",
     "RenderAssembleRequest",
     "RenderAssembleResponse",
-    "NarrativeTemplate",
-    "NarrativeTemplateSection",
     "StoryPlan",
     "StoryPlanEstimateResponse",
 ]

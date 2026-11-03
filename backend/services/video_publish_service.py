@@ -435,7 +435,7 @@ class VideoPublishService:
         if image_id and ":" in image_id:
             source_id, _, index = image_id.rpartition(":")
             plan = (job.get("story_plan_preview") or {}).get("story_plan") or {}
-            for source in plan.get("sources") or []:
+            for source in plan.get("image_sources") or plan.get("sources") or []:
                 if source.get("source_id") == source_id and index.isdigit():
                     urls = source.get("image_urls") or []
                     if int(index) < len(urls):

@@ -187,7 +187,7 @@ def test_preview_story_plan_feeds_saved_image_selection_into_the_story_plan(
     response = client.post("/story-intelligence/clusters/cluster-1/video/preview")
 
     assert response.status_code == 200
-    sources = response.json()["story_plan_preview"]["story_plan"]["sources"]
+    sources = response.json()["story_plan_preview"]["story_plan"]["image_sources"]
     assert sources[0]["source_id"] == "manual-image-selection"
     assert sources[0]["image_urls"] == ["https://images.pexels.com/1.jpg"]
 
@@ -196,8 +196,8 @@ def test_preview_story_plan_uses_the_script_plan_not_the_raw_fact_sheet():
     """Script Plan is generated first (pipeline/scripting/script_planner.py)
     and StoryPlan.facts come from its selected items -- proven here by
     certainty mapping ("corroborated" -> "confirmed") and by fact_id/
-    source_ids coming from the plan's own items, not re-derived from the
-    fact sheet independently."""
+    fact_id/fact_type coming from the plan's own items, not re-derived from
+    the fact sheet independently."""
     db = mongomock.MongoClient().db
     ensure_indexes(db)
     _seeded_cluster(db)
@@ -249,7 +249,8 @@ def test_preview_story_plan_uses_the_script_plan_not_the_raw_fact_sheet():
     )
     assert by_fact_id["fact_001"]["certainty"] == "confirmed"
     assert by_fact_id["fact_002"]["certainty"] == "confirmed"
-    assert by_fact_id["fact_001"]["source_ids"] == ["a"]
+    assert by_fact_id["fact_001"]["fact_type"] == "main_event"
+    assert "source_ids" not in by_fact_id["fact_001"]
     assert db.script_plans.count_documents({"cluster_id": "cluster-1"}) == 1
 
 

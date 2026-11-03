@@ -53,6 +53,31 @@ def test_estimate_narration_seconds_passes_word_count_uncached():
     )
 
 
+def _fact(**overrides):
+    return {
+        "fact_id": "f1",
+        "fact_type": "main_event",
+        "statement": "Một sự kiện.",
+        "certainty": "confirmed",
+        **overrides,
+    }
+
+
+def _minimal_story_plan(**overrides):
+    plan = {
+        "story_plan_id": "cluster-1",
+        "story_plan_version": 1,
+        "language": "vi-VN",
+        "category": "general",
+        "headline": "Tin mới",
+        "target_duration_seconds": 600,
+        "facts": [_fact()],
+        "image_sources": [{"source_id": "s1", "image_urls": ["https://example.test/a.jpg"]}],
+    }
+    plan.update(overrides)
+    return plan
+
+
 def test_vimo_client_creates_project_with_deterministic_idempotency_key():
     http = Mock(spec=HttpServiceClient)
     http.request_json.return_value = {
@@ -60,34 +85,7 @@ def test_vimo_client_creates_project_with_deterministic_idempotency_key():
         "status": "RECEIVED",
     }
     client = VimoClient("https://vimo.test", http=http)
-    request = {
-        "story_plan": {
-            "story_plan_id": "cluster-1",
-            "story_plan_version": 1,
-            "language": "vi-VN",
-            "category": "general",
-            "event_type": "story-cluster",
-            "headline": "Tin mới",
-            "target_duration_seconds": 30,
-            "facts": [
-                {
-                    "fact_id": "f1",
-                    "statement": "Một sự kiện.",
-                    "source_ids": ["s1"],
-                    "certainty": "confirmed",
-                }
-            ],
-            "sources": [
-                {
-                    "source_id": "s1",
-                    "article_url": "https://example.test",
-                    "title": "Tin",
-                    "image_urls": [],
-                }
-            ],
-            "editorial_profile": {"article_type": "standard_report"},
-        }
-    }
+    request = {"story_plan": _minimal_story_plan(target_duration_seconds=30)}
 
     result = client.create_video_project(
         request, idempotency_key="story-intelligence:cluster-1:v1"
@@ -97,44 +95,9 @@ def test_vimo_client_creates_project_with_deterministic_idempotency_key():
     http.request_json.assert_called_once_with(
         "POST",
         "/v1/video-projects",
-        json={
-            **request,
-            "output_profile": "youtube_shorts_60s",
-            "voice_profile": "vi_news_default",
-        },
+        json=request,
         headers={"Idempotency-Key": "story-intelligence:cluster-1:v1"},
     )
-
-
-def _minimal_story_plan(**overrides):
-    plan = {
-        "story_plan_id": "cluster-1",
-        "story_plan_version": 1,
-        "language": "vi-VN",
-        "category": "general",
-        "event_type": "story-cluster",
-        "headline": "Tin mới",
-        "target_duration_seconds": 600,
-        "facts": [
-            {
-                "fact_id": "f1",
-                "statement": "Một sự kiện.",
-                "source_ids": ["s1"],
-                "certainty": "confirmed",
-            }
-        ],
-        "sources": [
-            {
-                "source_id": "s1",
-                "article_url": "https://example.test",
-                "title": "Tin",
-                "image_urls": [],
-            }
-        ],
-        "editorial_profile": {"article_type": "standard_report"},
-    }
-    plan.update(overrides)
-    return plan
 
 
 def test_estimate_story_plan_posts_to_the_estimate_endpoint():
@@ -174,107 +137,38 @@ def test_estimate_story_plan_surfaces_a_feasible_false_shortfall():
     assert result["shortfall_seconds"] == 540
 
 
-def test_story_plan_accepts_a_narrative_template():
+def test_story_plan_accepts_every_fact_type_and_an_empty_image_pool():
     http = Mock(spec=HttpServiceClient)
     http.request_json.return_value = {"video_project_id": "project-1", "status": "RECEIVED"}
     client = VimoClient("https://vimo.test", http=http)
-    plan = _minimal_story_plan(
-        narrative_template={
-            "template_id": "qna-news-qa",
-            "sections": [
-                {"section_id": "main_event", "role": "main_event", "fact_ids": ["f1"]}
-            ],
-        }
-    )
-
-    client.create_video_project(
-        {"story_plan": plan}, idempotency_key="story-intelligence:cluster-1:v1"
-    )
-
-    sent = http.request_json.call_args.kwargs["json"]["story_plan"]
-    assert sent["narrative_template"]["sections"][0]["fact_ids"] == ["f1"]
-
-
-def test_story_plan_rejects_a_narrative_template_citing_an_unknown_fact_id():
-    http = Mock(spec=HttpServiceClient)
-    client = VimoClient("https://vimo.test", http=http)
-    plan = _minimal_story_plan(
-        narrative_template={
-            "template_id": "qna-news-qa",
-            "sections": [
-                {"section_id": "main_event", "role": "main_event", "fact_ids": ["ghost"]}
-            ],
-        }
-    )
-
-    try:
-        client.create_video_project(
-            {"story_plan": plan}, idempotency_key="story-intelligence:cluster-1:v1"
-        )
-    except Exception as exc:
-        assert "unknown facts" in str(exc)
-    else:
-        raise AssertionError("Expected an unknown fact_id reference to be rejected")
-    http.request_json.assert_not_called()
-
-
-def test_story_plan_rejects_duplicate_narrative_template_section_ids():
-    http = Mock(spec=HttpServiceClient)
-    client = VimoClient("https://vimo.test", http=http)
-    plan = _minimal_story_plan(
-        narrative_template={
-            "template_id": "qna-news-qa",
-            "sections": [
-                {"section_id": "dup", "role": "main_event", "fact_ids": ["f1"]},
-                {"section_id": "dup", "role": "analysis", "fact_ids": ["f1"]},
-            ],
-        }
-    )
-
-    try:
-        client.create_video_project(
-            {"story_plan": plan}, idempotency_key="story-intelligence:cluster-1:v1"
-        )
-    except Exception as exc:
-        assert "section_id must be unique" in str(exc)
-    else:
-        raise AssertionError("Expected duplicate section_id to be rejected")
-    http.request_json.assert_not_called()
-
-
-def test_story_plan_sends_narrative_structure_without_writing_instructions():
-    http = Mock(spec=HttpServiceClient)
-    http.request_json.return_value = {"video_project_id": "project-1", "status": "RECEIVED"}
-    client = VimoClient("https://vimo.test", http=http)
-    plan = _minimal_story_plan(
-        category="thoi-su",
-        narrative_template={
-            "template_id": "qna-news-qa",
-            "sections": [{"section_id": "q_why", "role": "analysis", "fact_ids": ["f1"]}],
-        },
-    )
-
-    client.create_video_project(
-        {"story_plan": plan}, idempotency_key="story-intelligence:cluster-1:v1"
-    )
-
-    sent = http.request_json.call_args.kwargs["json"]["story_plan"]
-    assert sent["narrative_template"]["sections"] == [
-        {"section_id": "q_why", "role": "analysis", "fact_ids": ["f1"]}
+    fact_types = [
+        "main_event", "key_detail", "explanation", "timeline",
+        "question", "conflict", "unknown",
     ]
+    plan = _minimal_story_plan(
+        facts=[_fact(fact_id=f"f{i}", fact_type=t) for i, t in enumerate(fact_types)],
+        image_sources=[],
+    )
+
+    client.create_video_project(
+        {"story_plan": plan}, idempotency_key="story-intelligence:cluster-1:v1"
+    )
+
+    sent = http.request_json.call_args.kwargs["json"]["story_plan"]
+    assert [f["fact_type"] for f in sent["facts"]] == fact_types
 
 
-def test_story_plan_rejects_fields_vimo_ai_now_owns():
-    """hook / instruction_type / framing_instruction / tone / target_wpm are
-    LLM-side decisions; vimo-ai's strict schema 400s on them, so the DTO must
-    refuse to build a request that still carries one."""
-    section = {"section_id": "q_why", "role": "analysis", "fact_ids": ["f1"]}
+def test_story_plan_rejects_fields_vimo_ai_no_longer_takes():
+    """Removed from the contract: vimo-ai's strict schema 400s on them, so the
+    DTO must refuse to build a request that still carries one."""
     legacy_overrides = [
         {"hook": {"instruction": "Nêu ngay diễn biến chính"}},
-        {"editorial_profile": {"tone": "neutral"}},
-        {"editorial_profile": {"target_wpm": 300}},
-        {"narrative_template": {"template_id": "t", "sections": [{**section, "instruction_type": "explainer"}]}},
-        {"narrative_template": {"template_id": "t", "sections": [{**section, "framing_instruction": "x"}]}},
+        {"event_type": "story-cluster"},
+        {"editorial_profile": {"article_type": "breaking_news"}},
+        {"narrative_template": {"template_id": "t", "sections": []}},
+        {"facts": [_fact(source_ids=["s1"])]},
+        {"facts": [_fact(fact_type="qa_answer")]},
+        {"image_sources": [{"source_id": "s1", "image_urls": [], "title": "x"}]},
     ]
     for override in legacy_overrides:
         http = Mock(spec=HttpServiceClient)
@@ -289,6 +183,48 @@ def test_story_plan_rejects_fields_vimo_ai_now_owns():
         else:
             raise AssertionError(f"Expected {override} to be rejected")
         http.request_json.assert_not_called()
+
+
+def test_story_plan_upgrades_a_stored_draft_in_the_old_shape():
+    http = Mock(spec=HttpServiceClient)
+    http.request_json.return_value = {"video_project_id": "project-1", "status": "RECEIVED"}
+    client = VimoClient("https://vimo.test", http=http)
+    old = {
+        "story_plan_id": "cluster-1",
+        "story_plan_version": 1,
+        "language": "vi-VN",
+        "category": "general",
+        "event_type": "story-cluster",
+        "headline": "Tin mới",
+        "target_duration_seconds": 30,
+        "facts": [
+            {
+                "fact_id": "f1",
+                "statement": "Một sự kiện.",
+                "source_ids": ["s1"],
+                "certainty": "confirmed",
+            }
+        ],
+        "sources": [
+            {"source_id": "s1", "article_url": "https://x", "title": "Tin", "image_urls": []}
+        ],
+        "editorial_profile": {"article_type": "standard_report"},
+    }
+
+    client.create_video_project({"story_plan": old}, idempotency_key="k")
+
+    sent = http.request_json.call_args.kwargs["json"]["story_plan"]
+    assert sent["facts"] == [
+        {
+            "fact_id": "f1",
+            "fact_type": "key_detail",
+            "statement": "Một sự kiện.",
+            "certainty": "confirmed",
+        }
+    ]
+    assert sent["image_sources"] == [{"source_id": "s1", "image_urls": []}]
+    assert "event_type" not in sent and "editorial_profile" not in sent
+
 
 
 def test_get_video_project_accepts_fields_vimo_ai_added_without_a_version_bump():

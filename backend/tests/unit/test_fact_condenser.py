@@ -1,4 +1,4 @@
-from pipeline.video.fact_condenser import condense_facts, remap_narrative_template
+from pipeline.video.fact_condenser import condense_facts
 
 
 def _fact(fact_id, statement, source_ids=("s1",), certainty="confirmed"):
@@ -76,24 +76,6 @@ def test_metric_grouper_keeps_newest_and_ignores_invalid_groups():
     assert [f["fact_id"] for f in result] == ["fact_001", "fact_003"]
     assert merged == {"fact_002": "fact_001"}
     assert "891" in result[0]["statement"]
-
-
-def test_narrative_template_is_remapped_and_empty_sections_dropped():
-    template = {
-        "template_id": "t",
-        "sections": [
-            {"section_id": "a", "role": "main_event", "fact_ids": ["fact_001"]},
-            {"section_id": "b", "role": "background", "fact_ids": ["timeline_01"]},
-            {"section_id": "c", "role": "impact", "fact_ids": ["fact_009"]},
-        ],
-    }
-
-    result = remap_narrative_template(
-        template, {"timeline_01": "fact_001"}, {"fact_001"}
-    )
-
-    assert [s["section_id"] for s in result["sections"]] == ["a", "b"]
-    assert result["sections"][1]["fact_ids"] == ["fact_001"]
 
 
 def test_cumulative_total_absorbs_its_parts():

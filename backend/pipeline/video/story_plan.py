@@ -8,13 +8,21 @@ rewriting is fact_condenser.py merging facts that already exist.
 
 from repositories.source_item_repository import mongo_id
 
-from .fact_condenser import condense_facts, remap_narrative_template
+from .fact_condenser import condense_facts
 
-# Wire shape of a narrative_template section: structure only. Plans stored
-# before instruction_type/framing_instruction left the contract may still
-# carry those keys, so the section is rebuilt from this whitelist rather than
-# passed through (vimo-ai's schema is strict and 400s on unknown fields).
-_NARRATIVE_SECTION_KEYS = ("section_id", "role", "fact_ids")
+# Editorial Plan section -> StoryPlan fact_type. qa_question holds a template's
+# canonical question; every other section (including a question's own answer
+# section) is evidence under its own role, defaulting to key_detail.
+_FACT_TYPE_BY_SECTION = {
+    "main_event": "main_event",
+    "key_details": "key_detail",
+    "explanation": "explanation",
+    "timeline": "timeline",
+    "qa_question": "question",
+    "conflicting_information": "conflict",
+    "unknown": "unknown",
+}
+
 
 _CERTAINTY_TO_STORY_PLAN = {
     "corroborated": "confirmed",
@@ -26,7 +34,7 @@ _CERTAINTY_TO_STORY_PLAN = {
 
 
 def _selected_items(plan):
-    """Yield selected items once, in the exact order chosen by the planner.
+    """Yield (fact_id, item, section) once, in the exact order chosen by the planner.
 
     ``hook`` is a presentation instruction which mirrors ``main_event`` and
     is therefore not a second fact. Closing can likewise point at an already
@@ -50,15 +58,11 @@ def _selected_items(plan):
                     )
                 continue
             seen[fact_id] = statement
-            yield fact_id, item
+            yield fact_id, item, section_name
 
 
-def _build_sources(db, source_ids, headline):
+def _build_image_sources(db, source_ids):
     converted_ids = [mongo_id(source_id) for source_id in source_ids]
-    source_documents = {
-        str(document["_id"]): document
-        for document in db.source_items.find({"_id": {"$in": converted_ids}})
-    }
     images_by_source = {source_id: [] for source_id in source_ids}
     if converted_ids:
         images = db.cluster_images.find(
@@ -69,20 +73,10 @@ def _build_sources(db, source_ids, headline):
             image_url = image.get("image_url")
             if source_id in images_by_source and image_url:
                 images_by_source[source_id].append(image_url)
-
-    # Missing source metadata must not cause provenance to be replaced by the
-    # cluster ID. Keep the real citation ID and provide schema-safe metadata;
-    # this makes the missing record visible without corrupting attribution.
     return [
-        {
-            "source_id": source_id,
-            "article_url": (source_documents.get(source_id) or {}).get("canonical_url")
-            or "https://example.com",
-            "title": (source_documents.get(source_id) or {}).get("title_raw")
-            or headline,
-            "image_urls": images_by_source[source_id],
-        }
-        for source_id in source_ids
+        {"source_id": source_id, "image_urls": urls}
+        for source_id, urls in images_by_source.items()
+        if urls
     ]
 
 
@@ -116,32 +110,30 @@ def build_story_plan(
         raise ValueError("Cluster headline exceeds Vimo's 160-character limit")
 
     facts = []
-    all_source_ids = []
-    for fact_id, item in _selected_items(plan):
-        source_ids = list(
-            dict.fromkeys(str(source_id) for source_id in item.get("source_ids") or [])
-        )
+    for fact_id, item, section in _selected_items(plan):
         facts.append(
             {
                 "fact_id": str(fact_id),
+                "fact_type": _FACT_TYPE_BY_SECTION.get(section, "key_detail"),
                 # Deliberately verbatim: Step 6.1 is not another writer.
                 "statement": item["sentence_raw"],
-                "source_ids": source_ids,
+                # Internal only (merging + image lookup); never sent.
+                "source_ids": list(
+                    dict.fromkeys(str(s) for s in item.get("source_ids") or [])
+                ),
                 "certainty": _CERTAINTY_TO_STORY_PLAN.get(
                     item.get("certainty"), "uncertain"
                 ),
             }
         )
-        for source_id in source_ids:
-            if source_id not in all_source_ids:
-                all_source_ids.append(source_id)
 
     if not facts:
         raise ValueError("Editorial Plan contains no selected facts")
 
-    facts, merged_into = condense_facts(facts, metric_grouper)
-    all_source_ids = list(
-        dict.fromkeys(source_id for fact in facts for source_id in fact["source_ids"])
+    facts, _ = condense_facts(facts, metric_grouper)
+    image_sources = _build_image_sources(
+        db,
+        list(dict.fromkeys(s for fact in facts for s in fact["source_ids"])),
     )
 
     duration = plan.get("duration") or {}
@@ -151,6 +143,16 @@ def build_story_plan(
     if target_duration is None:
         raise ValueError("Editorial Plan target duration is required")
 
+    if manual_image_urls:
+        # Not cited by any fact -- an uncited image pool, first in line.
+        image_sources.insert(
+            0,
+            {
+                "source_id": "manual-image-selection",
+                "image_urls": list(manual_image_urls),
+            },
+        )
+
     story_plan = {
         "story_plan_id": cluster["cluster_id"],
         # The Fact Sheet revision is the stable content revision from
@@ -158,52 +160,14 @@ def build_story_plan(
         "story_plan_version": int(plan.get("fact_sheet_revision") or 1),
         "language": "vi-VN",
         "category": cluster.get("category_id") or plan.get("category_id") or "general",
-        "event_type": "story-cluster",
         "headline": headline,
         "target_duration_seconds": target_duration,
-        "facts": facts,
-        "sources": _build_sources(db, all_source_ids, headline),
+        "facts": [
+            {key: fact[key] for key in ("fact_id", "fact_type", "statement", "certainty")}
+            for fact in facts
+        ],
+        "image_sources": image_sources,
     }
-    # Only article_type is still sent -- a content classification vimo-ai's
-    # TTS uses to pick voice/pace. None (template sets none) omits the whole
-    # profile. Tone/style/pace/hook wording are vimo-ai's LLM-side decisions.
-    if plan.get("article_type"):
-        story_plan["editorial_profile"] = {"article_type": plan["article_type"]}
-
-    # Opt-in, same discipline as "article_type" above -- only a
-    # qa_blocks template (see ScriptPlanner._build_narrative_template)
-    # sets this; every other template leaves plan["narrative_template"]
-    # unset, and vimo-ai's existing flat "one scene per fact" behavior is
-    # unchanged when the key is absent (see
-    # docs/vimo-ai-integration-notes.md).
-    narrative_template = plan.get("narrative_template")
-    if narrative_template:
-        narrative_template = remap_narrative_template(
-            narrative_template, merged_into, {fact["fact_id"] for fact in facts}
-        )
-        story_plan["narrative_template"] = {
-            "template_id": narrative_template["template_id"],
-            "sections": [
-                {key: section[key] for key in _NARRATIVE_SECTION_KEYS}
-                for section in narrative_template["sections"]
-            ],
-        }
-
-    if manual_image_urls:
-        # Not cited by any fact (source_ids never reference it) -- vimo-ai's
-        # StoryPlan schema only requires every fact.source_ids entry to
-        # resolve to a real sources[].source_id, it doesn't forbid an extra,
-        # uncited source, so this is schema-valid despite not being a real
-        # citation.
-        story_plan["sources"].insert(
-            0,
-            {
-                "source_id": "manual-image-selection",
-                "article_url": f"https://vimob.sbs/news-story/clusters/{cluster['cluster_id']}",
-                "title": "Ảnh do editor chọn thủ công",
-                "image_urls": list(manual_image_urls),
-            },
-        )
 
     request = {"story_plan": story_plan}
     # CreateVideoProjectRequest.resolution is a sibling of story_plan, not

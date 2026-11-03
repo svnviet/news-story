@@ -99,20 +99,23 @@ def test_story_plan_is_a_lossless_editorial_plan_projection():
         "timeline_01",
         "unknown-1",
     ]
+    assert [fact["fact_type"] for fact in result["facts"]] == [
+        "main_event",
+        "timeline",
+        "unknown",
+    ]
     assert result["facts"][0] == {
         "fact_id": "fact-1",
+        "fact_type": "main_event",
         "statement": long_statement,
-        "source_ids": ["source-a", "source-b"],
         "certainty": "confirmed",
     }
     assert result["facts"][1]["certainty"] == "probable"
-    assert [source["source_id"] for source in result["sources"]] == [
-        "source-a",
-        "source-b",
+    # Only sources that actually have images are sent.
+    assert result["image_sources"] == [
+        {"source_id": "source-b", "image_urls": ["https://example.com/b.jpg"]}
     ]
-    assert result["sources"][1]["image_urls"] == ["https://example.com/b.jpg"]
     assert "hook" not in result  # framing is vimo-ai's LLM-side decision
-    assert "editorial_profile" not in result  # template sets no article_type
 
 
 def test_story_plan_never_sends_hook_even_with_empty_instruction():
@@ -152,14 +155,8 @@ def test_story_plan_never_sends_hook_even_with_empty_instruction():
     assert "hook" not in result
 
 
-def test_story_plan_keeps_article_type_and_strips_legacy_section_keys():
-    """A plan stored before instruction_type/framing_instruction left the
-    contract still has them in narrative_template; they must not reach
-    vimo-ai (strict schema, 400 on unknown fields)."""
+def test_story_plan_sends_only_the_v2_keys():
     db = mongomock.MongoClient().db
-    db.source_items.insert_one(
-        {"_id": "source-a", "canonical_url": "https://example.com/a", "title_raw": "Nguồn A"}
-    )
     main_item = {
         "fact_id": "fact-1",
         "sentence_raw": "Nội dung",
@@ -171,28 +168,24 @@ def test_story_plan_keeps_article_type_and_strips_legacy_section_keys():
         "duration": {"recommended_seconds": 30},
         "article_type": "in_depth_feature",
         "sections": [{"section": "main_event", "items": [main_item]}],
-        "narrative_template": {
-            "template_id": "extended-news-qa",
-            "sections": [
-                {
-                    "section_id": "q_why",
-                    "role": "analysis",
-                    "fact_ids": ["fact-1"],
-                    "instruction_type": "explainer",
-                    "framing_instruction": "x",
-                }
-            ],
-        },
+        "narrative_template": {"template_id": "x", "sections": []},
     }
 
     result = build_story_plan(
         db, {"cluster_id": "cluster-1", "canonical_title": "Tiêu đề"}, plan
     )["story_plan"]
 
-    assert result["editorial_profile"] == {"article_type": "in_depth_feature"}
-    assert result["narrative_template"]["sections"] == [
-        {"section_id": "q_why", "role": "analysis", "fact_ids": ["fact-1"]}
-    ]
+    assert set(result) == {
+        "story_plan_id",
+        "story_plan_version",
+        "language",
+        "category",
+        "headline",
+        "target_duration_seconds",
+        "facts",
+        "image_sources",
+    }
+    assert set(result["facts"][0]) == {"fact_id", "fact_type", "statement", "certainty"}
 
 
 def test_story_plan_prepends_manual_image_urls_as_an_uncited_source():
@@ -230,18 +223,15 @@ def test_story_plan_prepends_manual_image_urls_as_an_uncited_source():
         ["https://images.pexels.com/1.jpg", "https://images.pexels.com/2.jpg"],
     )["story_plan"]
 
-    assert result["sources"][0]["source_id"] == "manual-image-selection"
-    assert result["sources"][0]["image_urls"] == [
-        "https://images.pexels.com/1.jpg",
-        "https://images.pexels.com/2.jpg",
+    assert result["image_sources"] == [
+        {
+            "source_id": "manual-image-selection",
+            "image_urls": [
+                "https://images.pexels.com/1.jpg",
+                "https://images.pexels.com/2.jpg",
+            ],
+        }
     ]
-    # Real, cited sources still follow -- nothing dropped.
-    assert result["sources"][1]["source_id"] == "source-a"
-    # Not cited by any fact -- schema-valid (only fact.source_ids entries
-    # must resolve to a real source, extra uncited sources are allowed).
-    assert all(
-        "manual-image-selection" not in fact["source_ids"] for fact in result["facts"]
-    )
 
 
 def test_story_plan_omits_manual_image_source_when_none_saved():
@@ -275,81 +265,39 @@ def test_story_plan_omits_manual_image_source_when_none_saved():
         plan,
     )["story_plan"]
 
-    assert [source["source_id"] for source in result["sources"]] == ["source-a"]
+    assert result["image_sources"] == []
 
 
-def test_story_plan_carries_narrative_template_when_the_plan_sets_one():
+def test_story_plan_labels_questions_and_answers_by_section():
     db = mongomock.MongoClient().db
-    db.source_items.insert_one(
-        {
-            "_id": "source-a",
-            "canonical_url": "https://example.com/a",
-            "title_raw": "Nguồn A",
+
+    def item(fact_id, text):
+        return {
+            "fact_id": fact_id,
+            "sentence_raw": text,
+            "certainty": "corroborated",
+            "source_ids": ["source-a"],
         }
-    )
-    main_item = {
-        "fact_id": "fact-1",
-        "sentence_raw": "Nội dung",
-        "certainty": "corroborated",
-        "source_ids": ["source-a"],
-    }
+
     plan = {
         "fact_sheet_revision": 1,
         "duration": {"preferred_seconds": 600},
-        "sections": [{"section": "main_event", "items": [main_item]}],
-        "narrative_template": {
-            "template_id": "qna-news-qa",
-            "sections": [
-                {"section_id": "main_event", "role": "main_event", "fact_ids": ["fact-1"]}
-            ],
-        },
+        "sections": [
+            {"section": "main_event", "items": [item("f1", "Sự kiện chính.")]},
+            {"section": "qa_question", "items": [item("q_why_prompt", "Vì sao?")]},
+            {"section": "q_why", "items": [item("f2", "Vì lý do A.")]},
+        ],
     }
 
     result = build_story_plan(
-        db,
-        {
-            "cluster_id": "cluster-1",
-            "canonical_title": "Tiêu đề",
-            "category_id": "phap-luat",
-        },
-        plan,
+        db, {"cluster_id": "cluster-1", "canonical_title": "Tiêu đề"}, plan
     )["story_plan"]
 
-    assert result["narrative_template"] == plan["narrative_template"]
-
-
-def test_story_plan_omits_narrative_template_when_the_plan_does_not_set_one():
-    db = mongomock.MongoClient().db
-    db.source_items.insert_one(
-        {
-            "_id": "source-a",
-            "canonical_url": "https://example.com/a",
-            "title_raw": "Nguồn A",
-        }
-    )
-    main_item = {
-        "fact_id": "fact-1",
-        "sentence_raw": "Nội dung",
-        "certainty": "corroborated",
-        "source_ids": ["source-a"],
-    }
-    plan = {
-        "fact_sheet_revision": 1,
-        "duration": {"preferred_seconds": 30},
-        "sections": [{"section": "main_event", "items": [main_item]}],
-    }
-
-    result = build_story_plan(
-        db,
-        {
-            "cluster_id": "cluster-1",
-            "canonical_title": "Tiêu đề",
-            "category_id": "phap-luat",
-        },
-        plan,
-    )["story_plan"]
-
-    assert "narrative_template" not in result
+    assert [(f["fact_id"], f["fact_type"]) for f in result["facts"]] == [
+        ("f1", "main_event"),
+        ("q_why_prompt", "question"),
+        ("f2", "key_detail"),
+    ]
 
 
 def test_story_plan_rejects_missing_editorial_plan_instead_of_inventing_a_fact():

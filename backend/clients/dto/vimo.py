@@ -9,65 +9,27 @@ class StrictDto(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+FactType = Literal[
+    "main_event",
+    "key_detail",
+    "explanation",
+    "timeline",
+    "question",
+    "conflict",
+    "unknown",
+]
+
+
 class StoryFact(StrictDto):
     fact_id: str
+    fact_type: FactType
     statement: str
-    source_ids: list[str]
     certainty: Literal["confirmed", "probable", "uncertain"]
 
 
-class StorySource(StrictDto):
+class ImageSource(StrictDto):
     source_id: str
-    article_url: str
-    title: str
     image_urls: list[str]
-
-
-class EditorialProfile(StrictDto):
-    # The only editorial hint news-story still sends: a content
-    # classification, not a production setting. tone/style/sentence_style/
-    # target_wpm are vimo-ai's own to decide (LLM/TTS side); sending them
-    # is rejected by its strict schema.
-    # Proposed to vimo-ai, not yet confirmed on their side (see
-    # docs/vimo-ai-integration-notes.md) -- lets their TTS pick a reading
-    # voice/pace suited to the piece (a 60s breaking-news flash vs. an
-    # 18-minute Q&A deep-dive shouldn't be read the same way). None when a
-    # template doesn't set one; CreateVideoProjectRequest.model_dump's
-    # exclude_none=True (see VimoClient.create_video_project) then drops
-    # the key entirely rather than sending an explicit null, so this is
-    # safe to ship ahead of their confirmation -- existing requests that
-    # never set it are byte-for-byte unchanged on the wire. Rename/extend
-    # this enum the moment vimo-ai confirms their real field name/values.
-    article_type: Literal["breaking_news", "standard_report", "in_depth_feature"] | None = None
-
-
-class NarrativeTemplateSection(StrictDto):
-    section_id: str = Field(min_length=1)
-    role: Literal[
-        "hook",
-        "background",
-        "main_event",
-        "reaction",
-        "impact",
-        "analysis",
-        "outlook",
-        "closing",
-    ]
-    fact_ids: list[str] = Field(min_length=1)
-
-
-class NarrativeTemplate(StrictDto):
-    # story_intelligence's own taxonomy, no vimo-ai-side enum (per
-    # docs/vimo-ai-integration-notes.md) -- e.g. "qna-news-qa".
-    template_id: str = Field(min_length=1)
-    sections: list[NarrativeTemplateSection] = Field(min_length=1)
-
-    @model_validator(mode="after")
-    def validate_unique_section_ids(self):
-        section_ids = [section.section_id for section in self.sections]
-        if len(section_ids) != len(set(section_ids)):
-            raise ValueError("narrative_template.sections[].section_id must be unique")
-        return self
 
 
 class StoryPlan(StrictDto):
@@ -75,46 +37,44 @@ class StoryPlan(StrictDto):
     story_plan_version: int
     language: Literal["vi-VN"]
     category: str
-    event_type: str
     headline: str = Field(max_length=160)
     target_duration_seconds: float = Field(ge=10)
+    # Ordered by priority, highest first; the order is the priority.
     facts: list[StoryFact] = Field(min_length=1)
-    sources: list[StorySource] = Field(min_length=1)
-    editorial_profile: EditorialProfile | None = None
-    # Optional per-section narrative structure for a 10+ minute script --
-    # see docs/vimo-ai-integration-notes.md. Omitting it entirely (the
-    # default) keeps vimo-ai's existing flat "one scene per fact" behavior,
-    # same opt-in discipline as every other optional field here.
-    narrative_template: NarrativeTemplate | None = None
+    image_sources: list[ImageSource] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def upgrade_legacy_shape(cls, data):
+        """Stored drafts built before this contract still carry the old
+        keys; upgrade them rather than failing a re-submit."""
+        if not isinstance(data, dict) or "sources" not in data:
+            return data
+        data = {
+            key: value
+            for key, value in data.items()
+            if key not in ("event_type", "editorial_profile", "narrative_template")
+        }
+        data["image_sources"] = [
+            {"source_id": source["source_id"], "image_urls": source["image_urls"]}
+            for source in data.pop("sources")
+        ]
+        data["facts"] = [
+            {
+                "fact_id": fact["fact_id"],
+                "fact_type": fact.get("fact_type", "key_detail"),
+                "statement": fact["statement"],
+                "certainty": fact["certainty"],
+            }
+            for fact in data.get("facts") or []
+        ]
+        return data
 
     @model_validator(mode="after")
-    def validate_fact_sources(self):
+    def validate_unique_fact_ids(self):
         fact_ids = [fact.fact_id for fact in self.facts]
         if len(fact_ids) != len(set(fact_ids)):
             raise ValueError("facts[].fact_id must be unique")
-        source_ids = {source.source_id for source in self.sources}
-        unknown = {
-            source_id
-            for fact in self.facts
-            for source_id in fact.source_ids
-            if source_id not in source_ids
-        }
-        if unknown:
-            raise ValueError(
-                f"facts[].source_ids reference unknown sources: {sorted(unknown)}"
-            )
-        if self.narrative_template:
-            unknown_facts = {
-                fact_id
-                for section in self.narrative_template.sections
-                for fact_id in section.fact_ids
-                if fact_id not in set(fact_ids)
-            }
-            if unknown_facts:
-                raise ValueError(
-                    "narrative_template.sections[].fact_ids reference unknown "
-                    f"facts: {sorted(unknown_facts)}"
-                )
         return self
 
 
@@ -135,8 +95,6 @@ class Resolution(StrictDto):
 
 class CreateVideoProjectRequest(StrictDto):
     story_plan: StoryPlan
-    output_profile: Literal["youtube_shorts_60s"] = "youtube_shorts_60s"
-    voice_profile: Literal["vi_news_default"] = "vi_news_default"
     # No resolution field here -- confirmed live that vimo-ai's
     # create-video-project endpoint rejects it outright (400
     # UNRECOGNIZED_KEYS). Resolution only applies at the render step, see

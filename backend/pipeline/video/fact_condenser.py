@@ -335,18 +335,3 @@ def condense_facts(facts, metric_grouper=deterministic_metric_groups):
     if metric_grouper is not None and len(facts) > 1:
         facts = _apply_metric_groups(facts, metric_grouper(facts), merged_into)
     return facts, merged_into
-
-
-def remap_narrative_template(template, merged_into, kept_ids):
-    """Point template sections at surviving facts; drop sections left empty."""
-    sections = []
-    for section in template["sections"]:
-        fact_ids = list(
-            dict.fromkeys(
-                merged_into.get(fact_id, fact_id) for fact_id in section["fact_ids"]
-            )
-        )
-        fact_ids = [fact_id for fact_id in fact_ids if fact_id in kept_ids]
-        if fact_ids:
-            sections.append({**section, "fact_ids": fact_ids})
-    return {**template, "sections": sections}
