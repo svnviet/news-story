@@ -14,7 +14,10 @@ MIN_SHARED_TOKENS = 4  # distinct topic words two clusters must share to count a
 
 
 def _topic_tokens(cluster):
-    text = " ".join([cluster.get("canonical_title") or "", *(cluster.get("keywords") or [])]).lower()
+    # A group's keywords are the union of its members', so they overlap any
+    # recent video on that broad topic; only its own title names the story.
+    keywords = [] if cluster.get("is_group") else cluster.get("keywords") or []
+    text = " ".join([cluster.get("canonical_title") or "", *keywords]).lower()
     return {t for t in re.findall(r"\w+", text) if len(t) > 1 and t not in _STOPWORDS and not t.isdigit()}
 
 
@@ -53,7 +56,7 @@ def _recent_video_clusters(db, platform, days=RECENT_VIDEO_DAYS):
     )
     if not ids:
         return []
-    return list(db.story_clusters.find({"cluster_id": {"$in": ids}}, {"canonical_title": 1, "keywords": 1}))
+    return list(db.story_clusters.find({"cluster_id": {"$in": ids}}, {"canonical_title": 1, "keywords": 1, "is_group": 1}))
 
 
 def find_eligible_cluster(
