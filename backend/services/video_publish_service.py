@@ -11,6 +11,7 @@ import json
 import logging
 import threading
 import uuid
+from datetime import datetime, timezone
 
 from pipeline.video import story_plan as story_plan_builder
 from pipeline.video.fact_condenser import deterministic_metric_groups
@@ -266,8 +267,28 @@ class VideoPublishService:
         ).start()
         return job
 
+    # cluster_ids with a live poll thread in this process. Class-level so the
+    # route-facing publisher and the worker loop's one see the same set.
+    _polling = set()
+    _polling_lock = threading.Lock()
+
     def _run_poll(
         self, cluster_id, project_id, video_generation_id, auto_approve=False
+    ):
+        with self._polling_lock:
+            if cluster_id in self._polling:
+                return
+            self._polling.add(cluster_id)
+        try:
+            self._poll_and_finalize(
+                cluster_id, project_id, video_generation_id, auto_approve
+            )
+        finally:
+            with self._polling_lock:
+                self._polling.discard(cluster_id)
+
+    def _poll_and_finalize(
+        self, cluster_id, project_id, video_generation_id, auto_approve
     ):
         try:
             project = self.vimo_client.poll_video_project(
@@ -316,8 +337,44 @@ class VideoPublishService:
                     video_generation_id,
                     stage=project.get("current_stage"),
                 )
+        except TimeoutError:
+            # Poll window elapsed but vimo-ai is still working (a long render
+            # outlives it): leave the job GENERATING; reconcile_generating
+            # re-attaches a poller, and fails it only past the hard ceiling.
+            pass
         except Exception as exc:
             self.jobs.mark_video_failed(cluster_id, str(exc), video_generation_id)
+
+    def reconcile_generating(self, max_age_seconds, now=None):
+        """Periodic safety net (auto-publish worker tick): any GENERATING job
+        with a vimo-ai project but no live poller here gets one re-attached,
+        so a render longer than one poll window is still collected. A job
+        older than ``max_age_seconds`` is failed instead of polled forever.
+        Returns {"reattached": n, "failed": n}."""
+        now = now or datetime.now(timezone.utc)
+        counts = {"reattached": 0, "failed": 0}
+        for job in self.jobs.collection.find({"status": "GENERATING"}):
+            cluster_id = job["cluster_id"]
+            project_id = job.get("vimo_project_id")
+            if not project_id:
+                continue
+            with self._polling_lock:
+                if cluster_id in self._polling:
+                    continue
+            started = job.get("video_started_at") or job.get("created_at")
+            if started is not None and started.tzinfo is None:
+                started = started.replace(tzinfo=timezone.utc)
+            if started is not None and (now - started).total_seconds() > max_age_seconds:
+                self.jobs.mark_video_failed(
+                    cluster_id,
+                    f"video-project {project_id} still not finished after {max_age_seconds}s",
+                    job.get("video_generation_id"),
+                )
+                counts["failed"] += 1
+                continue
+            self.continue_polling(cluster_id, project_id, job.get("video_generation_id"))
+            counts["reattached"] += 1
+        return counts
 
     def continue_polling(
         self, cluster_id, project_id, video_generation_id, *, auto_approve=False

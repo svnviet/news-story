@@ -93,7 +93,9 @@ class StoryApiServices:
         self.script_plans = ScriptPlanRepository(db)
         self.video_jobs = VideoJobRepository(db)
         config = Config()
-        self.vimo_client = vimo_client or VimoClient(config.VIMO_AI_URL)
+        self.vimo_client = vimo_client or VimoClient(
+            config.VIMO_AI_URL, poll_timeout_seconds=config.VIMO_POLL_TIMEOUT_SECONDS
+        )
         self.script_planner = ScriptPlanner(
             repository=self.script_plans, vimo_client=self.vimo_client
         )

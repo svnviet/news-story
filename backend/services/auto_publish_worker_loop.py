@@ -7,6 +7,8 @@ import asyncio
 import logging
 
 from pipeline.auto_publish import AutoPublishWorker
+from services.video_publish_service import VideoPublishService
+from settings import Config
 
 logger = logging.getLogger(__name__)
 
@@ -15,8 +17,17 @@ async def run_auto_publish_worker_forever(
     pipeline, db, interval_seconds, *, wakeup=None
 ):
     worker = AutoPublishWorker(pipeline, db)
+    publisher = VideoPublishService(pipeline, db)
     wakeup = wakeup or asyncio.Event()
     while True:
+        try:
+            reconciled = await asyncio.to_thread(
+                publisher.reconcile_generating, Config.VIMO_MAX_RENDER_SECONDS
+            )
+            if any(reconciled.values()):
+                logger.info("[video-reconcile] %s", reconciled)
+        except Exception:
+            logger.exception("[video-reconcile] cycle failed")
         try:
             counters = await asyncio.to_thread(worker.run)
             logger.info("[auto-publish] %s", counters)

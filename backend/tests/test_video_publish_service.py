@@ -144,3 +144,85 @@ def test_vimo_feasibility_estimate_fails_open_when_the_vimo_client_raises():
     service = VideoPublishService(pipeline, db)
 
     assert service._vimo_feasibility_estimate({"story_plan_id": "cluster-1"}) is None
+
+
+def _generating_job(db, cluster_id, started):
+    db.cluster_video_jobs.insert_one(
+        {
+            "cluster_id": cluster_id,
+            "status": "GENERATING",
+            "vimo_project_id": f"proj-{cluster_id}",
+            "video_generation_id": f"gen-{cluster_id}",
+            "video_started_at": started,
+        }
+    )
+
+
+def _reconcile_service(db, monkeypatch):
+    from repositories import VideoJobRepository
+
+    pipeline = _pipeline(db)
+    pipeline.video_jobs = VideoJobRepository(db)
+    service = VideoPublishService(pipeline, db)
+    attached = []
+    monkeypatch.setattr(
+        service, "continue_polling", lambda cid, pid, gid, **kw: attached.append(cid)
+    )
+    return service, attached
+
+
+def test_reconcile_reattaches_poller_to_generating_job_without_one(monkeypatch):
+    db = mongomock.MongoClient().db
+    now = datetime.now(timezone.utc)
+    _generating_job(db, "c1", now)
+    service, attached = _reconcile_service(db, monkeypatch)
+
+    counts = service.reconcile_generating(10800, now=now)
+
+    assert counts == {"reattached": 1, "failed": 0}
+    assert attached == ["c1"]
+
+
+def test_reconcile_skips_job_with_live_poller(monkeypatch):
+    db = mongomock.MongoClient().db
+    now = datetime.now(timezone.utc)
+    _generating_job(db, "c1", now)
+    service, attached = _reconcile_service(db, monkeypatch)
+    VideoPublishService._polling.add("c1")
+    try:
+        counts = service.reconcile_generating(10800, now=now)
+    finally:
+        VideoPublishService._polling.discard("c1")
+
+    assert counts == {"reattached": 0, "failed": 0}
+    assert attached == []
+
+
+def test_reconcile_fails_job_past_the_hard_ceiling(monkeypatch):
+    db = mongomock.MongoClient().db
+    now = datetime.now(timezone.utc)
+    _generating_job(db, "c1", now.replace(year=now.year - 1))
+    service, attached = _reconcile_service(db, monkeypatch)
+
+    counts = service.reconcile_generating(10800, now=now)
+
+    assert counts == {"reattached": 0, "failed": 1}
+    assert attached == []
+    assert db.cluster_video_jobs.find_one({"cluster_id": "c1"})["status"] == "VIDEO_FAILED"
+
+
+def test_poll_timeout_leaves_job_generating_for_the_reconciler(monkeypatch):
+    db = mongomock.MongoClient().db
+    now = datetime.now(timezone.utc)
+    _generating_job(db, "c1", now)
+    service, _ = _reconcile_service(db, monkeypatch)
+
+    def slow_poll(project_id, on_update):
+        raise TimeoutError("did not finish")
+
+    service.vimo_client = SimpleNamespace(poll_video_project=slow_poll)
+
+    service._run_poll("c1", "proj-c1", "gen-c1")
+
+    assert db.cluster_video_jobs.find_one({"cluster_id": "c1"})["status"] == "GENERATING"
+    assert "c1" not in VideoPublishService._polling

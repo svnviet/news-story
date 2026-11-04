@@ -56,6 +56,16 @@ class Config:
     CONDENSE_STORY_PLAN_METRICS = (
         os.environ.get("CONDENSE_STORY_PLAN_METRICS", default="1") != "0"
     )
+    # How long one poll thread waits on a vimo-ai video project before
+    # handing it to VideoPublishService.reconcile_generating (a long qna/
+    # extended render took ~75 min); VIMO_MAX_RENDER_SECONDS is the hard
+    # ceiling after which a still-unfinished project is failed.
+    VIMO_POLL_TIMEOUT_SECONDS = int(
+        os.environ.get("VIMO_POLL_TIMEOUT_SECONDS", default="2400")
+    )
+    VIMO_MAX_RENDER_SECONDS = int(
+        os.environ.get("VIMO_MAX_RENDER_SECONDS", default="10800")
+    )
     YB_INTEGRATION_URL = os.environ.get(
         "YB_INTEGRATION_URL", default="http://127.0.0.1:8002"
     )
