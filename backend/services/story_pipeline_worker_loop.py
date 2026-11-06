@@ -13,10 +13,19 @@ logger = logging.getLogger(__name__)
 async def run_story_pipeline_worker_forever(
     db, interval_seconds, *, facts_service=None, wakeup=None, limit=100
 ):
-    await asyncio.to_thread(ensure_indexes, db)
-    scheduled = ScheduledJobSubmitter(db)
-    worker = StoryPipelineWorker(db, facts_service=facts_service)
     wakeup = wakeup or asyncio.Event()
+    # Setup is retried, not allowed to raise: an exception here used to end
+    # this task silently, leaving clustering stopped with nothing in the log.
+    while True:
+        try:
+            await asyncio.to_thread(ensure_indexes, db)
+            scheduled = ScheduledJobSubmitter(db)
+            worker = StoryPipelineWorker(db, facts_service=facts_service)
+            break
+        except Exception:
+            logger.exception("[story-pipeline] setup failed; retrying in 60s")
+            await asyncio.sleep(60)
+    logger.info("[story-pipeline] started, interval=%ss", interval_seconds)
     while True:
         try:
             submitted = await asyncio.to_thread(scheduled.submit_pending_items, limit)
