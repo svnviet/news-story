@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from services.auto_publish_worker_loop import run_auto_publish_worker_forever
+from services.background_task_supervisor import run_supervised
 from services.google_trends_worker_loop import run_google_trends_worker_forever
 from services.group_proposal_worker_loop import run_group_proposal_worker_forever
 from services.policy_worker_loop import run_policy_worker_forever
@@ -65,11 +66,14 @@ async def lifespan(app: FastAPI):
     # replaces the standalone story-pipeline container. See
     # services/story_pipeline_worker_loop.py.
     task = asyncio.create_task(
-        run_story_pipeline_worker_forever(
-            db,
-            config.STORY_PIPELINE_INTERVAL_SECONDS,
-            facts_service=story_services.facts,
-            wakeup=story_services.pipeline_worker_wakeup,
+        run_supervised(
+            "story-pipeline",
+            lambda: run_story_pipeline_worker_forever(
+                db,
+                config.STORY_PIPELINE_INTERVAL_SECONDS,
+                facts_service=story_services.facts,
+                wakeup=story_services.pipeline_worker_wakeup,
+            ),
         )
     )
     # Autonomous video publisher (pipeline/auto_publish/) -- runs whenever
@@ -79,19 +83,25 @@ async def lifespan(app: FastAPI):
     # it just finds nothing to do when every schedule is disabled. See
     # services/auto_publish_worker_loop.py.
     auto_publish_task = asyncio.create_task(
-        run_auto_publish_worker_forever(
-            story_services,
-            db,
-            config.AUTO_PUBLISH_INTERVAL_SECONDS,
-            wakeup=story_services.auto_publish_wakeup,
+        run_supervised(
+            "auto-publish",
+            lambda: run_auto_publish_worker_forever(
+                story_services,
+                db,
+                config.AUTO_PUBLISH_INTERVAL_SECONDS,
+                wakeup=story_services.auto_publish_wakeup,
+            ),
         )
     )
     google_trends_task = None
     if config.GOOGLE_TRENDS_ENABLED:
         google_trends_task = asyncio.create_task(
-            run_google_trends_worker_forever(
-                story_services.google_trends,
-                config.GOOGLE_TRENDS_INTERVAL_SECONDS,
+            run_supervised(
+                "google-trends",
+                lambda: run_google_trends_worker_forever(
+                    story_services.google_trends,
+                    config.GOOGLE_TRENDS_INTERVAL_SECONDS,
+                ),
             )
         )
     # Keeps cluster_groups (pipeline/grouping/) proposed/resolved/
@@ -100,8 +110,11 @@ async def lifespan(app: FastAPI):
     # disables it today (no settings-page toggle exists yet, unlike
     # auto-publish's per-schedule enabled flag).
     group_proposal_task = asyncio.create_task(
-        run_group_proposal_worker_forever(
-            story_services, config.GROUP_PROPOSAL_INTERVAL_SECONDS
+        run_supervised(
+            "group-proposal",
+            lambda: run_group_proposal_worker_forever(
+                story_services, config.GROUP_PROPOSAL_INTERVAL_SECONDS
+            ),
         )
     )
     # policy/ is a self-contained context (see policy/__init__.py); this loop
@@ -109,7 +122,12 @@ async def lifespan(app: FastAPI):
     policy_task = None
     if config.POLICY_WORKER_ENABLED:
         policy_task = asyncio.create_task(
-            run_policy_worker_forever(db, config.POLICY_WORKER_INTERVAL_SECONDS)
+            run_supervised(
+                "policy",
+                lambda: run_policy_worker_forever(
+                    db, config.POLICY_WORKER_INTERVAL_SECONDS
+                ),
+            )
         )
     yield
     task.cancel()
