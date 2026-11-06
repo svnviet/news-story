@@ -33,6 +33,12 @@ async def run_story_pipeline_worker_forever(
             logger.info(
                 "[story-pipeline] submitted=%s processed=%s", submitted, processed
             )
+            # Work was found: go straight to the next batch so a backlog
+            # drains to completed/failed instead of waiting out the interval
+            # between every 100 jobs.
+            clustered = processed.get("clustering") or {}
+            if clustered.get("completed", 0) + clustered.get("ineligible", 0) > 0:
+                continue
         except Exception:
             logger.exception("[story-pipeline] worker cycle failed")
         try:
