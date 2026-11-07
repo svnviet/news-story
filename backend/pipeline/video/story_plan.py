@@ -142,6 +142,11 @@ def build_story_plan(
         target_duration = duration.get("preferred_seconds")
     if target_duration is None:
         raise ValueError("Editorial Plan target duration is required")
+    if duration.get("enforce"):
+        # Fixed-length template: the word-count estimate may not leave the window.
+        target_duration = min(
+            max(target_duration, duration["min_seconds"]), duration["max_seconds"]
+        )
 
     if manual_image_urls:
         # Not cited by any fact -- an uncited image pool, first in line.

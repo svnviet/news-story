@@ -188,6 +188,43 @@ def test_story_plan_sends_only_the_v2_keys():
     assert set(result["facts"][0]) == {"fact_id", "fact_type", "statement", "certainty"}
 
 
+def _target(duration):
+    plan = {
+        "fact_sheet_revision": 1,
+        "duration": duration,
+        "sections": [
+            {
+                "section": "main_event",
+                "items": [
+                    {
+                        "fact_id": "fact-1",
+                        "sentence_raw": "Nội dung",
+                        "certainty": "corroborated",
+                        "source_ids": [],
+                    }
+                ],
+            }
+        ],
+    }
+    return build_story_plan(
+        mongomock.MongoClient().db,
+        {"cluster_id": "c", "canonical_title": "Tiêu đề"},
+        plan,
+    )["story_plan"]["target_duration_seconds"]
+
+
+def test_enforced_duration_clamps_the_target_into_the_template_window():
+    window = {"enforce": True, "min_seconds": 40, "max_seconds": 50}
+
+    assert _target({**window, "recommended_seconds": 25}) == 40
+    assert _target({**window, "recommended_seconds": 45}) == 45
+    assert _target({**window, "recommended_seconds": 90}) == 50
+
+
+def test_unenforced_duration_keeps_the_estimate():
+    assert _target({"min_seconds": 40, "max_seconds": 50, "recommended_seconds": 90}) == 90
+
+
 def test_story_plan_prepends_manual_image_urls_as_an_uncited_source():
     db = mongomock.MongoClient().db
     db.source_items.insert_one(

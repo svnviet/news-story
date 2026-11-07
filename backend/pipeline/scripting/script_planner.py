@@ -1083,6 +1083,10 @@ class ScriptPlanner:
                 "min_seconds": validator.min_seconds,
                 "max_seconds": validator.max_seconds,
                 "recommended_seconds": recommended_seconds,
+                # Opt-in (template duration.enforce): min/max become a
+                # contract -- see the auto-publish worker's floor and
+                # story_plan.py's target clamp.
+                "enforce": bool(duration_cfg.get("enforce")),
             },
             # Optional {width, height, fps?} -- vimo-ai's default (vertical
             # shorts) applies when a template doesn't set this. See

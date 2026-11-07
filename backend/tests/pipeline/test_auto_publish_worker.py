@@ -541,6 +541,47 @@ def test_cluster_with_a_too_short_script_leaves_slot_pending_when_no_alternative
     assert "cluster-short" in (slot.get("tried_cluster_ids") or [])
 
 
+def _force_duration(pipeline, monkeypatch, **duration):
+    real = pipeline.script_planner.generate
+
+    def generate(*args, **kwargs):
+        plan = real(*args, **kwargs)
+        plan["duration"] = {**plan["duration"], **duration}
+        return plan
+
+    monkeypatch.setattr(pipeline.script_planner, "generate", generate)
+
+
+def test_enforced_template_minimum_skips_a_cluster_below_the_window(monkeypatch):
+    """short-news-45s sets duration.enforce: a cluster whose estimate is under
+    the template's min_seconds is not published, even though it clears the
+    global AUTO_PUBLISH_MIN_SCRIPT_SECONDS floor."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seed_eligible_cluster(db, cluster_id="cluster-long", short_script=False)
+    _enable_publisher(db)
+    worker, pipeline = _build_worker(db, monkeypatch)
+    _force_duration(pipeline, monkeypatch, enforce=True, min_seconds=10_000)
+
+    counters = worker.run(now_vn=_NOW)
+
+    assert counters["generation_started"] == 0
+    slot = db.auto_publish_slots.find_one({})
+    assert slot["status"] == "pending_selection"
+    assert "cluster-long" in (slot.get("tried_cluster_ids") or [])
+
+
+def test_template_minimum_is_ignored_unless_enforced(monkeypatch):
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seed_eligible_cluster(db, cluster_id="cluster-long", short_script=False)
+    _enable_publisher(db)
+    worker, pipeline = _build_worker(db, monkeypatch)
+    _force_duration(pipeline, monkeypatch, enforce=False, min_seconds=10_000)
+
+    assert worker.run(now_vn=_NOW)["generation_started"] == 1
+
+
 def test_slot_pinned_to_a_category_ignores_a_cluster_of_a_different_category(
     monkeypatch,
 ):

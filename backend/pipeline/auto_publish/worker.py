@@ -266,10 +266,14 @@ class AutoPublishWorker:
         script_plan = self.pipeline.script_planner.generate(
             fact_sheet, template_id=slot.get("template_id") or "short-news"
         )
-        recommended_seconds = (script_plan.get("duration") or {}).get(
-            "recommended_seconds"
-        ) or 0
-        if recommended_seconds < Config.AUTO_PUBLISH_MIN_SCRIPT_SECONDS:
+        duration = script_plan.get("duration") or {}
+        recommended_seconds = duration.get("recommended_seconds") or 0
+        min_script_seconds = Config.AUTO_PUBLISH_MIN_SCRIPT_SECONDS
+        if duration.get("enforce"):
+            # A template with a fixed length window (e.g. short-news-45s)
+            # must not publish something shorter than that window.
+            min_script_seconds = max(min_script_seconds, duration.get("min_seconds") or 0)
+        if recommended_seconds < min_script_seconds:
             # Enough articles/images to be structurally eligible, but too
             # little substantive content once facts are selected -- not a
             # fit, try a different cluster next tick instead of publishing
