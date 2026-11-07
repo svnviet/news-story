@@ -11,6 +11,10 @@ class ProposeGroupRequest(BaseModel):
     group_type: str = "same_event"
 
 
+class AddMembersRequest(BaseModel):
+    cluster_ids: list[str]
+
+
 def create_cluster_groups_router(pipeline) -> APIRouter:
     router = APIRouter()
     grouping = pipeline.cluster_grouping
@@ -38,6 +42,16 @@ def create_cluster_groups_router(pipeline) -> APIRouter:
     @router.get("/story-intelligence/cluster-groups/{group_id}")
     def get_group(group_id: str):
         return MongoJSONResponse(grouping.get_detail(group_id))
+
+    @router.post("/story-intelligence/cluster-groups/{group_id}/members")
+    def add_group_members(group_id: str, body: AddMembersRequest):
+        group = grouping.get(group_id)
+        service = _grouping_for(group.get("group_type"))
+        try:
+            service.add_members(group_id, body.cluster_ids)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return MongoJSONResponse(service.get_detail(group_id))
 
     @router.post("/story-intelligence/cluster-groups/{group_id}/approve")
     def approve_group(group_id: str):
