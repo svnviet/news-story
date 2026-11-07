@@ -418,6 +418,12 @@ export function runAutoPublishSlotNow(slotId: string): Promise<AutoPublishSlot> 
   return request(`/story-intelligence/auto-publish/slots/${encodeURIComponent(slotId)}/run-now`, { method: 'POST' })
 }
 
+// Manual "Đăng lại" for a failed slot: re-uploads its already-rendered video
+// (see routes_auto_publish.py::retry_slot_upload).
+export function retryAutoPublishSlotUpload(slotId: string): Promise<AutoPublishSlot> {
+  return request(`/story-intelligence/auto-publish/slots/${encodeURIComponent(slotId)}/retry-upload`, { method: 'POST' })
+}
+
 export function listAutoPublishTemplates(): Promise<AvailableTemplate[]> {
   return request('/story-intelligence/auto-publish/templates')
 }

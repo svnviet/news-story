@@ -459,8 +459,12 @@ class AutoPublishWorker:
             self.publications.mark_failed(
                 publication["publication_id"], "YouTube publish request failed"
             )
+            # Not back to "ready": a yb-integration outage would be retried
+            # every tick and hold the channel's upload slot. The slot stays
+            # failed (video job untouched) until someone presses "Đăng lại"
+            # (routes_auto_publish.py's retry-upload).
             self.slots.claim(
-                slot["_id"], from_status="uploading", to_status="ready"
+                slot["_id"], from_status="uploading", to_status="failed"
             )
             raise
         self.jobs.mark_uploading(cluster_id)

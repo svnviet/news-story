@@ -771,6 +771,33 @@ def test_upload_passes_vimo_ais_thumbnail_image_url_to_youtube(monkeypatch):
     assert published[0]["thumbnail_url"] == "https://vimo.example/t1.jpg"
 
 
+def test_failed_upload_request_fails_the_slot_instead_of_retrying_every_tick(monkeypatch):
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seed_eligible_cluster(db)
+    _enable_publisher(db)
+    worker, pipeline = _build_worker(db, monkeypatch)
+    attempts = []
+
+    def boom(*args, **kwargs):
+        attempts.append(1)
+        raise RuntimeError("500 Server Error")
+
+    monkeypatch.setattr(pipeline.youtube_client, "publish", boom)
+    worker.run(now_vn=_NOW)  # generation started
+    worker.run(now_vn=_NOW)  # generating -> ready
+
+    assert worker.run(now_vn=_NOW)["errors"] == 1  # ready -> upload attempt fails
+    slot = db.auto_publish_slots.find_one({})
+    assert slot["status"] == "failed"
+    assert "500 Server Error" in slot["last_error"]
+
+    worker.run(now_vn=_NOW)
+    worker.run(now_vn=_NOW)
+
+    assert len(attempts) == 1
+
+
 def test_run_now_revives_a_missed_slot(monkeypatch):
     db = mongomock.MongoClient().db
     ensure_indexes(db)

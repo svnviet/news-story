@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ApiError, deleteAutoPublishSchedule, getAutoPublishSchedule, getAutoPublishSlots, listAutoPublishCategories, listAutoPublishTemplates, listYoutubeChannels, runAutoPublishSlotNow, updateAutoPublishSchedule } from '../api'
+import { ApiError, deleteAutoPublishSchedule, getAutoPublishSchedule, getAutoPublishSlots, listAutoPublishCategories, listAutoPublishTemplates, listYoutubeChannels, retryAutoPublishSlotUpload, runAutoPublishSlotNow, updateAutoPublishSchedule } from '../api'
 import type { AutoPublishSlot, AutoPublishSlotStatus, AvailableTemplate, ScheduleConfig, YoutubeChannel } from '../types'
 import ActionButton from '../components/ActionButton'
 import ScheduleItemsEditor from '../components/ScheduleItemsEditor'
@@ -72,6 +72,12 @@ export default function AutoPublishScheduleDetail() {
   async function handleRunNow(slot: AutoPublishSlot) {
     if (!window.confirm(`Chạy ngay slot ${slot.slot_time}? Video sẽ được đăng công khai lên YouTube ngay khi render xong.`)) return
     await runAutoPublishSlotNow(slot._id)
+    await reloadHistory()
+  }
+
+  async function handleRetryUpload(slot: AutoPublishSlot) {
+    if (!window.confirm(`Đăng lại video của slot ${slot.slot_time}? Video sẽ được đăng công khai lên YouTube.`)) return
+    await retryAutoPublishSlotUpload(slot._id)
     await reloadHistory()
   }
 
@@ -207,6 +213,9 @@ export default function AutoPublishScheduleDetail() {
                   <ActionButton label="Chạy ngay" pendingLabel="Đang chạy…" variant="secondary" className="w-24" onRun={() => handleRunNow(slot)} />
                 )}
                 {slot.run_now && RUN_NOW_STATUSES.includes(slot.status) && <span className="text-blue-600">Đã yêu cầu chạy ngay</span>}
+                {slot.status === 'failed' && (
+                  <ActionButton label="Đăng lại" pendingLabel="Đang gửi…" variant="secondary" className="w-24" onRun={() => handleRetryUpload(slot)} />
+                )}
                 {slot.status === 'failed' && slot.last_error && <span className="text-red-600">{slot.last_error}</span>}
                 {slot.status === 'missed' && slot.last_error && <span className="text-gray-500">{slot.last_error}</span>}
               </div>

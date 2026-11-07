@@ -15,7 +15,11 @@ from bson.errors import InvalidId
 from fastapi import APIRouter, HTTPException
 from pipeline.scripting.script_template import ScriptTemplateLoader
 from pydantic import BaseModel, Field
-from repositories import AutoPublishScheduleRepository, AutoPublishSlotRepository
+from repositories import (
+    AutoPublishScheduleRepository,
+    AutoPublishSlotRepository,
+    VideoJobRepository,
+)
 
 from .responses import MongoJSONResponse
 
@@ -124,6 +128,7 @@ def create_auto_publish_router(db, *, wakeup: asyncio.Event | None = None) -> AP
     router = APIRouter()
     schedules = AutoPublishScheduleRepository(db)
     slots = AutoPublishSlotRepository(db)
+    jobs = VideoJobRepository(db)
     schedules.ensure_indexes()
     slots.ensure_indexes()
 
@@ -198,6 +203,35 @@ def create_auto_publish_router(db, *, wakeup: asyncio.Event | None = None) -> AP
         if wakeup:
             wakeup.set()
         return MongoJSONResponse(slot)
+
+    @router.post("/story-intelligence/auto-publish/slots/{slot_id}/retry-upload")
+    async def retry_slot_upload(slot_id: str):
+        """Manual "Đăng lại" for a failed slot: re-uploads its already-rendered
+        video. Nothing retries a failed upload on its own."""
+        try:
+            oid = ObjectId(slot_id)
+        except InvalidId:
+            raise HTTPException(404, f"Slot {slot_id!r} not found")
+        slot = await asyncio.to_thread(slots.collection.find_one, {"_id": oid})
+        if not slot:
+            raise HTTPException(404, f"Slot {slot_id!r} not found")
+        job = (
+            await asyncio.to_thread(jobs.get, slot["cluster_id"])
+            if slot.get("cluster_id")
+            else None
+        )
+        if not job or (
+            job.get("video_status") != "READY" and job.get("status") not in ("VIDEO_READY", "UPLOAD_FAILED")
+        ):
+            raise HTTPException(
+                409, "Slot has no rendered video to upload -- nothing to retry"
+            )
+        retried = await asyncio.to_thread(slots.request_retry_upload, oid)
+        if not retried:
+            raise HTTPException(409, "Only a failed slot with a video can be retried")
+        if wakeup:
+            wakeup.set()
+        return MongoJSONResponse(retried)
 
     @router.get("/story-intelligence/auto-publish/templates")
     def list_templates():

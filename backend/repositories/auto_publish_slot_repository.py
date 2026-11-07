@@ -129,6 +129,24 @@ class AutoPublishSlotRepository:
             return_document=ReturnDocument.AFTER,
         )
 
+    def request_retry_upload(self, slot_id):
+        """Puts a failed slot that already holds a cluster back to "ready" with
+        the run_now flag, so the worker's next tick uploads the existing
+        render instead of waiting for the slot's clock time. Returns the
+        updated slot, or None if it isn't failed / has no cluster."""
+        return self.collection.find_one_and_update(
+            {"_id": slot_id, "status": "failed", "cluster_id": {"$ne": None}},
+            {
+                "$set": {
+                    "status": "ready",
+                    "run_now": True,
+                    "last_error": None,
+                    "updated_at": datetime.now(timezone.utc),
+                }
+            },
+            return_document=ReturnDocument.AFTER,
+        )
+
     def claim(self, slot_id, *, from_status, to_status):
         """Atomically transitions a slot's status -- the only safe way to
         move a slot off a shared starting status (pending_selection, ready)

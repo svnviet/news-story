@@ -129,3 +129,51 @@ def test_run_slot_now_rejects_unknown_ineligible_and_malformed_slots():
     assert client.post(f"/story-intelligence/auto-publish/slots/{published}/run-now").status_code == 409
     assert client.post("/story-intelligence/auto-publish/slots/000000000000000000000000/run-now").status_code == 409
     assert client.post("/story-intelligence/auto-publish/slots/not-an-id/run-now").status_code == 404
+
+
+def _failed_slot(db, cluster_id="c1", status="failed"):
+    return db.auto_publish_slots.insert_one(
+        {
+            "date": "2026-11-07",
+            "slot_time": "11:30",
+            "status": status,
+            "cluster_id": cluster_id,
+            "last_error": "HTTPError: 500",
+        }
+    ).inserted_id
+
+
+def test_retry_upload_puts_a_failed_slot_with_a_rendered_video_back_to_ready():
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    wakeup = asyncio.Event()
+    api = FastAPI()
+    api.include_router(create_auto_publish_router(db, wakeup=wakeup))
+    client = TestClient(api)
+    db.cluster_video_jobs.insert_one(
+        {"cluster_id": "c1", "status": "VIDEO_READY", "video_status": "READY"}
+    )
+    slot_id = _failed_slot(db)
+
+    response = client.post(f"/story-intelligence/auto-publish/slots/{slot_id}/retry-upload")
+
+    assert response.status_code == 200
+    slot = db.auto_publish_slots.find_one({"_id": slot_id})
+    assert (slot["status"], slot["run_now"], slot["last_error"]) == ("ready", True, None)
+    assert wakeup.is_set()
+
+
+def test_retry_upload_rejects_slots_that_cannot_be_retried():
+    client, db = _client()
+    db.cluster_video_jobs.insert_one(
+        {"cluster_id": "c1", "status": "VIDEO_READY", "video_status": "READY"}
+    )
+    still_ready = _failed_slot(db, status="ready")
+    no_cluster = _failed_slot(db, cluster_id=None)
+    no_video = _failed_slot(db, cluster_id="never-rendered")
+
+    for slot_id in (still_ready, no_cluster, no_video):
+        response = client.post(f"/story-intelligence/auto-publish/slots/{slot_id}/retry-upload")
+        assert response.status_code == 409
+    assert client.post("/story-intelligence/auto-publish/slots/000000000000000000000000/retry-upload").status_code == 404
+    assert client.post("/story-intelligence/auto-publish/slots/not-an-id/retry-upload").status_code == 404
