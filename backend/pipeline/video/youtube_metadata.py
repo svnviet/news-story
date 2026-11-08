@@ -273,6 +273,7 @@ def apply_seo_overrides(
 
 
 _MAX_BASE_TAGS = 6  # 8 tags in all: the last slots are for unaccented twins
+_MIN_TAGS_BEFORE_ARTICLE = 3  # article keywords only top the list up to this many
 _MAX_TAGS = 8
 _MAX_TAG_LENGTH = 30
 _MAX_TOPIC_HASHTAGS = 3  # the first 3 hashtags are the ones YouTube shows above the title
@@ -296,13 +297,82 @@ def _is_english_filler(tag: str) -> bool:
     return tag.isascii() and tag == tag.lower() and not any(ch.isdigit() for ch in tag)
 
 
-def _select_tags(candidates: list[tuple[str, bool]]) -> list[str]:
-    """candidates: (tag, comes_from_scene_visuals), in priority order.
+def _is_acronym(text: str) -> bool:
+    return text.isascii() and text.isalpha() and text.isupper() and 2 <= len(text) <= 6
+
+
+# Common nouns the extractor mislabels as organizations.
+_GENERIC_ENTITIES = {
+    "cơ quan", "cơ quan chức năng", "lực lượng chức năng", "chính quyền",
+    "người dân", "nhà chức trách", "đơn vị", "doanh nghiệp",
+}
+
+
+def _entity_tags(entities: dict | None) -> list[str]:
+    """The cluster's named entities (people, organizations, locations --
+    ClusterService fills these from the article titles) as tag candidates.
+    The extractor also emits bare generic words ("Tòa", "Cơ quan", "Đảng") as
+    organizations/people, so a person or organization must be two or more
+    words or an acronym (UBND, TAND); a location may be a single word."""
+    entities = entities or {}
+    tags: list[str] = []
+    for kind in ("people", "organizations", "locations"):
+        for name in entities.get(kind) or []:
+            name = (name or "").strip()
+            if kind == "locations":
+                ok = len(name) >= 3
+            else:
+                ok = len(name.split()) >= 2 or _is_acronym(name)
+            if ok and name.split()[-1].casefold() in _FRAGMENT_EDGE_WORDS | {"tp"}:
+                ok = False  # cut mid-phrase ("Công an TP")
+            if ok and name.casefold() not in _GENERIC_ENTITIES and name not in tags:
+                tags.append(name)
+    # The extractor sometimes glues the next capitalised word onto a name
+    # ("Bệnh viện Bạch Mai Tài"): when a shorter entity is a word-prefix of a
+    # longer one, keep the shorter.
+    return [
+        name
+        for name in tags
+        if not any(name.startswith(other + " ") for other in tags if other != name)
+    ]
+
+
+# Words a real phrase never starts or ends with: a keyword cut around one of
+# them ("Ở Ninh", "Tại Lâm", "Gần 1", "Lớn Vận Động") is a tokenizer n-gram
+# fragment, not a phrase.
+_FRAGMENT_EDGE_WORDS = {
+    "ở", "tại", "của", "và", "với", "trong", "gần", "về", "cho", "từ", "đến",
+    "là", "có", "được", "các", "những", "một", "sau", "trước", "khi", "để",
+    "bị", "đã", "sẽ", "vụ", "càng", "rất", "đang", "như", "theo", "trên", "dưới",
+}
+
+
+def _is_usable_article_keyword(tag: str) -> bool:
+    """cluster["keywords"] is title_enriched.important_tokens: Title Case
+    n-grams cut at arbitrary points. Only whole-looking multi-word phrases
+    pass: two or more words, no function word or bare number at either edge."""
+    words = tag.split()
+    if len(words) < 2:
+        return False
+    for edge in (words[0], words[-1]):
+        if edge.casefold() in _FRAGMENT_EDGE_WORDS or edge.isdigit():
+            return False
+    return True
+
+
+def _select_tags(candidates: list[tuple[str, str]]) -> tuple[list[str], list[str]]:
+    """candidates: (tag, source) in priority order, source one of "entity",
+    "scene" (vimo-ai's visual keywords), "trend", "article". Returns
+    (tags, hashtag_tags).
+
     Up to 6 distinct tags of at most 30 chars -- a longer one is skipped, not
     cut, since cutting a joined multi-phrase keyword mid-word made a junk tag
     -- then an unaccented twin for each of the first two accented tags, all
-    inside the 450-byte combined cap (MAX_TAGS_COST)."""
+    inside the 450-byte combined cap (MAX_TAGS_COST). "article" keywords are
+    only a fallback to reach _MIN_TAGS_BEFORE_ARTICLE tags and are never used
+    as hashtags, which are far more visible than tags."""
     tags: list[str] = []
+    hashtag_tags: list[str] = []
     seen: set[str] = set()
     total_cost = 0
 
@@ -316,21 +386,27 @@ def _select_tags(candidates: list[tuple[str, bool]]) -> list[str]:
         tags.append(tag)
         return True
 
-    for tag, from_scene in candidates:
+    for tag, source in candidates:
         tag = tag.strip()
         if not tag or len(tag) > _MAX_TAG_LENGTH or tag.casefold() in seen:
             continue
-        if from_scene and _is_english_filler(tag):
+        if source == "scene" and _is_english_filler(tag):
+            continue
+        if source == "article" and (
+            len(tags) >= _MIN_TAGS_BEFORE_ARTICLE or not _is_usable_article_keyword(tag)
+        ):
             continue
         if not add(tag):
             break
+        if source != "article":
+            hashtag_tags.append(tag)
         if len(tags) >= _MAX_BASE_TAGS:
             break
-    for tag in list(tags[:2]):
+    for tag in list(hashtag_tags[:2]):
         plain = _unaccent(tag)
         if plain.casefold() not in seen and len(tags) < _MAX_TAGS:
             add(plain)
-    return tags
+    return tags, hashtag_tags
 
 
 def build_youtube_metadata(
@@ -338,6 +414,7 @@ def build_youtube_metadata(
     cta_link: str | None = None,
     article_keywords: list[str] | None = None,
     trend_keywords: list[str] | None = None,
+    entities: dict | None = None,
 ) -> tuple[str, list[str]]:
     """Description and tags for a cluster's YouTube upload.
 
@@ -359,10 +436,13 @@ def build_youtube_metadata(
     upload #Shorts got it auto-classified (and algorithmically distributed)
     as a Short despite being minutes long -- confirmed live 2026-10-04.
 
-    Tags (_select_tags): the cluster's own article/trend keywords first, then
-    vimo-ai's scene-visual keywords minus its English search filler. The
-    category slug ("thoi-su") is neither a tag nor a hashtag any more: it is
-    a site taxonomy label, not something viewers search for.
+    Tags (_select_tags), in priority order: the cluster's named entities
+    (people/organizations/locations), vimo-ai's scene keywords minus its
+    English search filler, Google Trends keywords, and -- only to reach 3
+    tags -- whole-looking phrases from the article keywords (raw title
+    n-grams, never hashtags). The category slug ("thoi-su") is neither a tag
+    nor a hashtag: it is a site taxonomy label, not something viewers
+    search for.
 
     If the 4900-char cap is exceeded the chapter list goes first, then
     bullets from the end -- the blurb and disclaimer are never cut."""
@@ -373,10 +453,11 @@ def build_youtube_metadata(
         for keyword in (scene.get("visual_intent") or {}).get("keywords") or []:
             if keyword not in scene_keywords:
                 scene_keywords.append(keyword)
-    tags = _select_tags(
-        [(keyword, False) for keyword in (article_keywords or [])]
-        + [(keyword, False) for keyword in (trend_keywords or [])]
-        + [(keyword, True) for keyword in scene_keywords]
+    tags, hashtag_tags = _select_tags(
+        [(name, "entity") for name in _entity_tags(entities)]
+        + [(keyword, "scene") for keyword in scene_keywords]
+        + [(keyword, "trend") for keyword in (trend_keywords or [])]
+        + [(keyword, "article") for keyword in (article_keywords or [])]
     )
 
     headlines = [
@@ -385,9 +466,8 @@ def build_youtube_metadata(
         if scene.get("headline", "").strip()
     ]
     topic_hashtags, seen_hashtags = [], set()
-    for tag in tags:
+    for tag in hashtag_tags:
         hashtag = _hashtag(tag)
-        # An unaccented twin in `tags` would otherwise repeat the same hashtag.
         key = _unaccent(hashtag).casefold()
         if len(hashtag) <= _MAX_HASHTAG_LENGTH and key not in seen_hashtags:
             seen_hashtags.add(key)

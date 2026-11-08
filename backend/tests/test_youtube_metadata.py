@@ -472,7 +472,7 @@ def test_scene_keywords_drop_english_filler_but_keep_proper_nouns_and_numbers():
 def test_tags_are_capped_and_the_main_entity_gets_an_unaccented_twin():
     keywords = ["Đào Hồng Lan", "lãi suất"] + [f"từ khóa {i}" for i in range(10)]
 
-    _, tags = build_youtube_metadata(_job(), article_keywords=keywords)
+    _, tags = build_youtube_metadata(_job(), trend_keywords=keywords)
 
     assert len(tags) <= 8
     assert tags[0] == "Đào Hồng Lan"
@@ -490,7 +490,7 @@ def test_overlong_keyword_is_skipped_not_cut_into_a_junk_tag():
 
 def test_hashtags_lead_with_topics_then_brand_then_shorts():
     description, _ = build_youtube_metadata(
-        _job(), article_keywords=["VinFuture", "trí tuệ nhân tạo", "TIME100"]
+        _job(), trend_keywords=["VinFuture", "trí tuệ nhân tạo", "TIME100"]
     )
 
     footer = [line for line in description.split("\n") if line.startswith("#")][0]
@@ -512,3 +512,55 @@ def test_oversize_description_drops_chapters_then_bullets_but_keeps_the_footer()
     assert description.endswith(_DISCLAIMER)
     assert _CHANNEL_BLURB in description
     assert "Tiêu đề 0" in description
+
+
+_NOISY_ENTITIES = {
+    "people": ["Tòa", "Nguyễn Thị Xuyến", "TAND"],
+    "organizations": ["Cơ quan", "Trung ương Đảng", "Đảng", "UBND"],
+    "locations": ["Lâm Đồng", "Hà"],
+}
+
+
+def test_entities_lead_the_tags_and_generic_single_words_are_dropped():
+    _, tags = build_youtube_metadata(_job(), entities=_NOISY_ENTITIES)
+
+    assert tags[:5] == ["Nguyễn Thị Xuyến", "TAND", "Trung ương Đảng", "UBND", "Lâm Đồng"]
+    for noise in ("Tòa", "Cơ quan", "Đảng", "Hà"):
+        assert noise not in tags
+
+
+def test_article_keywords_are_a_filtered_last_resort_and_never_hashtags():
+    fragments = ["Đồng", "Lợi 5", "Ở Ninh", "Gần 1", "Số", "Ba", "Thuốc Giả"]
+
+    description, tags = build_youtube_metadata(
+        _job(), article_keywords=fragments + ["Mô Cầu", "Kiểm Soát", "Liên Cầu", "Chùm Ca"]
+    )
+
+    assert tags[:3] == ["Thuốc Giả", "Mô Cầu", "Kiểm Soát"]  # topped up to 3, then stop
+    assert not {"Đồng", "Lợi 5", "Ở Ninh", "Gần 1", "Số", "Ba"} & set(tags)
+    assert "Liên Cầu" not in tags
+    footer = [line for line in description.split("\n") if line.startswith("#")][0]
+    assert footer == "#tin360 #Shorts"
+
+
+def test_article_keywords_do_not_pad_out_tags_when_entities_and_scenes_are_enough():
+    _, tags = build_youtube_metadata(
+        _job(),
+        entities=_NOISY_ENTITIES,
+        article_keywords=["Thuốc Giả", "Mô Cầu"],
+    )
+
+    assert "Thuốc Giả" not in tags and "Mô Cầu" not in tags
+
+
+def test_entity_names_with_a_glued_extra_word_or_cut_abbreviation_are_dropped():
+    from pipeline.video.youtube_metadata import _entity_tags
+
+    tags = _entity_tags(
+        {
+            "organizations": ["Bệnh viện Bạch Mai Tài", "Bệnh viện Bạch Mai", "Công an TP"],
+            "locations": ["Hà Nội"],
+        }
+    )
+
+    assert tags == ["Bệnh viện Bạch Mai", "Hà Nội"]

@@ -983,6 +983,7 @@ class VideoPublishService:
             cta_link=self.pipeline.build_youtube_cta_link(cluster_id),
             article_keywords=cluster.get("keywords") or [],
             trend_keywords=cluster.get("trend_keywords") or [],
+            entities=cluster.get("entities"),
         )
         return {
             "title": video_title_for(cluster, job),
@@ -1126,6 +1127,7 @@ class VideoPublishService:
             cta_link=cta_link,
             article_keywords=cluster.get("keywords") or [],
             trend_keywords=cluster.get("trend_keywords") or [],
+            entities=cluster.get("entities"),
         )
         headline, description, tags = apply_seo_overrides(
             headline, description, tags, job.get("seo_overrides")
