@@ -421,6 +421,7 @@ class AutoPublishWorker:
             cta_link=cta_link,
             article_keywords=cluster.get("keywords") or [],
             trend_keywords=cluster.get("trend_keywords") or [],
+            entities=cluster.get("entities"),
         )
         # Editor/service edits made via PUT .../video/seo before this slot ran.
         headline, description, tags = apply_seo_overrides(
