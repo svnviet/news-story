@@ -40,6 +40,7 @@ from datetime import datetime, timedelta, timezone
 
 from pipeline.video import story_plan as story_plan_builder
 from pipeline.video.youtube_metadata import (
+    apply_seo_overrides,
     build_youtube_metadata,
     merge_scene_timing,
     refresh_thumbnail_from_script,
@@ -420,6 +421,10 @@ class AutoPublishWorker:
             cta_link=cta_link,
             article_keywords=cluster.get("keywords") or [],
             trend_keywords=cluster.get("trend_keywords") or [],
+        )
+        # Editor/service edits made via PUT .../video/seo before this slot ran.
+        headline, description, tags = apply_seo_overrides(
+            headline, description, tags, job.get("seo_overrides")
         )
 
         publication = self.publications.reserve(

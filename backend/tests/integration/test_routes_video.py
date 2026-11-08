@@ -1435,3 +1435,135 @@ def test_upload_youtube_refreshes_a_late_arriving_thumbnail_from_an_out_of_band_
     assert published_kwargs["thumbnail_url"] == "https://im.example/late.jpg"
     job = db.cluster_video_jobs.find_one({"cluster_id": "cluster-1"})
     assert job["script_snapshot"]["thumbnail_image_url"] == "https://im.example/late.jpg"
+
+
+def _thumbnail_job(db, status="SCRIPT_READY"):
+    _seeded_cluster(db)
+    db.cluster_video_jobs.insert_one(
+        {
+            "cluster_id": "cluster-1",
+            "status": status,
+            "vimo_project_id": "vimo-project-1",
+            "story_plan_preview": {
+                "story_plan": {
+                    "sources": [{"source_id": "src-a", "image_urls": ["https://a.example/0.jpg"]}]
+                }
+            },
+            "script_snapshot": {
+                "scenes": [],
+                "thumbnail_text": "Tiêu đề cũ",
+                "thumbnail_image_id": "src-a:0",
+                "thumbnail_image_url": "https://im.vimob.sbs/api/v1/images/old",
+            },
+        }
+    )
+
+
+def test_regenerate_thumbnail_renders_and_overrides_upload_url(monkeypatch):
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _thumbnail_job(db)
+    client, pipeline = build_test_client(db)
+    calls = {}
+    monkeypatch.setattr(
+        pipeline.thumbnail_client,
+        "download_background",
+        lambda url: calls.setdefault("bg", url) and (b"img", "image/jpeg"),
+    )
+
+    def fake_create(image, text, **kwargs):
+        calls["create"] = (image, text, kwargs)
+        return {
+            "image_id": "image_new",
+            "image_url": "https://im.vimob.sbs/api/v1/images/image_new",
+            "lines": ["LÃI SUẤT"],
+        }
+
+    monkeypatch.setattr(pipeline.thumbnail_client, "create", fake_create)
+
+    response = client.put(
+        "/story-intelligence/clusters/cluster-1/video/thumbnail",
+        json={"text": "Lãi suất hôm nay", "badge_text": ""},
+    )
+
+    assert response.status_code == 200
+    assert calls["bg"] == "https://a.example/0.jpg"  # default: vimo-ai's pick
+    assert calls["create"][1] == "Lãi suất hôm nay"
+    assert calls["create"][2]["badge_text"] == ""
+    body = response.json()
+    assert body["thumbnail_url"] == "https://im.vimob.sbs/api/v1/images/image_new"
+    assert body["override"]["lines"] == ["LÃI SUẤT"]
+
+    reset = client.delete("/story-intelligence/clusters/cluster-1/video/thumbnail")
+    assert reset.json()["thumbnail_url"] == "https://im.vimob.sbs/api/v1/images/old"
+
+
+def test_regenerate_thumbnail_rejects_published_and_missing_text():
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _thumbnail_job(db, status="PUBLISHED")
+    client, _ = build_test_client(db)
+    url = "/story-intelligence/clusters/cluster-1/video/thumbnail"
+    assert client.put(url, json={"text": "x"}).status_code == 409
+
+    db.cluster_video_jobs.update_one({}, {"$set": {"status": "SCRIPT_READY", "script_snapshot": {}}})
+    assert client.put(url, json={}).status_code == 422
+
+
+def test_regenerate_thumbnail_on_published_video_pushes_to_youtube(monkeypatch):
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _thumbnail_job(db, status="PUBLISHED")
+    db.cluster_video_jobs.update_one({}, {"$set": {"yb_job_id": "868"}})
+    client, pipeline = build_test_client(db)
+    monkeypatch.setattr(
+        pipeline.thumbnail_client, "download_background", lambda url: (b"img", "image/jpeg")
+    )
+    monkeypatch.setattr(
+        pipeline.thumbnail_client,
+        "create",
+        lambda image, text, **kw: {
+            "image_id": "image_new",
+            "image_url": "https://im.vimob.sbs/api/v1/images/image_new",
+        },
+    )
+    pushed = []
+    monkeypatch.setattr(
+        pipeline.youtube_client,
+        "set_thumbnail",
+        lambda job_id, url, **kw: pushed.append((job_id, url)) or {"thumbnail_status": "SET"},
+    )
+
+    response = client.put(
+        "/story-intelligence/clusters/cluster-1/video/thumbnail", json={"text": "Mới"}
+    )
+
+    assert response.status_code == 200
+    assert pushed == [("868", "https://im.vimob.sbs/api/v1/images/image_new")]
+    assert response.json()["youtube"] == {"thumbnail_status": "SET"}
+
+
+def test_lookup_video_maps_youtube_id_to_cluster_and_flags_stale_generation():
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _thumbnail_job(db, status="PUBLISHED")
+    db.cluster_video_jobs.update_one({}, {"$set": {"video_generation_id": "video_new"}})
+    now = datetime.now(timezone.utc)
+    base = {"cluster_id": "cluster-1", "platform": "youtube", "created_at": now}
+    db.cluster_publications.insert_many(
+        [
+            {**base, "publication_id": "p1", "video_generation_id": "video_old",
+             "external_post_id": "ABC123", "upload_job_id": "10"},
+            # legacy row: no external_post_id, only the URL
+            {**base, "publication_id": "p2", "video_generation_id": "video_new",
+             "public_url": "https://www.youtube.com/watch?v=XYZ789", "upload_job_id": "11"},
+        ]
+    )
+    client, _ = build_test_client(db)
+    url = "/story-intelligence/video/lookup"
+
+    old = client.get(url, params={"youtube_video_id": "ABC123"}).json()["matches"]
+    assert old[0]["cluster_id"] == "cluster-1" and old[0]["editable"] is False
+    current = client.get(url, params={"youtube_video_id": "XYZ789"}).json()["matches"]
+    assert current[0]["yb_job_id"] == "11" and current[0]["editable"] is True
+    assert client.get(url, params={"youtube_video_id": "nope"}).status_code == 404

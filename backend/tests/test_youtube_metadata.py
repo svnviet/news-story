@@ -73,13 +73,12 @@ def test_hashtags_include_shorts_for_a_square_or_vertical_resolution():
     assert "#Shorts" in description
 
 
-def test_trend_keywords_are_appended_to_platform_tags_without_replacing_script_keywords():
+def test_trend_keywords_are_tags_and_not_duplicated_by_scene_keywords():
     _, tags = build_youtube_metadata(
         _job(), trend_keywords=["cao tốc Long Thành", "ha-noi"]
     )
 
-    assert tags[:2] == ["phap-luat", "ha-noi"]
-    assert "cao tốc Long Thành" in tags
+    assert tags[0] == "cao tốc Long Thành"
     assert tags.count("ha-noi") == 1
 
 
@@ -274,13 +273,13 @@ def test_description_opens_with_video_titles_intro_line():
 
     description, _ = build_youtube_metadata(job)
 
-    assert description.startswith("📰 Tin360 cập nhật: Hà Nội tăng phụ cấp công vụ lên 55%.")
+    assert description.startswith("Hà Nội tăng phụ cấp công vụ lên 55%\n\n")
 
 
 def test_description_intro_falls_back_to_the_first_scene_headline_without_a_video_title():
     description, _ = build_youtube_metadata(_job())
 
-    assert description.startswith("📰 Tin360 cập nhật: Một tiêu đề.")
+    assert description.startswith("Một tiêu đề\n\n")
 
 
 def test_description_includes_the_fixed_channel_blurb_and_disclaimer():
@@ -422,3 +421,94 @@ def test_timestamps_use_real_scene_timing_and_merge_short_scenes_into_the_preced
     assert description.count("Các thời gian không được tính hưởng") == 1
     assert "1:40 Thay thế quy định cũ và bối cảnh lương cơ sở" in description
     assert "1:56 Trách nhiệm triển khai của Bộ Nội vụ" in description
+
+
+def test_normalize_seo_overrides_keeps_only_set_fields_and_dedupes_tags():
+    from pipeline.video.youtube_metadata import normalize_seo_overrides
+
+    assert normalize_seo_overrides() == {}
+    result = normalize_seo_overrides(title=" Hi ", tags=["a", "A", " ", "b"])
+    assert result == {"title": "Hi", "tags": ["a", "b"]}
+
+
+def test_normalize_seo_overrides_rejects_invalid_values():
+    import pytest
+    from pipeline.video.youtube_metadata import normalize_seo_overrides
+
+    with pytest.raises(ValueError):
+        normalize_seo_overrides(title="  ")
+    with pytest.raises(ValueError):
+        normalize_seo_overrides(title="x" * 101)
+    with pytest.raises(ValueError):
+        normalize_seo_overrides(tags=["tag%03d" % i for i in range(100)])
+
+
+def test_apply_seo_overrides_falls_back_to_auto_values():
+    from pipeline.video.youtube_metadata import apply_seo_overrides
+
+    assert apply_seo_overrides("t", "d", ["x"], None) == ("t", "d", ["x"])
+    assert apply_seo_overrides("t", "d", ["x"], {"title": "T2"}) == ("T2", "d", ["x"])
+
+
+def test_category_slug_is_neither_a_tag_nor_a_hashtag():
+    description, tags = build_youtube_metadata(_job(), article_keywords=["VinFuture"])
+
+    assert "phap-luat" not in tags
+    assert "#phapluat" not in description
+
+
+def test_scene_keywords_drop_english_filler_but_keep_proper_nouns_and_numbers():
+    job = _job()
+    job["script_snapshot"]["scenes"][0]["visual_intent"]["keywords"] = [
+        "rain", "meter", "Agribank", "2030", "USD", "mưa lớn",
+    ]
+
+    _, tags = build_youtube_metadata(job)
+
+    assert "rain" not in tags and "meter" not in tags
+    assert {"Agribank", "2030", "USD", "mưa lớn"} <= set(tags)
+
+
+def test_tags_are_capped_and_the_main_entity_gets_an_unaccented_twin():
+    keywords = ["Đào Hồng Lan", "lãi suất"] + [f"từ khóa {i}" for i in range(10)]
+
+    _, tags = build_youtube_metadata(_job(), article_keywords=keywords)
+
+    assert len(tags) <= 8
+    assert tags[0] == "Đào Hồng Lan"
+    assert "Dao Hong Lan" in tags and "lai suat" in tags
+
+
+def test_overlong_keyword_is_skipped_not_cut_into_a_junk_tag():
+    joined = "2 tỷ USD năm 2030 mục tiêu kinh tế Quốc Tế"
+
+    _, tags = build_youtube_metadata(_job(), article_keywords=[joined, "kinh tế"])
+
+    assert tags[0] == "kinh tế"
+    assert not any(tag.startswith("2 tỷ USD") for tag in tags)
+
+
+def test_hashtags_lead_with_topics_then_brand_then_shorts():
+    description, _ = build_youtube_metadata(
+        _job(), article_keywords=["VinFuture", "trí tuệ nhân tạo", "TIME100"]
+    )
+
+    footer = [line for line in description.split("\n") if line.startswith("#")][0]
+    assert footer == "#VinFuture #trítuệnhântạo #TIME100 #tin360 #Shorts"
+
+
+def test_oversize_description_drops_chapters_then_bullets_but_keeps_the_footer():
+    from pipeline.video.youtube_metadata import _CHANNEL_BLURB, _DISCLAIMER
+
+    job = _job()
+    job["script_snapshot"]["scenes"] = [
+        {"headline": f"Tiêu đề {i} " + "x" * 400, "target_duration_seconds": 30}
+        for i in range(20)
+    ]
+
+    description, _ = build_youtube_metadata(job)
+
+    assert len(description) <= 4900
+    assert description.endswith(_DISCLAIMER)
+    assert _CHANNEL_BLURB in description
+    assert "Tiêu đề 0" in description

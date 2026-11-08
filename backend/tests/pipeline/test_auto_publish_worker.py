@@ -903,3 +903,35 @@ def test_completed_status_merges_real_scene_timing_from_output(monkeypatch):
     scene = job["script_snapshot"]["scenes"][0]
     assert scene["start_ms"] == 2000
     assert scene["end_ms"] == 9500
+
+
+def test_upload_applies_seo_and_thumbnail_overrides(monkeypatch):
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seed_eligible_cluster(db)
+    _enable_publisher(db)
+    worker, pipeline = _build_worker(db, monkeypatch)
+    published = []
+    monkeypatch.setattr(
+        pipeline.youtube_client,
+        "publish",
+        lambda *args, **kwargs: published.append((args, kwargs)) or "yb-job-1",
+    )
+    worker.run(now_vn=_NOW)  # generation started
+    worker.run(now_vn=_NOW)  # generating -> ready
+    db.cluster_video_jobs.update_one(
+        {"cluster_id": "cluster-1"},
+        {
+            "$set": {
+                "seo_overrides": {"title": "Tiêu đề sửa", "tags": ["a", "b"]},
+                "thumbnail_override": {"thumbnail_url": "https://im.vimob.sbs/api/v1/images/new"},
+            }
+        },
+    )
+
+    worker.run(now_vn=_NOW)  # ready -> uploading
+
+    args, kwargs = published[0]
+    assert args[2] == "Tiêu đề sửa"
+    assert kwargs["tags"] == ["a", "b"]
+    assert kwargs["thumbnail_url"] == "https://im.vimob.sbs/api/v1/images/new"

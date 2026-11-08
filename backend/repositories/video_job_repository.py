@@ -108,6 +108,16 @@ class VideoJobRepository:
             cluster_id, {"script_snapshot": script}, video_generation_id
         )
 
+    def set_seo_overrides(self, cluster_id, overrides):
+        """Editor's manual title/description/tags; an empty dict clears them
+        so upload falls back to the auto-generated metadata."""
+        return self._set_video(cluster_id, {"seo_overrides": overrides or None})
+
+    def set_thumbnail_override(self, cluster_id, override):
+        """A regenerated thumbnail (url, text, style, ...); None clears it so
+        upload falls back to the thumbnail vimo-ai produced."""
+        return self._set_video(cluster_id, {"thumbnail_override": override})
+
     def _set(self, cluster_id, changes):
         now = self._now()
         self.collection.update_one(

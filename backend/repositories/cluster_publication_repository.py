@@ -1,3 +1,4 @@
+import re
 import uuid
 from datetime import datetime, timezone
 
@@ -38,6 +39,7 @@ class ClusterPublicationRepository:
         # (one per video_generation_id). Kept for get()/list_for_cluster().
         self.collection.create_index([("cluster_id", 1), ("platform", 1)])
         self.collection.create_index([("platform", 1), ("status", 1)])
+        self.collection.create_index("external_post_id")
 
     def get(self, cluster_id, platform):
         """Most recent publication for this cluster+platform. A cluster can
@@ -48,6 +50,21 @@ class ClusterPublicationRepository:
         return self.collection.find_one(
             {"cluster_id": cluster_id, "platform": self._platform(platform)},
             sort=[("created_at", -1)],
+        )
+
+    def find_by_external_post_id(self, external_post_id):
+        """Publications of one platform video id (a YouTube video id), newest
+        first. Falls back to the tail of public_url for rows published before
+        external_post_id was recorded."""
+        return list(
+            self.collection.find(
+                {
+                    "$or": [
+                        {"external_post_id": external_post_id},
+                        {"public_url": {"$regex": f"[=/]{re.escape(external_post_id)}$"}},
+                    ]
+                }
+            ).sort("created_at", -1)
         )
 
     def list_for_cluster(self, cluster_id):

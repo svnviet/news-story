@@ -12,11 +12,20 @@
 # Usage:
 #   .\deploy\windows\build-frontend.ps1 -BasePath "/news-story/" -StoryApiUrl "/story-api"
 # For a root deployment (no path prefix), just omit both params.
+# -StoryApiToken defaults to the STORY_API_TOKEN environment variable (process,
+# then user scope), so a rebuild keeps the dashboard authenticated.
 param(
     [string]$BasePath = "/",
     [string]$StoryApiUrl = "",
     [string]$StoryApiToken = ""
 )
+
+if (-not $StoryApiToken) {
+    $StoryApiToken = $env:STORY_API_TOKEN
+}
+if (-not $StoryApiToken) {
+    $StoryApiToken = [Environment]::GetEnvironmentVariable("STORY_API_TOKEN", "User")
+}
 
 $FrontendDir = "C:\Users\Administrator\Desktop\news-story\frontend"
 Set-Location $FrontendDir
