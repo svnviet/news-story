@@ -190,6 +190,50 @@ class YouTubeIntegrationClient:
     def get_publication_job(self, job_id: str) -> dict:
         return self.http.request_json("GET", f"/publication-jobs/{job_id}")
 
+    def update_metadata(
+        self,
+        job_id: str,
+        *,
+        title=None,
+        description=None,
+        tags=None,
+        category_id=None,
+        requested_by="story-intelligence",
+    ) -> dict | None:
+        """Edits an already-published video's metadata on YouTube. Only the
+        fields passed are sent -- yb-integration leaves every omitted one as
+        it currently is on YouTube (including manual Studio edits), so None
+        must be omitted rather than sent as null."""
+        changes = {
+            key: value
+            for key, value in (
+                ("title", title),
+                ("description", description),
+                ("tags", tags),
+                ("category_id", category_id),
+            )
+            if value is not None
+        }
+        return self.http.request_optional_json(
+            "PATCH",
+            f"/publication-jobs/{job_id}/metadata",
+            json={**changes, "requested_by": requested_by},
+        )
+
+    def set_thumbnail(
+        self, job_id: str, thumbnail_url=None, requested_by="story-intelligence"
+    ) -> dict | None:
+        """(Re)sets the thumbnail of an already-published video; idempotent,
+        never re-uploads the video. yb-integration fetches thumbnail_url
+        itself (JPEG/PNG/GIF/BMP, max 2 MB) and falls back to its video
+        project's own thumbnail_url when omitted."""
+        payload = {"requested_by": requested_by}
+        if thumbnail_url:
+            payload["thumbnail_url"] = thumbnail_url
+        return self.http.request_optional_json(
+            "POST", f"/publication-jobs/{job_id}/thumbnail", json=payload
+        )
+
     def nudge_status_check(self, job_id: str) -> None:
         """Not every status is eligible for a status check -- yb-integration
         400s on those, which is fine to ignore and re-check next call."""

@@ -692,3 +692,58 @@ def test_youtube_client_publish_assumes_success_when_the_status_recheck_is_also_
     )
 
     assert job_id == "job-1"
+
+
+def test_youtube_update_metadata_sends_only_given_fields():
+    from clients.youtube_integration_client import YouTubeIntegrationClient
+
+    class FakeHttp:
+        def request_optional_json(self, method, path, **kwargs):
+            self.call = (method, path, kwargs)
+
+    http = FakeHttp()
+    client = YouTubeIntegrationClient("http://yb", http=http)
+    client.update_metadata("job-1", tags=["a"], requested_by="seo-tool")
+    assert http.call == (
+        "PATCH",
+        "/publication-jobs/job-1/metadata",
+        {"json": {"tags": ["a"], "requested_by": "seo-tool"}},
+    )
+
+
+def test_thumbnail_client_posts_multipart_and_builds_image_url():
+    from clients.thumbnail_client import ThumbnailClient
+
+    class FakeHttp:
+        base_url = "https://im.vimob.sbs"
+
+        def request_json(self, method, path, **kwargs):
+            self.call = (method, path, kwargs)
+            return {"image_id": "image_1", "lines": ["A"]}
+
+    http = FakeHttp()
+    result = ThumbnailClient("x", http=http).create(
+        b"img", "Lãi suất", style="banner", badge_text=""
+    )
+    method, path, kwargs = http.call
+    assert (method, path) == ("POST", "/api/v1/thumbnails")
+    assert kwargs["data"] == {"text": "Lãi suất", "style": "banner", "badge_text": ""}
+    assert kwargs["files"]["image"][1] == b"img"
+    assert result["image_url"] == "https://im.vimob.sbs/api/v1/images/image_1"
+
+
+def test_youtube_set_thumbnail_omits_url_when_not_given():
+    from clients.youtube_integration_client import YouTubeIntegrationClient
+
+    class FakeHttp:
+        def request_optional_json(self, method, path, **kwargs):
+            self.call = (method, path, kwargs)
+
+    http = FakeHttp()
+    client = YouTubeIntegrationClient("http://yb", http=http)
+    client.set_thumbnail("868")
+    assert http.call == (
+        "POST", "/publication-jobs/868/thumbnail", {"json": {"requested_by": "story-intelligence"}}
+    )
+    client.set_thumbnail("868", "https://x/i")
+    assert http.call[2]["json"]["thumbnail_url"] == "https://x/i"

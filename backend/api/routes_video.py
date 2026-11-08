@@ -13,6 +13,7 @@ translates service exceptions to HTTP responses.
 import uuid
 
 import requests
+from clients import ThumbnailServiceError
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -34,6 +35,35 @@ class UploadYoutubeRequest(BaseModel):
     # offer the option, but VideoPublishService.upload() rejects it with a
     # clear "not available yet" error instead of a broken/unhandled call.
     platform: str = "youtube"
+
+
+class SeoUpdateRequest(BaseModel):
+    # PUT replaces the whole override set: a field left out / null reverts
+    # to the auto-generated value (see VideoPublishService.update_seo).
+    title: str | None = None
+    description: str | None = None
+    tags: list[str] | None = None
+
+
+class PublishedSeoUpdateRequest(BaseModel):
+    # PATCH: null / omitted = keep what is currently on YouTube.
+    title: str | None = None
+    description: str | None = None
+    tags: list[str] | None = None
+    category_id: str | None = None
+
+
+class ThumbnailRegenerateRequest(BaseModel):
+    # Omitted text/background_image_url fall back to what vimo-ai picked.
+    # badge_text/footer_text: "" hides them (banner style only), null keeps
+    # the thumbnail service's defaults.
+    text: str | None = None
+    background_image_url: str | None = None
+    style: str | None = None
+    width: int | None = None
+    height: int | None = None
+    badge_text: str | None = None
+    footer_text: str | None = None
 
 
 class ImageKeywordSearchScene(BaseModel):
@@ -394,6 +424,111 @@ def create_video_router(pipeline, db) -> APIRouter:
             raise HTTPException(400, str(exc)) from exc
         except Exception as exc:
             raise _service_error(exc, "Không thể render với ảnh đã chọn") from exc
+
+    @router.get("/story-intelligence/video/lookup")
+    def lookup_video(youtube_video_id: str):
+        """YouTube video id -> the cluster (and generation) that published
+        it, for callers that only know the YouTube side."""
+        results = publisher.lookup_by_youtube_video_id(youtube_video_id.strip())
+        if not results:
+            raise HTTPException(404, "Không có video nào khớp youtube_video_id")
+        return MongoJSONResponse({"youtube_video_id": youtube_video_id, "matches": results})
+
+    @router.get("/story-intelligence/clusters/{cluster_id}/video/seo")
+    def get_seo(cluster_id: str):
+        """Auto-generated, manually overridden and effective (what upload
+        will send) title/description/tags."""
+        try:
+            return MongoJSONResponse(publisher.get_seo(cluster_id))
+        except ClusterNotFound:
+            raise HTTPException(404, "Cluster not found")
+        except VideoNotReady as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    @router.put("/story-intelligence/clusters/{cluster_id}/video/seo")
+    def update_seo(cluster_id: str, body: SeoUpdateRequest):
+        try:
+            return MongoJSONResponse(
+                publisher.update_seo(
+                    cluster_id,
+                    title=body.title,
+                    description=body.description,
+                    tags=body.tags,
+                )
+            )
+        except ClusterNotFound:
+            raise HTTPException(404, "Cluster not found")
+        except VideoNotReady as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @router.patch("/story-intelligence/clusters/{cluster_id}/video/seo/youtube")
+    def update_published_seo(cluster_id: str, body: PublishedSeoUpdateRequest):
+        """Edits the live YouTube video; unlike PUT .../seo, omitted fields
+        are left as they are on YouTube."""
+        try:
+            return MongoJSONResponse(
+                publisher.update_published_seo(
+                    cluster_id,
+                    title=body.title,
+                    description=body.description,
+                    tags=body.tags,
+                    category_id=body.category_id,
+                )
+            )
+        except ClusterNotFound:
+            raise HTTPException(404, "Cluster not found")
+        except VideoNotReady as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except Exception as exc:
+            raise _service_error(exc, "Không sửa được metadata trên YouTube") from exc
+
+    @router.delete("/story-intelligence/clusters/{cluster_id}/video/seo")
+    def reset_seo(cluster_id: str):
+        try:
+            return MongoJSONResponse(publisher.reset_seo(cluster_id))
+        except ClusterNotFound:
+            raise HTTPException(404, "Cluster not found")
+        except VideoNotReady as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+    @router.get("/story-intelligence/clusters/{cluster_id}/video/thumbnail")
+    def get_thumbnail(cluster_id: str):
+        try:
+            return MongoJSONResponse(publisher.get_thumbnail(cluster_id))
+        except VideoNotReady as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    @router.put("/story-intelligence/clusters/{cluster_id}/video/thumbnail")
+    def regenerate_thumbnail(cluster_id: str, body: ThumbnailRegenerateRequest):
+        """Re-renders the thumbnail (new text and/or background) via the
+        thumbnail service; upload then uses it."""
+        try:
+            return MongoJSONResponse(
+                publisher.regenerate_thumbnail(cluster_id, **body.model_dump())
+            )
+        except VideoNotReady as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except ThumbnailServiceError as exc:
+            raise HTTPException(
+                exc.status if exc.status in (415, 422) else 502,
+                f"Thumbnail service: {exc.detail}",
+            ) from exc
+        except Exception as exc:
+            raise _service_error(exc, "Không tạo được thumbnail") from exc
+
+    @router.delete("/story-intelligence/clusters/{cluster_id}/video/thumbnail")
+    def reset_thumbnail(cluster_id: str):
+        """Drops the regenerated thumbnail; upload goes back to vimo-ai's."""
+        try:
+            return MongoJSONResponse(publisher.reset_thumbnail(cluster_id))
+        except VideoNotReady as exc:
+            raise HTTPException(404, str(exc)) from exc
 
     @router.get("/story-intelligence/youtube-channels")
     def list_channels():

@@ -7,6 +7,7 @@ from urllib.parse import urlencode
 from clients import (
     GoogleTrendsClient,
     NewsCollectionClient,
+    ThumbnailClient,
     VimoClient,
     YouTubeIntegrationClient,
 )
@@ -47,6 +48,7 @@ class StoryApiServices:
         facts_service=None,
         vimo_client=None,
         youtube_client=None,
+        thumbnail_client=None,
         news_collection_client=None,
         shortlink_service=None,
     ):
@@ -107,6 +109,9 @@ class StoryApiServices:
         )
         self.youtube_client = youtube_client or YouTubeIntegrationClient(
             config.YB_INTEGRATION_URL
+        )
+        self.thumbnail_client = thumbnail_client or ThumbnailClient(
+            config.THUMBNAIL_SERVICE_URL
         )
         self.news_collection_client = news_collection_client or NewsCollectionClient(
             config.NEWS_COLLECTION_URL

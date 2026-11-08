@@ -12,7 +12,7 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from services.auto_publish_worker_loop import run_auto_publish_worker_forever
 from services.background_task_supervisor import run_supervised
@@ -27,6 +27,7 @@ from settings.db import get_db
 from settings.exceptions import StoryIntelligenceError
 
 from . import create_router
+from .auth import verify_token
 from .responses import MongoJSONResponse
 from .routes_auto_publish import create_auto_publish_router
 from .routes_cluster_categories import create_cluster_categories_router
@@ -39,11 +40,6 @@ from .routes_verification import create_verification_router
 from .routes_video import create_video_router
 
 config = Config()
-
-
-def verify_token(x_story_api_token: str = Header(default="")):
-    if config.STORY_API_TOKEN and x_story_api_token != config.STORY_API_TOKEN:
-        raise HTTPException(401, "Invalid or missing X-Story-Api-Token")
 
 
 db = get_db("core")

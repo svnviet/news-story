@@ -89,6 +89,11 @@ class Config:
     SHORTLINK_SERVICE_URL = os.environ.get(
         "SHORTLINK_SERVICE_URL", default="https://api.lnkfl.sbs"
     )
+    # Thumbnail/image service (POST /api/v1/thumbnails, GET /api/v1/images/{id}),
+    # see clients/thumbnail_client.py.
+    THUMBNAIL_SERVICE_URL = os.environ.get(
+        "THUMBNAIL_SERVICE_URL", default="https://im.vimob.sbs"
+    )
     # Bearer token (JWT or lfk_... API key) for LinkFlow -- empty until issued.
     SHORTLINK_API_KEY = os.environ.get("SHORTLINK_API_KEY", default="")
     # Shared volume vimo-ai renders land in (same one yb-integration reads

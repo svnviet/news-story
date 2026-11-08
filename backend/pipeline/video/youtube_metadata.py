@@ -5,16 +5,20 @@ script/StoryPlan snapshot. Shared by the manual upload route
 
 import logging
 import re
+import unicodedata
 
 log = logging.getLogger("story_api.video_metadata")
 
 
 def thumbnail_url_for(job: dict) -> str | None:
-    """The finished thumbnail vimo-ai produced for this video: the
+    """The thumbnail to upload: an editor/service-regenerated one
+    (job["thumbnail_override"], see VideoPublishService.regenerate_thumbnail)
+    wins over the finished thumbnail vimo-ai produced for this video: the
     thumbnail_image_url on the script snapshot (GET :id/script, vimo-ai
     commit 1770e69). None when vimo-ai didn't return one -- yb-integration
     then simply gets no thumbnail_url and YouTube picks its own frame."""
-    return (job.get("script_snapshot") or {}).get("thumbnail_image_url") or None
+    override = (job.get("thumbnail_override") or {}).get("thumbnail_url")
+    return override or (job.get("script_snapshot") or {}).get("thumbnail_image_url") or None
 
 
 def refresh_thumbnail_from_script(
@@ -209,78 +213,185 @@ def _tag_join_cost(tag: str) -> int:
     return len(tag.encode("utf-8")) + quoted + 1
 
 
+MAX_TITLE_LENGTH = 100
+MAX_DESCRIPTION_LENGTH = 5000
+# Same safety margin build_youtube_metadata keeps under YouTube's ~500-byte
+# combined-tags cap -- see the comment on the tag loop there.
+MAX_TAGS_COST = 450
+
+
+def normalize_seo_overrides(
+    title: str | None = None,
+    description: str | None = None,
+    tags: list[str] | None = None,
+) -> dict:
+    """An editor's manual SEO edit -> the dict stored as job["seo_overrides"].
+    None means "keep the auto-generated value" and is left out entirely, so
+    the stored dict only ever holds fields the editor actually set. Raises
+    ValueError with a user-facing message for anything YouTube would reject
+    at upload time (better here than as an opaque UPLOAD_FAILED later)."""
+    overrides: dict = {}
+    if title is not None:
+        title = title.strip()
+        if not title:
+            raise ValueError("Title không được để trống")
+        if len(title) > MAX_TITLE_LENGTH:
+            raise ValueError(f"Title tối đa {MAX_TITLE_LENGTH} ký tự")
+        overrides["title"] = title
+    if description is not None:
+        description = description.strip()
+        if len(description) > MAX_DESCRIPTION_LENGTH:
+            raise ValueError(f"Description tối đa {MAX_DESCRIPTION_LENGTH} ký tự")
+        overrides["description"] = description
+    if tags is not None:
+        cleaned, seen, total_cost = [], set(), 0
+        for tag in tags:
+            tag = tag.strip()
+            key = tag.casefold()
+            if not tag or key in seen:
+                continue
+            total_cost += _tag_join_cost(tag)
+            seen.add(key)
+            cleaned.append(tag)
+        if total_cost > MAX_TAGS_COST:
+            raise ValueError(
+                f"Tags vượt giới hạn của YouTube ({total_cost}/{MAX_TAGS_COST} byte)"
+            )
+        overrides["tags"] = cleaned
+    return overrides
+
+
+def apply_seo_overrides(
+    title: str, description: str, tags: list[str], overrides: dict | None
+) -> tuple[str, str, list[str]]:
+    overrides = overrides or {}
+    return (
+        overrides.get("title", title),
+        overrides.get("description", description),
+        overrides.get("tags", tags),
+    )
+
+
+_MAX_BASE_TAGS = 6  # 8 tags in all: the last slots are for unaccented twins
+_MAX_TAGS = 8
+_MAX_TAG_LENGTH = 30
+_MAX_TOPIC_HASHTAGS = 3  # the first 3 hashtags are the ones YouTube shows above the title
+_MAX_HASHTAG_LENGTH = 25
+_MAX_DESCRIPTION_LENGTH = 4900  # YouTube's cap is 5000
+
+
+def _unaccent(text: str) -> str:
+    """"Đào Hồng Lan" -> "Dao Hong Lan", the spelling people type without a
+    Vietnamese keyboard. đ/Đ have no Unicode decomposition, so they are
+    mapped by hand."""
+    decomposed = unicodedata.normalize("NFD", text.replace("đ", "d").replace("Đ", "D"))
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
+def _is_english_filler(tag: str) -> bool:
+    """A lowercase, accent-free, digit-free scene keyword ("rain", "meter",
+    "ha-noi") is vimo-ai's visual-search vocabulary, not a topic a Vietnamese
+    viewer searches for. Anything with an accent, a capital or a digit
+    (Agribank, USD, 2030) is kept."""
+    return tag.isascii() and tag == tag.lower() and not any(ch.isdigit() for ch in tag)
+
+
+def _select_tags(candidates: list[tuple[str, bool]]) -> list[str]:
+    """candidates: (tag, comes_from_scene_visuals), in priority order.
+    Up to 6 distinct tags of at most 30 chars -- a longer one is skipped, not
+    cut, since cutting a joined multi-phrase keyword mid-word made a junk tag
+    -- then an unaccented twin for each of the first two accented tags, all
+    inside the 450-byte combined cap (MAX_TAGS_COST)."""
+    tags: list[str] = []
+    seen: set[str] = set()
+    total_cost = 0
+
+    def add(tag: str) -> bool:
+        nonlocal total_cost
+        cost = _tag_join_cost(tag)
+        if total_cost + cost > MAX_TAGS_COST:
+            return False
+        total_cost += cost
+        seen.add(tag.casefold())
+        tags.append(tag)
+        return True
+
+    for tag, from_scene in candidates:
+        tag = tag.strip()
+        if not tag or len(tag) > _MAX_TAG_LENGTH or tag.casefold() in seen:
+            continue
+        if from_scene and _is_english_filler(tag):
+            continue
+        if not add(tag):
+            break
+        if len(tags) >= _MAX_BASE_TAGS:
+            break
+    for tag in list(tags[:2]):
+        plain = _unaccent(tag)
+        if plain.casefold() not in seen and len(tags) < _MAX_TAGS:
+            add(plain)
+    return tags
+
+
 def build_youtube_metadata(
     job: dict,
     cta_link: str | None = None,
     article_keywords: list[str] | None = None,
     trend_keywords: list[str] | None = None,
 ) -> tuple[str, list[str]]:
-    """A one-line topical intro (vimo-ai's video_title, or the first scene's
-    headline as a fallback), each scene's headline as a short bullet (not
-    the full narration -- that made descriptions very long), a generic
-    engagement line, an optional CTA line back to Tin360's own funnel page
-    (cta_link, built by StoryApiServices.build_youtube_cta_link -- see
-    docs/youtube-shorts-cta-link.md; omitted entirely if the caller has
-    none), a hashtag footer -- #Shorts only for an actual vertical/square
-    render (job["story_plan_preview"]["resolution"] missing, as short-news
-    leaves it, or height >= width) so the API upload reliably classifies as
-    a Short, since tagging a landscape long-news/extended-news upload
-    #Shorts got it auto-classified (and algorithmically distributed) as a
-    Short despite being minutes long -- confirmed live on a long-news
-    upload, 2026-10-04. #tin360 as the fixed brand tag, then 2 more drawn
-    from this cluster's own category/keywords instead of a static,
-    identical-on-every-video #tintuc -- then an
-    estimated chapter/timestamp list (_build_timestamps; long-news only in
-    practice, see its own docstring), the fixed channel blurb, and the fixed
-    copyright/sourcing disclaimer. External source article links are
-    deliberately left out of all of this -- only Tin360's own link belongs
-    in the description. Ordered so that if the 5000-char cap truncates
-    anything, it's the boilerplate tail (timestamps/blurb/disclaimer) that
-    goes missing, never the intro/bullets/CTA/hashtags."""
-    story_plan = ((job.get("story_plan_preview") or {}).get("story_plan")) or {}
+    """Description and tags for a cluster's YouTube upload.
+
+    Description, in order: the video's topic line (vimo-ai's video_title, or
+    the first scene's headline) as the opening line -- the search-relevant
+    phrase goes first, the brand lives in the footer; each scene's headline as
+    a short bullet; a generic engagement line; an optional CTA line back to
+    Tin360's own funnel page (cta_link, see docs/youtube-shorts-cta-link.md;
+    omitted if the caller has none); hashtags; estimated chapters
+    (_build_timestamps; long-news only in practice); the fixed channel blurb
+    and copyright/sourcing disclaimer. External source article links are
+    deliberately left out -- only Tin360's own link belongs here.
+
+    Hashtags: YouTube shows the first three above the title, so the video's
+    own main topics (drawn from its tags) come first, then the fixed #tin360
+    brand tag, then #Shorts -- only for an actual vertical/square render
+    (job["story_plan_preview"]["resolution"] missing, as short-news leaves
+    it, or height >= width). Tagging a landscape long-news/extended-news
+    upload #Shorts got it auto-classified (and algorithmically distributed)
+    as a Short despite being minutes long -- confirmed live 2026-10-04.
+
+    Tags (_select_tags): the cluster's own article/trend keywords first, then
+    vimo-ai's scene-visual keywords minus its English search filler. The
+    category slug ("thoi-su") is neither a tag nor a hashtag any more: it is
+    a site taxonomy label, not something viewers search for.
+
+    If the 4900-char cap is exceeded the chapter list goes first, then
+    bullets from the end -- the blurb and disclaimer are never cut."""
     scenes = ((job.get("script_snapshot") or {}).get("scenes")) or []
 
-    keywords: list[str] = []
+    scene_keywords: list[str] = []
     for scene in scenes:
         for keyword in (scene.get("visual_intent") or {}).get("keywords") or []:
-            if keyword not in keywords:
-                keywords.append(keyword)
-    category = story_plan.get("category")
-    # Trend keywords are appended after editorial/script keywords so they
-    # enrich every upload platform without displacing the reviewed metadata.
-    candidate_tags = (
-        ([category] if category else [])
-        + keywords
-        + list(article_keywords or [])
-        + list(trend_keywords or [])
+            if keyword not in scene_keywords:
+                scene_keywords.append(keyword)
+    tags = _select_tags(
+        [(keyword, False) for keyword in (article_keywords or [])]
+        + [(keyword, False) for keyword in (trend_keywords or [])]
+        + [(keyword, True) for keyword in scene_keywords]
     )
-
-    tags, seen, total_length = [], set(), 0
-    for tag in candidate_tags:
-        tag = tag.strip()[:30]
-        key = tag.casefold()
-        if not tag or key in seen:
-            continue
-        # YouTube caps the combined, comma-joined tags property around 500
-        # bytes (it rejects the whole upload with a generic "invalid video
-        # keywords" error past that, no per-tag signal) -- a tag set this
-        # code once measured as comfortably under 450 *characters* came out
-        # to 643 real quoted-join bytes and got every upload for that
-        # cluster permanently rejected (see cluster 2e9b85ed, job 176,
-        # 2026-09-15). 450 stays a safety margin under the real ~500 cap.
-        total_length += _tag_join_cost(tag)
-        if total_length > 450:
-            break
-        seen.add(key)
-        tags.append(tag)
 
     headlines = [
         scene["headline"].strip()
         for scene in scenes
         if scene.get("headline", "").strip()
     ]
-    bullets = "\n".join(f"• {headline}" for headline in headlines)
-    topic_hashtags = [_hashtag(tag) for tag in tags if tag != category][:2]
+    topic_hashtags, seen_hashtags = [], set()
+    for tag in tags:
+        hashtag = _hashtag(tag)
+        # An unaccented twin in `tags` would otherwise repeat the same hashtag.
+        key = _unaccent(hashtag).casefold()
+        if len(hashtag) <= _MAX_HASHTAG_LENGTH and key not in seen_hashtags:
+            seen_hashtags.add(key)
+            topic_hashtags.append(hashtag)
     resolution = (job.get("story_plan_preview") or {}).get("resolution") or {}
     width, height = resolution.get("width"), resolution.get("height")
     # short-news (and any other template that doesn't set a resolution
@@ -290,35 +401,34 @@ def build_youtube_metadata(
     # (height >= width), so only tag #Shorts when that holds.
     is_vertical_or_unset = not (width and height) or height >= width
     hashtags = " ".join(
-        part
-        for part in (
-            "#Shorts" if is_vertical_or_unset else None,
-            "#tin360",
-            *([_hashtag(category)] if category else []),
-            *topic_hashtags,
-        )
-        if part
+        [*topic_hashtags[:_MAX_TOPIC_HASHTAGS], "#tin360"]
+        + (["#Shorts"] if is_vertical_or_unset else [])
     )
     intro_topic = (job.get("script_snapshot") or {}).get("video_title") or (
         headlines[0] if headlines else None
     )
-    description_lines = [
-        line
-        for line in (
-            f"📰 Tin360 cập nhật: {intro_topic}." if intro_topic else None,
-            bullets,
+    timestamps = _build_timestamps(scenes)
+
+    def render(bullets: list[str], with_timestamps: bool) -> str:
+        blocks = [
+            intro_topic,
+            "\n".join(f"• {headline}" for headline in bullets),
             "📌 Theo dõi đến cuối video để nắm đầy đủ thông tin quan trọng nhất."
             if bullets
             else None,
             f"Đọc chi tiết trên Tin360: {cta_link}" if cta_link else None,
             hashtags,
-            _build_timestamps(scenes),
+            timestamps if with_timestamps else None,
             _CHANNEL_BLURB,
             _DISCLAIMER,
-        )
-        if line
-    ]
-    description = "\n\n".join(description_lines)[
-        :4900
-    ]  # YouTube's description cap is 5000 chars
-    return description, tags
+        ]
+        return "\n\n".join(block for block in blocks if block)
+
+    bullets = list(headlines)
+    description = render(bullets, True)
+    if len(description) > _MAX_DESCRIPTION_LENGTH:
+        description = render(bullets, False)
+    while len(description) > _MAX_DESCRIPTION_LENGTH and len(bullets) > 1:
+        bullets.pop()
+        description = render(bullets, False)
+    return description[:_MAX_DESCRIPTION_LENGTH], tags

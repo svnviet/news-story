@@ -16,7 +16,9 @@ from datetime import datetime, timezone
 from pipeline.video import story_plan as story_plan_builder
 from pipeline.video.fact_condenser import deterministic_metric_groups
 from pipeline.video.youtube_metadata import (
+    apply_seo_overrides,
     build_youtube_metadata,
+    normalize_seo_overrides,
     merge_scene_timing,
     refresh_thumbnail_from_script,
     thumbnail_url_for,
@@ -505,6 +507,122 @@ class VideoPublishService:
             "thumbnail_url": thumbnail_url_for(job),
         }
 
+    def lookup_by_youtube_video_id(self, youtube_video_id):
+        """Which cluster/video generation published this YouTube video.
+        `editable` is True only for the cluster's *current* generation: the
+        SEO/thumbnail routes act on the cluster's current job (its
+        yb_job_id), so a video from an older, since-regenerated generation
+        can't be edited through them."""
+        results = []
+        for publication in self.publications.find_by_external_post_id(youtube_video_id):
+            job = self.jobs.get(publication["cluster_id"]) or {}
+            results.append(
+                {
+                    "cluster_id": publication["cluster_id"],
+                    "platform": publication.get("platform"),
+                    "video_generation_id": publication.get("video_generation_id"),
+                    "yb_job_id": publication.get("upload_job_id"),
+                    "vimo_project_id": job.get("vimo_project_id"),
+                    "channel_id": publication.get("destination_id"),
+                    "public_url": publication.get("public_url"),
+                    "published_at": publication.get("published_at"),
+                    "editable": bool(
+                        job.get("status") == "PUBLISHED"
+                        and job.get("video_generation_id")
+                        == publication.get("video_generation_id")
+                    ),
+                }
+            )
+        return results
+
+    def get_thumbnail(self, cluster_id):
+        job = self.jobs.get(cluster_id)
+        if not job:
+            raise VideoNotReady("Cluster chưa có video job")
+        return {
+            **self._thumbnail_info(job),
+            "override": job.get("thumbnail_override"),
+        }
+
+    def regenerate_thumbnail(
+        self,
+        cluster_id,
+        *,
+        text=None,
+        background_image_url=None,
+        style=None,
+        width=None,
+        height=None,
+        badge_text=None,
+        footer_text=None,
+    ):
+        """Re-renders the thumbnail through the thumbnail service and makes
+        upload() use it instead of vimo-ai's. text/background default to
+        what vimo-ai picked (thumbnail_text and its source image), so a
+        caller can change only the headline, only the photo, or both. Normally
+        applies to the upload -- and, for an already-published video, is also
+        pushed to YouTube through yb-integration (see below)."""
+        job = self.jobs.get(cluster_id)
+        if not job:
+            raise VideoNotReady("Cluster chưa có video job")
+        published = job.get("status") == "PUBLISHED"
+        if job.get("status") == "UPLOADING" or (published and not job.get("yb_job_id")):
+            raise VideoNotReady("Video đang được đăng, chưa đổi thumbnail được")
+        default = self._thumbnail_info(job)
+        text = (text if text is not None else default["text"] or "").strip()
+        background_image_url = background_image_url or default["image_url"]
+        if not text:
+            raise ValueError("Thiếu text cho thumbnail")
+        if len(text) > 500:
+            raise ValueError("Text thumbnail tối đa 500 ký tự")
+        if not background_image_url:
+            raise ValueError("Thiếu ảnh nền (background_image_url)")
+        if style not in (None, "banner", "caption"):
+            raise ValueError("style phải là banner hoặc caption")
+        if (width is None) != (height is None):
+            raise ValueError("width và height phải đi cùng nhau")
+        image, content_type = self.pipeline.thumbnail_client.download_background(
+            background_image_url
+        )
+        rendered = self.pipeline.thumbnail_client.create(
+            image,
+            text,
+            content_type=content_type,
+            style=style,
+            width=width,
+            height=height,
+            badge_text=badge_text,
+            footer_text=footer_text,
+        )
+        youtube_result = None
+        if published:
+            # Raises (yb-integration's 403 CHANNEL_NOT_VERIFIED, 422, 502...)
+            # before anything is saved, so a failed push leaves no override
+            # claiming a thumbnail YouTube never got.
+            youtube_result = self.youtube_client.set_thumbnail(
+                job["yb_job_id"], rendered["image_url"]
+            )
+        self.jobs.set_thumbnail_override(
+            cluster_id,
+            {
+                "thumbnail_url": rendered["image_url"],
+                "image_id": rendered["image_id"],
+                "text": text,
+                "background_image_url": background_image_url,
+                "style": style or "banner",
+                "lines": rendered.get("lines"),
+                "created_at": datetime.now(timezone.utc),
+            },
+        )
+        return {**self.get_thumbnail(cluster_id), "youtube": youtube_result}
+
+    def reset_thumbnail(self, cluster_id):
+        job = self.jobs.get(cluster_id)
+        if not job:
+            raise VideoNotReady("Cluster chưa có video job")
+        self.jobs.set_thumbnail_override(cluster_id, None)
+        return self.get_thumbnail(cluster_id)
+
     def get_image_candidates(self, cluster_id):
         """Old vs. new candidate images per scene, for the "Tạo video chi
         tiết" manual review page. current_image is, in priority order:
@@ -859,6 +977,83 @@ class VideoPublishService:
     # their own service before a value can be added here.
     SUPPORTED_UPLOAD_PLATFORMS = {"youtube"}
 
+    def _auto_seo(self, cluster, job, cluster_id):
+        description, tags = build_youtube_metadata(
+            job,
+            cta_link=self.pipeline.build_youtube_cta_link(cluster_id),
+            article_keywords=cluster.get("keywords") or [],
+            trend_keywords=cluster.get("trend_keywords") or [],
+        )
+        return {
+            "title": video_title_for(cluster, job),
+            "description": description,
+            "tags": tags,
+        }
+
+    def _seo_view(self, cluster_id, job):
+        cluster = self.pipeline.clusters.get(cluster_id)
+        if not cluster:
+            raise ClusterNotFound(cluster_id)
+        auto = self._auto_seo(cluster, job, cluster_id)
+        overrides = job.get("seo_overrides") or {}
+        title, description, tags = apply_seo_overrides(
+            auto["title"], auto["description"], auto["tags"], overrides
+        )
+        return {
+            "auto": auto,
+            "overrides": overrides,
+            "effective": {"title": title, "description": description, "tags": tags},
+        }
+
+    def get_seo(self, cluster_id):
+        job = self.jobs.get(cluster_id)
+        if not job:
+            raise VideoNotReady("Cluster chưa có video job")
+        return self._seo_view(cluster_id, job)
+
+    def update_seo(self, cluster_id, *, title=None, description=None, tags=None):
+        """Replaces the cluster's whole override set: a field passed as None
+        goes back to the auto-generated value. Only applied at upload, so it
+        can't change a video that's already on YouTube."""
+        job = self.jobs.get(cluster_id)
+        if not job:
+            raise VideoNotReady("Cluster chưa có video job")
+        if job.get("status") in ("UPLOADING", "PUBLISHED"):
+            raise VideoNotReady("Video đã/đang được đăng, không sửa SEO được nữa")
+        overrides = normalize_seo_overrides(title, description, tags)
+        job = self.jobs.set_seo_overrides(cluster_id, overrides)
+        return self._seo_view(cluster_id, job)
+
+    def update_published_seo(
+        self, cluster_id, *, title=None, description=None, tags=None, category_id=None
+    ):
+        """Edits the metadata of the video already live on YouTube. PATCH
+        semantics (unlike update_seo's PUT): only the fields passed change,
+        the rest stay as they are on YouTube, Studio edits included. The
+        edit is also merged into seo_overrides so GET .../seo reflects it."""
+        job = self.jobs.get(cluster_id)
+        if not job:
+            raise VideoNotReady("Cluster chưa có video job")
+        if job.get("status") != "PUBLISHED" or not job.get("yb_job_id"):
+            raise VideoNotReady("Video chưa được đăng lên YouTube")
+        changes = normalize_seo_overrides(title, description, tags)
+        if category_id is not None and not category_id.strip():
+            raise ValueError("category_id không được để trống")
+        if not changes and category_id is None:
+            raise ValueError("Cần ít nhất một trường để sửa")
+        self.youtube_client.update_metadata(
+            job["yb_job_id"],
+            **changes,
+            category_id=category_id.strip() if category_id else None,
+        )
+        job = self.jobs.set_seo_overrides(
+            cluster_id, {**(job.get("seo_overrides") or {}), **changes}
+        )
+        return self._seo_view(cluster_id, job)
+
+    def reset_seo(self, cluster_id):
+        return self.update_seo(cluster_id)
+
     def upload(self, cluster_id, *, channel_id=None, platform="youtube"):
         """Mirrors routes_video.py::upload_youtube."""
         platform = (platform or "youtube").strip().lower()
@@ -931,6 +1126,9 @@ class VideoPublishService:
             cta_link=cta_link,
             article_keywords=cluster.get("keywords") or [],
             trend_keywords=cluster.get("trend_keywords") or [],
+        )
+        headline, description, tags = apply_seo_overrides(
+            headline, description, tags, job.get("seo_overrides")
         )
 
         publication = self.publications.reserve(
