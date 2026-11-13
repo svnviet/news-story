@@ -80,6 +80,24 @@ def _build_image_sources(db, source_ids):
     ]
 
 
+_MAX_HEADLINE_CHARS = 160  # Vimo's StoryPlan headline limit
+
+
+def _fit_headline(headline: str) -> str:
+    """Policy clusters are titled after the legal document ("Sửa đổi, bổ sung
+    một số điều của Nghị định số 112/2017/NĐ-CP ngày ... của Chính phủ ..."),
+    routinely 200+ characters. Rejecting those made auto-publish skip every
+    such cluster, so the policy channel almost never published (observed
+    2026-11-13). The headline is only the plan's label, so shorten it at a
+    word boundary instead."""
+    if len(headline) <= _MAX_HEADLINE_CHARS:
+        return headline
+    cut = headline[: _MAX_HEADLINE_CHARS - 1]
+    if " " in cut:
+        cut = cut.rsplit(" ", 1)[0]
+    return cut.rstrip(" ,;:-") + "…"
+
+
 def build_story_plan(
     db, cluster, plan, manual_image_urls=None, metric_grouper=None
 ):
@@ -106,8 +124,7 @@ def build_story_plan(
     headline = cluster.get("canonical_title") or ""
     if not headline:
         raise ValueError("Cluster headline is required")
-    if len(headline) > 160:
-        raise ValueError("Cluster headline exceeds Vimo's 160-character limit")
+    headline = _fit_headline(headline)
 
     facts = []
     for fact_id, item, section in _selected_items(plan):

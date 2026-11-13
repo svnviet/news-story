@@ -28,6 +28,7 @@ from settings.exceptions import StoryIntelligenceError
 
 from . import create_router
 from .auth import verify_token
+from .observability import setup_observability
 from .responses import MongoJSONResponse
 from .routes_auto_publish import create_auto_publish_router
 from .routes_cluster_categories import create_cluster_categories_router
@@ -61,6 +62,7 @@ async def lifespan(app: FastAPI):
     # clustering -> verification -> context) on an interval, in-process --
     # replaces the standalone story-pipeline container. See
     # services/story_pipeline_worker_loop.py.
+    obs.worker("story-pipeline")
     task = asyncio.create_task(
         run_supervised(
             "story-pipeline",
@@ -78,6 +80,8 @@ async def lifespan(app: FastAPI):
     # (auto_publish_schedules[].enabled): the loop itself is always ticking,
     # it just finds nothing to do when every schedule is disabled. See
     # services/auto_publish_worker_loop.py.
+    obs.worker("auto-publish")
+    obs.worker("video-reconcile")  # runs inside the auto-publish loop
     auto_publish_task = asyncio.create_task(
         run_supervised(
             "auto-publish",
@@ -91,6 +95,7 @@ async def lifespan(app: FastAPI):
     )
     google_trends_task = None
     if config.GOOGLE_TRENDS_ENABLED:
+        obs.worker("google-trends")
         google_trends_task = asyncio.create_task(
             run_supervised(
                 "google-trends",
@@ -105,6 +110,7 @@ async def lifespan(app: FastAPI):
     # docstring. Same always-on model as the two tasks above; nothing
     # disables it today (no settings-page toggle exists yet, unlike
     # auto-publish's per-schedule enabled flag).
+    obs.worker("group-proposal")
     group_proposal_task = asyncio.create_task(
         run_supervised(
             "group-proposal",
@@ -117,6 +123,7 @@ async def lifespan(app: FastAPI):
     # is its only scheduler. Disable with POLICY_WORKER_ENABLED=false.
     policy_task = None
     if config.POLICY_WORKER_ENABLED:
+        obs.worker("policy")
         policy_task = asyncio.create_task(
             run_supervised(
                 "policy",
@@ -125,7 +132,9 @@ async def lifespan(app: FastAPI):
                 ),
             )
         )
+    obs.initialize()  # register instance + start heartbeat
     yield
+    obs.shutdown()  # intentional stop, not a crash
     task.cancel()
     if policy_task:
         policy_task.cancel()
@@ -159,6 +168,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+obs = setup_observability(app)
 
 
 @app.exception_handler(StoryIntelligenceError)

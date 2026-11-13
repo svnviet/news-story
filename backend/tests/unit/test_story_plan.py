@@ -348,3 +348,36 @@ def test_story_plan_rejects_missing_editorial_plan_instead_of_inventing_a_fact()
         assert "Editorial Plan is required" in str(exc)
     else:
         raise AssertionError("Expected missing Editorial Plan to be rejected")
+
+
+def test_headline_over_vimos_limit_is_shortened_not_rejected():
+    """Policy clusters are titled after a legal document (200+ chars).
+    Rejecting them made auto-publish skip every one, so the policy channel
+    almost never published."""
+    db = mongomock.MongoClient().db
+    db.source_items.insert_one(
+        {"_id": "source-a", "canonical_url": "https://example.com/a", "title_raw": "A"}
+    )
+    title = (
+        "Sửa đổi, bổ sung một số điều của Nghị định số 112/2017/NĐ-CP ngày 06 "
+        "tháng 10 năm 2017 của Chính phủ quy định về quản lý, sử dụng và khai "
+        "thác tài sản kết cấu hạ tầng đường thủy nội địa và đường bộ"
+    )
+    assert len(title) > 160
+    item = {
+        "fact_id": "fact-1",
+        "sentence_raw": "Nội dung",
+        "certainty": "corroborated",
+        "source_ids": ["source-a"],
+    }
+    plan = {
+        "duration": {"preferred_seconds": 40, "recommended_seconds": 45},
+        "sections": [{"section": "main_event", "items": [item]}],
+    }
+
+    result = build_story_plan(db, {"cluster_id": "c1", "canonical_title": title}, plan)
+
+    headline = result["story_plan"]["headline"]
+    assert len(headline) <= 160
+    assert title.startswith(headline.rstrip("…"))
+    assert headline.endswith("…")
