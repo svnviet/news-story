@@ -276,6 +276,14 @@ class StructuredScript(StrictDto):
     # announced commit. Optional for the same reason as the thumbnail
     # fields: older/in-flight scripts predate it.
     video_title: str | None = None
+    # vimo-ai started returning animation_plan on GET :id/script
+    # (observed 2026-11-10, null so far, no announced version bump). Same
+    # failure mode as the fields above: StrictDto's extra="forbid" made
+    # get_script raise ValidationError inside _check_generation, so every
+    # MEDIA_READY project sat unapproved and auto-publish uploaded nothing.
+    # Shape unknown while it's null, so kept opaque; only stored/passed
+    # through, never read here.
+    animation_plan: Any | None = None
 
 
 # POST /v1/media/image-search's own field names are camelCase (sceneId,

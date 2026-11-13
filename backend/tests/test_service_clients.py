@@ -474,6 +474,42 @@ def test_get_script_accepts_thumbnail_fields_vimo_ai_added_without_a_version_bum
     assert script["thumbnail_image_url"] is None
 
 
+def test_get_script_accepts_animation_plan_vimo_ai_added_without_a_version_bump():
+    """Regression for 2026-11-10: vimo-ai started returning animation_plan
+    (null) on GET :id/script -- StrictDto's extra="forbid" made get_script
+    raise on every tick, so MEDIA_READY projects were never approved and no
+    auto-publish video was generated/uploaded that day."""
+    http = Mock(spec=HttpServiceClient)
+    http.request_optional_json.return_value = {
+        "story_plan_id": "story-1",
+        "version": 1,
+        "language": "vi-VN",
+        "estimated_duration_seconds": 42.0,
+        "scenes": [
+            {
+                "scene_id": "scene_01",
+                "order": 1,
+                "narration": "Xin chào.",
+                "headline": "Mưa kỷ lục",
+                "subtitle": "Mưa kỷ lục 399mm trong 8 giờ",
+                "fact_ids": ["fact_001"],
+                "target_duration_seconds": 10,
+                "visual_intent": {
+                    "type": "documentary_image",
+                    "subject": "Mưa lớn",
+                    "keywords": ["mưa"],
+                },
+            }
+        ],
+        "animation_plan": None,
+    }
+    client = VimoClient("https://vimo.test", http=http)
+
+    script = client.get_script("project-1")
+
+    assert script["animation_plan"] is None
+
+
 def test_get_script_accepts_thumbnail_image_url():
     """vimo-ai commit 1770e69: GET :id/script also returns the picked
     image's URL. Without the field on StructuredScript, StrictDto would
