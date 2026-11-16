@@ -31,6 +31,7 @@ from repositories import (
     ClusterPublicationRepository,
     ScriptImageMappingRepository,
 )
+from services.video_workflow_tracer import run_context
 from settings import Config
 from settings.exceptions import ClusterNotFound
 
@@ -282,9 +283,10 @@ class VideoPublishService:
                 return
             self._polling.add(cluster_id)
         try:
-            self._poll_and_finalize(
-                cluster_id, project_id, video_generation_id, auto_approve
-            )
+            with run_context(video_generation_id):
+                self._poll_and_finalize(
+                    cluster_id, project_id, video_generation_id, auto_approve
+                )
         finally:
             with self._polling_lock:
                 self._polling.discard(cluster_id)
@@ -1147,6 +1149,10 @@ class VideoPublishService:
         self.jobs.mark_uploading(cluster_id)
 
         def run():
+            with run_context(job.get("video_generation_id")):
+                run_traced()
+
+        def run_traced():
             try:
                 job_id = self.youtube_client.publish(
                     cluster_id,
@@ -1175,6 +1181,11 @@ class VideoPublishService:
         return job
 
     def _poll_upload(self, cluster_id, yb_job_id, publication_id=None):
+        job = self.jobs.get(cluster_id) or {}
+        with run_context(job.get("video_generation_id")):
+            self._poll_upload_traced(cluster_id, yb_job_id, publication_id)
+
+    def _poll_upload_traced(self, cluster_id, yb_job_id, publication_id=None):
         try:
             result = self.youtube_client.poll_publication_job(
                 yb_job_id,

@@ -52,6 +52,8 @@ from repositories import (
     AutoPublishSlotRepository,
     ClusterPublicationRepository,
 )
+from services.observability import telemetry
+from services.video_workflow_tracer import run_context
 from settings import Config
 
 from .selector import find_eligible_cluster
@@ -173,14 +175,25 @@ class AutoPublishWorker:
         if status == "pending_selection":
             self._select_and_start(slot, now_vn, slot_at, counters, counters_lock)
         elif status == "generating":
-            self._check_generation(slot)
+            with self._run_context(slot):
+                self._check_generation(slot)
         elif status == "ready":
-            self._maybe_upload(slot, now_vn, slot_at, counters, counters_lock)
+            with self._run_context(slot):
+                self._maybe_upload(slot, now_vn, slot_at, counters, counters_lock)
         elif status == "uploading":
-            self._check_upload(slot, counters, counters_lock)
+            with self._run_context(slot):
+                self._check_upload(slot, counters, counters_lock)
         # "selecting" is a transient claim held by whichever worker is
         # mid-selection; "published" / "failed" / "missed" are terminal.
         # None of them advance further here.
+
+    def _run_context(self, slot):
+        """This slot's video run, so calls to vimo-ai/yb-integration made on
+        its behalf carry the run's trace (see video_workflow_tracer)."""
+        if not telemetry.enabled or not slot.get("cluster_id"):
+            return run_context(None)
+        job = self.jobs.get(slot["cluster_id"]) or {}
+        return run_context(job.get("video_generation_id"))
 
     def _select_and_start(self, slot, now_vn, slot_at, counters, counters_lock):
         # run_now (set by the "Chạy ngay" button, see

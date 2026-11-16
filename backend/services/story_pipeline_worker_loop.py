@@ -6,6 +6,7 @@ import logging
 from pipeline.story_pipeline_worker import StoryPipelineWorker
 from repositories import ensure_indexes
 from services.scheduled_job_submitter import ScheduledJobSubmitter
+from services.observability import telemetry
 
 logger = logging.getLogger(__name__)
 
@@ -28,11 +29,14 @@ async def run_story_pipeline_worker_forever(
     logger.info("[story-pipeline] started, interval=%ss", interval_seconds)
     while True:
         try:
-            submitted = await asyncio.to_thread(scheduled.submit_pending_items, limit)
-            processed = await asyncio.to_thread(worker.process_queued_jobs, limit)
-            logger.info(
-                "[story-pipeline] submitted=%s processed=%s", submitted, processed
-            )
+            with telemetry.cycle("story-pipeline"):
+                submitted = await asyncio.to_thread(
+                    scheduled.submit_pending_items, limit
+                )
+                processed = await asyncio.to_thread(worker.process_queued_jobs, limit)
+                logger.info(
+                    "[story-pipeline] submitted=%s processed=%s", submitted, processed
+                )
             # Work was found: go straight to the next batch so a backlog
             # drains to completed/failed instead of waiting out the interval
             # between every 100 jobs.

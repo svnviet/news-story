@@ -10,10 +10,15 @@ unchanged, same as when story_intelligence was called in-process.
 
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from svn_obskit.middleware.fastapi import ObservabilityMiddleware
+from repositories.video_job_repository import VideoJobRepository
+from services.observability import telemetry
+from services.video_workflow_tracer import VideoWorkflowTracer
 from services.auto_publish_worker_loop import run_auto_publish_worker_forever
 from services.background_task_supervisor import run_supervised
 from services.google_trends_worker_loop import run_google_trends_worker_forever
@@ -28,7 +33,6 @@ from settings.exceptions import StoryIntelligenceError
 
 from . import create_router
 from .auth import verify_token
-from .observability import setup_observability
 from .responses import MongoJSONResponse
 from .routes_auto_publish import create_auto_publish_router
 from .routes_cluster_categories import create_cluster_categories_router
@@ -50,6 +54,10 @@ story_services.clustering_feedback.ensure_indexes()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Before any telemetry.worker(): the SDK only heartbeats workers created
+    # after initialize(). No-op until OBSKIT_PLATFORM_URL/OBSKIT_API_KEY are set.
+    telemetry.initialize()
+    VideoJobRepository.add_listener(VideoWorkflowTracer().on_event)
     # A job left GENERATING/UPLOADING when this process last exited has no
     # poller left watching it -- the in-process background thread that
     # would carry it to a terminal state dies with the process, so it just
@@ -62,7 +70,7 @@ async def lifespan(app: FastAPI):
     # clustering -> verification -> context) on an interval, in-process --
     # replaces the standalone story-pipeline container. See
     # services/story_pipeline_worker_loop.py.
-    obs.worker("story-pipeline")
+    telemetry.worker("story-pipeline")
     task = asyncio.create_task(
         run_supervised(
             "story-pipeline",
@@ -80,8 +88,8 @@ async def lifespan(app: FastAPI):
     # (auto_publish_schedules[].enabled): the loop itself is always ticking,
     # it just finds nothing to do when every schedule is disabled. See
     # services/auto_publish_worker_loop.py.
-    obs.worker("auto-publish")
-    obs.worker("video-reconcile")  # runs inside the auto-publish loop
+    telemetry.worker("auto-publish")
+    telemetry.worker("video-reconcile")  # runs inside the auto-publish loop
     auto_publish_task = asyncio.create_task(
         run_supervised(
             "auto-publish",
@@ -95,7 +103,7 @@ async def lifespan(app: FastAPI):
     )
     google_trends_task = None
     if config.GOOGLE_TRENDS_ENABLED:
-        obs.worker("google-trends")
+        telemetry.worker("google-trends")
         google_trends_task = asyncio.create_task(
             run_supervised(
                 "google-trends",
@@ -110,7 +118,7 @@ async def lifespan(app: FastAPI):
     # docstring. Same always-on model as the two tasks above; nothing
     # disables it today (no settings-page toggle exists yet, unlike
     # auto-publish's per-schedule enabled flag).
-    obs.worker("group-proposal")
+    telemetry.worker("group-proposal")
     group_proposal_task = asyncio.create_task(
         run_supervised(
             "group-proposal",
@@ -123,7 +131,7 @@ async def lifespan(app: FastAPI):
     # is its only scheduler. Disable with POLICY_WORKER_ENABLED=false.
     policy_task = None
     if config.POLICY_WORKER_ENABLED:
-        obs.worker("policy")
+        telemetry.worker("policy")
         policy_task = asyncio.create_task(
             run_supervised(
                 "policy",
@@ -132,9 +140,9 @@ async def lifespan(app: FastAPI):
                 ),
             )
         )
-    obs.initialize()  # register instance + start heartbeat
     yield
-    obs.shutdown()  # intentional stop, not a crash
+    VideoJobRepository.clear_listeners()
+    telemetry.shutdown()  # intentional stop, not a crash
     task.cancel()
     if policy_task:
         policy_task.cancel()
@@ -168,7 +176,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-obs = setup_observability(app)
+app.add_middleware(ObservabilityMiddleware, service_name="story-intelligence")
+telemetry.mount_metrics(app)
 
 
 @app.exception_handler(StoryIntelligenceError)
@@ -247,3 +256,22 @@ app.include_router(
 @app.get("/healthz")
 def healthz():
     return {"ok": True}
+
+
+@app.get("/health")
+def health():
+    """OBS probes this (see .claude/skills/obs-integration). Same liveness as
+    /healthz in the OBS shape; process-level cpu/memory need psutil, so
+    `system` is only filled when it is installed."""
+    body = {"status": "ok", "system": {}}
+    try:
+        import psutil
+
+        body["system"] = {
+            "cpu_percent": psutil.cpu_percent(interval=None),
+            "memory_percent": psutil.virtual_memory().percent,
+            "disk_percent": psutil.disk_usage(os.path.abspath(os.sep)).percent,
+        }
+    except Exception:
+        pass
+    return body
