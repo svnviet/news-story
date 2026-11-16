@@ -15,6 +15,9 @@ PyYAML==6.0.2
 pycountry==24.6.1
 PySocks==1.7.1
 
+# observability
+svn-obskit[otel,metrics]>=0.2.0
+
 # testing
 pytest==8.3.3
 mongomock==4.3.0
