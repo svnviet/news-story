@@ -1,5 +1,10 @@
+import functools
+import inspect
+import logging
 import uuid
 from datetime import datetime, timezone
+
+logger = logging.getLogger(__name__)
 
 # Stages vimo-ai reports before script approval (see clients/dto/vimo.py's
 # PipelineStage literal) -- only SCRIPT_GENERATION belongs to the script
@@ -7,6 +12,29 @@ from datetime import datetime, timezone
 # here rather than imported so this stays a pure data-layer module with no
 # dependency on the HTTP client layer.
 SCRIPT_PHASE_STAGES = {"SCRIPT_GENERATION"}
+
+
+def _emits(event_name, stage_from=None):
+    """After a state transition, tell the registered listeners (see
+    VideoJobRepository.add_listener). stage_from: "failed" resolves the stage
+    like mark_video_failed does (argument, else the job's last current_stage);
+    "retry" like mark_retrying does (argument, else the video phase)."""
+
+    def wrap(method):
+        signature = inspect.signature(method)
+
+        @functools.wraps(method)
+        def inner(self, *args, **kwargs):
+            result = method(self, *args, **kwargs)
+            if self._listeners:
+                bound = signature.bind(self, *args, **kwargs)
+                bound.apply_defaults()
+                self._notify(event_name, bound.arguments, stage_from)
+            return result
+
+        return inner
+
+    return wrap
 
 
 class VideoJobRepository:
@@ -24,6 +52,65 @@ class VideoJobRepository:
     read them and splitting those out is a separate, lower-value change
     (published already has its own clean per-platform model, see
     ClusterPublicationRepository)."""
+
+    # Observers of state transitions (e.g. the OBS workflow tracer). Class
+    # level: every instance of this repository reports to the same listeners.
+    _listeners = []
+
+    @classmethod
+    def add_listener(cls, listener):
+        if listener not in cls._listeners:
+            cls._listeners.append(listener)
+
+    @classmethod
+    def clear_listeners(cls):
+        cls._listeners.clear()
+
+    def _notify(self, event_name, arguments, stage_from):
+        try:
+            cluster_id = arguments["cluster_id"]
+            current = self.collection.find_one({"cluster_id": cluster_id}) or {}
+            generation_id = arguments.get("video_generation_id") or current.get(
+                "video_generation_id"
+            )
+            stage = arguments.get("stage")
+            if stage_from == "failed":
+                stage = stage or current.get("current_stage")
+            elif stage_from == "retry":
+                stage = stage or "VIDEO_RENDERING"
+            event = {
+                "event": event_name,
+                "cluster_id": cluster_id,
+                "video_generation_id": generation_id,
+                "stage": stage,
+                "error": arguments.get("error_message"),
+                "youtube_url": arguments.get("youtube_url"),
+                "bump_attempt": lambda step: self.bump_trace_attempt(generation_id, step),
+                "current_attempt": lambda step: self.trace_attempt(generation_id, step),
+            }
+            for listener in list(self._listeners):
+                try:
+                    listener(event)
+                except Exception:
+                    logger.debug("video job listener failed", exc_info=True)
+        except Exception:
+            logger.debug("video job notify failed", exc_info=True)
+
+    def bump_trace_attempt(self, video_generation_id, step):
+        """Attempt number for the next run of `step` in this generation,
+        persisted so a restart or another thread continues the count."""
+        doc = self.videos.find_one_and_update(
+            {"video_generation_id": video_generation_id},
+            {"$inc": {f"trace_attempts.{step}": 1}},
+            return_document=True,
+        )
+        return ((doc or {}).get("trace_attempts") or {}).get(step, 1)
+
+    def trace_attempt(self, video_generation_id, step):
+        doc = self.videos.find_one(
+            {"video_generation_id": video_generation_id}, {"trace_attempts": 1}
+        )
+        return ((doc or {}).get("trace_attempts") or {}).get(step, 1)
 
     def __init__(self, db):
         # Compatibility projection consumed by the existing dashboard/UI.
@@ -161,6 +248,7 @@ class VideoJobRepository:
             },
         )
 
+    @_emits("generating")
     def set_generating(self, cluster_id, project_id, story_plan_preview):
         now = self._now()
         current = self.collection.find_one({"cluster_id": cluster_id}) or {}
@@ -258,6 +346,7 @@ class VideoJobRepository:
             video_generation_id,
         )
 
+    @_emits("video_ready")
     def mark_video_ready(self, cluster_id, output, video_generation_id=None):
         now = self._now()
         return self._set_video(
@@ -276,6 +365,7 @@ class VideoJobRepository:
             "VIDEO_READY",
         )
 
+    @_emits("script_ready")
     def mark_script_ready(self, cluster_id, video_generation_id=None):
         return self._set_video(
             cluster_id,
@@ -289,6 +379,7 @@ class VideoJobRepository:
             "SCRIPT_READY",
         )
 
+    @_emits("script_approved")
     def mark_script_approved(self, cluster_id, video_generation_id=None):
         """Script approved (human or auto_publish's auto-approve) -- video
         rendering is about to start. Distinct from mark_retrying (re-render
@@ -328,6 +419,7 @@ class VideoJobRepository:
             video_generation_id,
         )
 
+    @_emits("failed", "failed")
     def mark_video_failed(self, cluster_id, error_message, video_generation_id=None, stage=None):
         """stage: the vimo-ai PipelineStage that failed (e.g. from the poll
         response's current_stage), used to route the failure onto
@@ -361,6 +453,7 @@ class VideoJobRepository:
             )
         return self._set_video(cluster_id, changes, video_generation_id, "VIDEO_FAILED")
 
+    @_emits("retrying", "retry")
     def mark_retrying(self, cluster_id, stage=None, vimo_project_id=None):
         """Resumes generation for the given stage attempt. render-assemble
         and /video/rebuild always retry a video-phase stage (VIDEO_RENDERING
@@ -414,6 +507,7 @@ class VideoJobRepository:
             status="GENERATING",
         )
 
+    @_emits("uploading")
     def mark_uploading(self, cluster_id):
         return self._set_video(cluster_id, {"error_message": None}, status="UPLOADING")
 
@@ -423,6 +517,7 @@ class VideoJobRepository:
     def link_upload_job(self, cluster_id, yb_job_id):
         return self._set_video(cluster_id, {"yb_job_id": yb_job_id})
 
+    @_emits("published")
     def mark_published(self, cluster_id, youtube_url):
         return self._set_video(
             cluster_id,
@@ -430,6 +525,7 @@ class VideoJobRepository:
             status="PUBLISHED",
         )
 
+    @_emits("upload_failed")
     def mark_upload_failed(self, cluster_id, error_message):
         return self._set_video(
             cluster_id, {"error_message": error_message}, status="UPLOAD_FAILED"

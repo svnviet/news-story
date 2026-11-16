@@ -11,6 +11,20 @@ from typing import Any
 import requests
 
 
+def _trace_headers() -> dict[str, str]:
+    """traceparent + x-obskit-* of the active OBS context, so the service on
+    the other side can continue the same trace and workflow run. Empty when
+    svn-obskit is absent or no context is active (every call outside a job,
+    workflow step or request)."""
+    try:
+        from svn_obskit import current_context
+        from svn_obskit.core.correlation import inject_headers
+
+        return inject_headers(current_context())
+    except Exception:
+        return {}
+
+
 class HttpServiceClient:
     def __init__(
         self,
@@ -30,7 +44,11 @@ class HttpServiceClient:
         self.session = session or requests.Session()
 
     def request(self, method: str, path: str, **kwargs) -> requests.Response:
-        request_headers = {**self.headers, **kwargs.pop("headers", {})}
+        request_headers = {
+            **_trace_headers(),
+            **self.headers,
+            **kwargs.pop("headers", {}),
+        }
         response = self.session.request(
             method,
             self._url(path),

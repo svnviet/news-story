@@ -7,6 +7,7 @@ import asyncio
 import logging
 
 from pipeline.grouping.worker import GroupProposalWorker
+from services.observability import telemetry
 
 logger = logging.getLogger(__name__)
 
@@ -22,8 +23,9 @@ async def run_group_proposal_worker_forever(pipeline, interval_seconds):
     )
     while True:
         try:
-            counters = await asyncio.to_thread(worker.run)
-            logger.info("[group-proposal] %s", counters)
+            with telemetry.cycle("group-proposal"):
+                counters = await asyncio.to_thread(worker.run)
+                logger.info("[group-proposal] %s", counters)
         except Exception:
             logger.exception("[group-proposal] worker cycle failed")
         await asyncio.sleep(interval_seconds)
