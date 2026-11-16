@@ -17,6 +17,8 @@ PySocks==1.7.1
 
 # observability
 svn-obskit[otel,metrics]>=0.2.0
+# host cpu/memory/disk in /health, which OBS probes for its infra view
+psutil>=6.0.0
 
 # testing
 pytest==8.3.3
