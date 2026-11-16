@@ -123,3 +123,13 @@ trả `cluster_id`, `vimo_project_id`, `yb_job_id`; từ cluster lấy `video_ge
 - Nếu OBS từ chối event của run đã `FAILED` rồi retry, news-story sẽ bỏ `WORKFLOW_FAILED` và chỉ để step FAILED
   (xem `services/video_workflow_tracer.py`). Service khác không bị ảnh hưởng.
 - `create_video_project` chưa mang run id (xem mục 2).
+
+## 7. news-collection (đã tích hợp)
+
+- Instance `news-collection-web`, health URL `https://vimob.sbs/health`.
+- Luồng video thủ công trên dashboard (nguồn tin → vimo-ai → yb-integration) là workflow riêng:
+  `workflow_id=source-item-video`, **run id = vimo project id**, trace id suy ra bằng cùng công thức ở mục 1
+  (đầu vào là project id). Step `script`, `render`, `upload`; retry là attempt của cùng step.
+- Request vào news-collection kèm `traceparent` / `x-obskit-*` thì nó tiếp tục đúng trace đó;
+  lời gọi ra story-api, vimo-ai và yb-integration mang các header của run hiện tại.
+- Worker `traffic-log-importer`: mỗi chu kỳ import là một job.
