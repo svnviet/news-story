@@ -308,6 +308,9 @@ class AutoPublishWorker:
                 plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False
             ).encode("utf-8")
         ).hexdigest()[:16]
+        # Run id first, so the create call carries this run's OBS workflow
+        # headers and vimo-ai reports its first stages into the same run.
+        video_generation_id = self.jobs.new_video_generation_id()
         try:
             # vimo-ai's create-video-project endpoint rejects an
             # unrecognized "resolution" key outright (400
@@ -315,14 +318,20 @@ class AutoPublishWorker:
             # render step. `plan` itself (with resolution, when the
             # template set one) is still what gets stored as
             # story_plan_preview via set_generating below.
-            created = self.vimo_client.create_video_project(
-                {"story_plan": plan["story_plan"]},
-                idempotency_key=f"story-intelligence:auto:{cluster_id}:{job['story_generation_id']}:{plan_hash}",
-            )
+            with run_context(video_generation_id):
+                created = self.vimo_client.create_video_project(
+                    {"story_plan": plan["story_plan"]},
+                    idempotency_key=f"story-intelligence:auto:{cluster_id}:{job['story_generation_id']}:{plan_hash}",
+                )
         except Exception:
             revert()
             raise
-        self.jobs.set_generating(cluster_id, created["video_project_id"], plan)
+        self.jobs.set_generating(
+            cluster_id,
+            created["video_project_id"],
+            plan,
+            video_generation_id=video_generation_id,
+        )
         self.slots.update(
             slot["_id"], {"cluster_id": cluster_id, "status": "generating"}
         )

@@ -248,8 +248,17 @@ class VideoJobRepository:
             },
         )
 
+    @staticmethod
+    def new_video_generation_id():
+        """Minted by the caller BEFORE creating the vimo-ai project and passed
+        to set_generating, so the create call already carries this run's OBS
+        workflow headers and vimo-ai's first stages land in the same run."""
+        return f"video_{uuid.uuid4().hex}"
+
     @_emits("generating")
-    def set_generating(self, cluster_id, project_id, story_plan_preview):
+    def set_generating(
+        self, cluster_id, project_id, story_plan_preview, video_generation_id=None
+    ):
         now = self._now()
         current = self.collection.find_one({"cluster_id": cluster_id}) or {}
         story_generation_id = current.get("story_generation_id")
@@ -258,7 +267,7 @@ class VideoJobRepository:
             self.set_draft(cluster_id, story_plan_preview)
             current = self.collection.find_one({"cluster_id": cluster_id}) or {}
             story_generation_id = current.get("story_generation_id")
-        video_generation_id = f"video_{uuid.uuid4().hex}"
+        video_generation_id = video_generation_id or self.new_video_generation_id()
         self.videos.insert_one(
             {
                 "video_generation_id": video_generation_id,

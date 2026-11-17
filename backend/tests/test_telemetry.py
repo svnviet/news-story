@@ -218,3 +218,41 @@ def test_outgoing_calls_carry_the_runs_trace_headers(obs_env):
         assert "traceparent" not in (session.request.call_args.kwargs["headers"] or {})
     finally:
         global_telemetry.shutdown()
+
+
+def test_submit_creates_the_vimo_project_inside_the_runs_context(obs_env, monkeypatch):
+    """The run id exists before the create call, so vimo-ai receives this
+    run's workflow headers on create and reports its first stages into it."""
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from repositories import ClusterRepository
+    from services.observability import telemetry as global_telemetry
+    from services.video_publish_service import VideoPublishService
+    from svn_obskit import current_context
+
+    global_telemetry.initialize()
+    db = mongomock.MongoClient().db
+    db.story_clusters.insert_one({"cluster_id": "c1"})
+    jobs = VideoJobRepository(db)
+    jobs.set_draft("c1", _plan())
+    seen = {}
+
+    def create_video_project(request, *, idempotency_key):
+        ctx = current_context()
+        seen.update(run_id=ctx.workflow_run_id, workflow_id=ctx.workflow_id)
+        return {"video_project_id": "p1"}
+
+    vimo = Mock(create_video_project=create_video_project)
+    pipeline = SimpleNamespace(
+        video_jobs=jobs, vimo_client=vimo, youtube_client=None, clusters=ClusterRepository(db)
+    )
+    service = VideoPublishService(pipeline, db)
+    monkeypatch.setattr(service, "_run_poll", lambda *a, **k: None)
+
+    job = service.submit("c1")
+
+    assert seen["workflow_id"] == WORKFLOW_ID
+    assert seen["run_id"] == job["video_generation_id"]
+    stored = db.cluster_video_generations.find_one({"video_generation_id": seen["run_id"]})
+    assert stored["vimo_project_id"] == "p1"

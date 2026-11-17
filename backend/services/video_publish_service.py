@@ -257,12 +257,18 @@ class VideoPublishService:
         # below). `plan` itself (with resolution, when the template set
         # one) is still what gets stored as story_plan_preview via
         # set_generating, so render-assemble can read it back later.
-        created = self.vimo_client.create_video_project(
-            {"story_plan": plan["story_plan"]},
-            idempotency_key=f"story-intelligence:{cluster_id}:{story_generation_id}:{plan_hash}",
-        )
+        # Run id first, so the create call carries this run's OBS workflow
+        # headers and vimo-ai reports its first stages into the same run.
+        video_generation_id = self.jobs.new_video_generation_id()
+        with run_context(video_generation_id):
+            created = self.vimo_client.create_video_project(
+                {"story_plan": plan["story_plan"]},
+                idempotency_key=f"story-intelligence:{cluster_id}:{story_generation_id}:{plan_hash}",
+            )
         project_id = created["video_project_id"]
-        job = self.jobs.set_generating(cluster_id, project_id, plan)
+        job = self.jobs.set_generating(
+            cluster_id, project_id, plan, video_generation_id=video_generation_id
+        )
         threading.Thread(
             target=self._run_poll,
             args=(cluster_id, project_id, job["video_generation_id"], auto_approve),
@@ -901,14 +907,15 @@ class VideoPublishService:
         if resolution:
             render_request["resolution"] = resolution
 
-        response = self.vimo_client.render_assemble(
-            job["vimo_project_id"],
-            render_request,
-            idempotency_key=(
-                "story-intelligence:render-assemble:"
-                f"{job['vimo_project_id']}:{uuid.uuid4()}"
-            ),
-        )
+        with run_context(job.get("video_generation_id")):
+            response = self.vimo_client.render_assemble(
+                job["vimo_project_id"],
+                render_request,
+                idempotency_key=(
+                    "story-intelligence:render-assemble:"
+                    f"{job['vimo_project_id']}:{uuid.uuid4()}"
+                ),
+            )
         # Confirmed empirically: vimo-ai's render-assemble response reports a
         # DIFFERENT video_project_id than the one it was called with -- it
         # creates a new tracking id per render-assemble call, distinct from
@@ -952,10 +959,11 @@ class VideoPublishService:
         ):
             raise VideoNotReady("Script is not ready for approval")
         project_id = job["vimo_project_id"]
-        self.vimo_client.approve_script(
-            project_id,
-            idempotency_key=f"story-intelligence:approve-script:{project_id}:{uuid.uuid4()}",
-        )
+        with run_context(job.get("video_generation_id")):
+            self.vimo_client.approve_script(
+                project_id,
+                idempotency_key=f"story-intelligence:approve-script:{project_id}:{uuid.uuid4()}",
+            )
         self.jobs.mark_script_approved(cluster_id)
         video_generation_id = job.get("video_generation_id")
         if continue_inline:
