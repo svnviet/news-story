@@ -21,7 +21,9 @@ from pipeline.scripting.script_planner import ScriptPlanner
 from repositories import (
     ClusterGroupRepository,
     ClusteringFeedbackRepository,
+    ClusterPublicationRepository,
     ClusterRepository,
+    CuratedStoryRepository,
     FactSheetRepository,
     GoogleTrendRepository,
     MembershipRepository,
@@ -31,6 +33,7 @@ from repositories import (
     VideoJobRepository,
 )
 from services.cluster_grouping_service import ClusterGroupingService
+from services.curation_service import CurationService
 from services.google_trends_service import GoogleTrendsService
 from services.pipeline_job_submitter import PipelineJobSubmitter
 from services.shortlink_service import ShortlinkService
@@ -65,6 +68,12 @@ class StoryApiServices:
         )
         self.facts = facts_service or FactSheetService(FactSheetRepository(db))
         self.cluster_groups = ClusterGroupRepository(db)
+        self.curation = CurationService(
+            self.clusters,
+            FactSheetRepository(db),
+            ClusterPublicationRepository(db),
+            CuratedStoryRepository(db),
+        )
         group_materializer = GroupMaterializer(self.clusters, FactSheetRepository(db))
         self.cluster_grouping = ClusterGroupingService(
             self.clusters,

@@ -67,6 +67,14 @@ class ClusterPublicationRepository:
             ).sort("created_at", -1)
         )
 
+    def published_cluster_ids(self, cluster_ids):
+        return set(
+            self.collection.distinct(
+                "cluster_id",
+                {"cluster_id": {"$in": list(cluster_ids)}, "status": "published"},
+            )
+        )
+
     def list_for_cluster(self, cluster_id):
         return list(
             self.collection.find({"cluster_id": cluster_id}).sort("created_at", 1)

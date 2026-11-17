@@ -1,3 +1,6 @@
+import re
+
+
 class ClusterRepository:
     def __init__(self, db):
         self.collection = db.story_clusters
@@ -70,6 +73,32 @@ class ClusterRepository:
         return list(
             self.collection.find(query).sort("last_activity_at", -1).limit(limit)
         )
+
+    def search(
+        self, *, since, title=None, category_id=None, statuses=None, min_articles=0, sort="recent", limit=50
+    ):
+        """Catalog query for curation: clusters active since `since`, newest
+        (or largest) first. `title` is a case-insensitive substring match."""
+        query = {"last_activity_at": {"$gte": since}}
+        query["status"] = {"$in": statuses} if statuses else {"$ne": "merged"}
+        if category_id:
+            query["category_id"] = category_id
+        if title:
+            query["canonical_title"] = {"$regex": re.escape(title), "$options": "i"}
+        if min_articles:
+            query["article_count"] = {"$gte": min_articles}
+        ordering = (
+            [("article_count", -1), ("last_activity_at", -1)]
+            if sort == "articles"
+            else [("last_activity_at", -1)]
+        )
+        return list(self.collection.find(query).sort(ordering).limit(limit))
+
+    def get_many(self, cluster_ids):
+        return {
+            c["cluster_id"]: c
+            for c in self.collection.find({"cluster_id": {"$in": list(cluster_ids)}})
+        }
 
     def ensure_indexes(self):
         self.collection.create_index("cluster_id", unique=True)

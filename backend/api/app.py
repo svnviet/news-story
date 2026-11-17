@@ -37,6 +37,7 @@ from .responses import MongoJSONResponse
 from .routes_auto_publish import create_auto_publish_router
 from .routes_cluster_categories import create_cluster_categories_router
 from .routes_cluster_groups import create_cluster_groups_router
+from .routes_curation import create_curation_router
 from .routes_dashboard import create_dashboard_router
 from .routes_system_stats import create_system_stats_router
 from .routes_traffic_stats import create_traffic_stats_router
@@ -242,6 +243,9 @@ app.include_router(
 )
 app.include_router(
     create_video_router(story_services, db), dependencies=[Depends(verify_token)]
+)
+app.include_router(
+    create_curation_router(story_services.curation), dependencies=[Depends(verify_token)]
 )
 app.include_router(
     create_auto_publish_router(db, wakeup=story_services.auto_publish_wakeup),

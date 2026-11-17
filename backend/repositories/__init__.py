@@ -8,6 +8,7 @@ from .cluster_group_repository import ClusterGroupRepository
 from .cluster_publication_repository import ClusterPublicationRepository
 from .cluster_repository import ClusterRepository
 from .clustering_feedback_repository import ClusteringFeedbackRepository
+from .curated_story_repository import CuratedStoryRepository
 from .fact_selection_repository import ClusterTemplateFactSelectionRepository
 from .fact_sheet_repository import FactSheetRepository
 from .google_trend_match_repository import GoogleTrendMatchRepository
@@ -47,6 +48,7 @@ def ensure_indexes(db):
         SourceItemRepository(db),
         ClusterCategoryRepository(db),
         ClusterCategoryMapRepository(db),
+        CuratedStoryRepository(db),
     ):
         repository.ensure_indexes()
     db.story_runs.create_index(
