@@ -21,7 +21,9 @@ from pipeline.scripting.script_planner import ScriptPlanner
 from repositories import (
     ClusterGroupRepository,
     ClusteringFeedbackRepository,
+    ClusterPublicationRepository,
     ClusterRepository,
+    CuratedStoryRepository,
     FactSheetRepository,
     GoogleTrendRepository,
     MembershipRepository,
@@ -31,6 +33,7 @@ from repositories import (
     VideoJobRepository,
 )
 from services.cluster_grouping_service import ClusterGroupingService
+from services.curation_service import CurationService
 from services.google_trends_service import GoogleTrendsService
 from services.pipeline_job_submitter import PipelineJobSubmitter
 from services.shortlink_service import ShortlinkService
@@ -65,6 +68,12 @@ class StoryApiServices:
         )
         self.facts = facts_service or FactSheetService(FactSheetRepository(db))
         self.cluster_groups = ClusterGroupRepository(db)
+        self.curation = CurationService(
+            self.clusters,
+            FactSheetRepository(db),
+            ClusterPublicationRepository(db),
+            CuratedStoryRepository(db),
+        )
         group_materializer = GroupMaterializer(self.clusters, FactSheetRepository(db))
         self.cluster_grouping = ClusterGroupingService(
             self.clusters,
@@ -147,7 +156,12 @@ class StoryApiServices:
             return None
         newest_member = max(dated_members, key=lambda m: m["published_at"])
         source_item_key = newest_member["source_item_key"]
-        return self.news_collection_client.landing_url(source_item_key), source_item_key
+        return (
+            self.news_collection_client.landing_url(
+                source_item_key, newest_member.get("news_slug")
+            ),
+            source_item_key,
+        )
 
     def build_youtube_cta_link(self, cluster_id):
         """Short URL for the 'read more on Tin360' line in a published
@@ -164,7 +178,7 @@ class StoryApiServices:
             {
                 "utm_source": "youtube",
                 "utm_medium": "shorts",
-                "utm_content": source_item_key,
+                "utm_content": landing_url.rsplit("/", 1)[-1],
             }
         )
         long_url = f"{landing_url}?{query}"

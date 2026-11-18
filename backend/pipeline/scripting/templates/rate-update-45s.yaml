@@ -1,0 +1,80 @@
+template_id: rate-update-45s
+name: Cập nhật lãi suất 40-50 giây
+format: youtube_short
+# 40-50s short for hourly schedules. `enforce: true` makes the length a hard
+# contract rather than an estimate: the auto-publish worker skips a cluster
+# whose recommended_seconds is under min_seconds, and the StoryPlan
+# target_duration_seconds is clamped into [min_seconds, max_seconds].
+# Sections are otherwise identical to short-news.yaml.
+duration:
+  mode: content_adaptive
+  preferred_seconds: 45
+  min_seconds: 40
+  max_seconds: 50
+  enforce: true
+# Proposed to vimo-ai, not yet confirmed -- see
+# docs/vimo-ai-integration-notes.md and clients/dto/vimo.py's
+# EditorialProfile.article_type. A <30s single-event flash reads as
+# breaking news, not a deep-dive.
+article_type: breaking_news
+sections:
+  hook:
+    required: true
+    max_items: 1
+    instruction: >
+      Nêu ngay diễn biến mới hoặc đáng chú ý nhất trong một câu, tối đa
+      khoảng 8-10 từ (khoảng 3 giây khi đọc). Không dùng khung mở đầu
+      chung chung kiểu "đang được nhiều báo đài quan tâm". Tuyệt đối
+      không mở đầu bằng lời chào, giới thiệu kênh hay dẫn nhập -- vào
+      thẳng chi tiết kịch tính nhất hoặc một câu hỏi gây tò mò ngay
+      trong 3 giây đầu.
+  main_event:
+    required: true
+    max_items: 1
+    instruction: >
+      Làm rõ chủ thể và sự kiện chính trong một câu, tối đa khoảng 20 từ,
+      đi thẳng vào sự kiện. Giữ nguyên modality (đề xuất/đã duyệt/đang điều
+      tra...). Không dùng câu đệm hoặc chuyển ý chậm.
+  key_details:
+    required: true
+    max_items: 4
+    instruction: >
+      Chọn các chi tiết quan trọng giúp người xem hiểu đúng sự kiện. Tránh
+      lặp lại main event. Mỗi câu tối đa khoảng 15-18 từ, mang thông tin
+      mới, không có câu đệm hay lặp ý -- giữ nhịp liên tục, không tạo điểm
+      nghỉ khiến người xem rời đi. Đây là đoạn cao trào của video -- ở
+      khoảng giữa danh sách, đặt ít nhất một chi tiết mang tính gợi mở, hé
+      lộ sẽ có thông tin đáng chú ý hơn ngay sau, để giữ người xem tiếp
+      tục theo dõi.
+  explanation:
+    required: false
+    max_items: 6
+    instruction: >
+      Trình bày lý do, mục đích hoặc bối cảnh nếu có, mỗi câu tối đa khoảng
+      18 từ. Giữ attribution. Đây là phần giải đáp cho câu hỏi/sự tò mò đặt
+      ra ở hook -- trả lời rõ ràng, không bỏ lửng.
+  # Rate bulletins mix daily snapshots from different outlets; a timeline
+  # event pulled from one article's side programme (e.g. a 2018 deposit
+  # condition) got narrated onto unrelated banks, so no timeline here.
+  timeline:
+    required: false
+    max_items: 0
+    instruction: >
+      Chỉ sử dụng khi có ít nhất hai mốc rõ ràng.
+  conflicting_information:
+    required: false
+    max_items: 1
+    instruction: >
+      Nêu rõ nội dung chưa thống nhất giữa các nguồn, không tự chọn một phía.
+  unknown:
+    required: false
+    max_items: 2
+    instruction: >
+      Nêu rõ đây là thông tin chưa được xác nhận, không suy diễn xa hơn.
+  closing:
+    required: false
+    max_items: 1
+    instruction: >
+      Một câu ngắn, tối đa khoảng 15 từ. Chỉ kết thúc bằng uncertainty hoặc
+      next development cụ thể -- không dùng câu chung chung kiểu "sẽ tiếp
+      tục cập nhật".
