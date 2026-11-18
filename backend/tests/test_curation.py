@@ -75,6 +75,26 @@ def test_catalog_post_filters(service):
     assert service.catalog(sort="articles")["items"][0]["cluster_id"] == "c1"
 
 
+def test_catalog_pages_through_every_cluster_with_a_cursor(service):
+    seen, token = [], None
+    for _ in range(5):  # guard against a cursor that never ends
+        page = service.catalog(since_days=365, limit=1, after=token)
+        seen += [r["cluster_id"] for r in page["items"]]
+        token = page["next_after"]
+        if not token:
+            break
+    assert seen == ["c1", "c2", "old"]  # newest first; "gone" is merged
+    with pytest.raises(CurationError, match="next_after"):
+        service.catalog(after="garbage")
+
+
+def test_catalog_counts_come_from_the_latest_sheet_only(service):
+    rows = {r["cluster_id"]: r for r in service.catalog(since_days=30)["items"]}
+    assert rows["c1"]["fact_count"] == 3  # revision 2, not revision 1's single fact
+    assert rows["c2"]["fact_count"] == 1
+    assert rows["c1"]["fact_seconds"] > rows["c2"]["fact_seconds"]
+
+
 def test_cluster_facts_returns_latest_sheet(service):
     facts = service.cluster_facts("c1")
     assert facts["fact_sheet_revision"] == 2

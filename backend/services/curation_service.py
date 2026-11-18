@@ -55,6 +55,20 @@ def _fact_text(fact):
     return fact.get("sentence") or fact.get("value") or ""
 
 
+def _format_cursor(cluster):
+    return f"{cluster['last_activity_at'].isoformat()}|{cluster['cluster_id']}"
+
+
+def _parse_cursor(token):
+    if not token:
+        return None
+    try:
+        when, cluster_id = token.rsplit("|", 1)
+        return datetime.fromisoformat(when), cluster_id
+    except ValueError as exc:
+        raise CurationError("after must be the next_after value of the previous page") from exc
+
+
 class CurationService:
     def __init__(self, clusters, fact_sheets, publications, stories):
         self.clusters = clusters
@@ -76,12 +90,20 @@ class CurationService:
         exclude_published=False,
         sort="recent",
         limit=50,
+        after=None,
     ):
+        """sort="recent" pages through every cluster: `limit` is how many
+        clusters are scanned per page (filters may return fewer), and
+        `next_after` is the cursor for the next page (None when done).
+        sort="articles" has no cursor: it over-fetches and returns the top
+        `limit` matches."""
         since_days = max(1, min(int(since_days), MAX_SINCE_DAYS))
         limit = max(1, min(int(limit), MAX_CATALOG_LIMIT))
         since = datetime.now(timezone.utc) - timedelta(days=since_days)
-        # Over-fetch when post-filters (facts/published) can drop rows.
-        fetch = limit * 3 if (min_facts or exclude_published) else limit
+        paged = sort == "recent"
+        # Without a cursor, over-fetch so post-filters (facts/published) can
+        # still fill `limit`.
+        fetch = limit if paged else (limit * 3 if (min_facts or exclude_published) else limit)
         rows = self.clusters.search(
             since=since,
             title=q,
@@ -90,14 +112,17 @@ class CurationService:
             min_articles=min_articles,
             sort=sort,
             limit=fetch,
+            after=_parse_cursor(after) if paged else None,
         )
+        next_after = _format_cursor(rows[-1]) if paged and len(rows) == fetch else None
         ids = [c["cluster_id"] for c in rows]
-        sheets = self.fact_sheets.latest_for_clusters(ids)
+        summaries = self.fact_sheets.summaries_for_clusters(ids)
         published = self.publications.published_cluster_ids(ids)
         items = []
         for cluster in rows:
-            facts = _sheet_facts(sheets.get(cluster["cluster_id"]))
-            if len(facts) < min_facts:
+            summary = summaries.get(cluster["cluster_id"]) or {}
+            fact_count = summary.get("fact_count", 0)
+            if fact_count < min_facts:
                 continue
             if exclude_published and cluster["cluster_id"] in published:
                 continue
@@ -113,8 +138,8 @@ class CurationService:
                     "keywords": (cluster.get("keywords") or [])[:8],
                     "entities": cluster.get("entities") or {},
                     "last_activity_at": cluster.get("last_activity_at"),
-                    "fact_count": len(facts),
-                    "fact_seconds": _seconds(sum(_words(_fact_text(f)) for f in facts)),
+                    "fact_count": fact_count,
+                    "fact_seconds": _seconds(summary.get("fact_words", 0)),
                     "published": cluster["cluster_id"] in published,
                     "possible_followup_of": [
                         f.get("cluster_id") for f in cluster.get("possible_followup_of") or []
@@ -123,7 +148,13 @@ class CurationService:
             )
             if len(items) >= limit:
                 break
-        return {"items": items, "count": len(items), "since_days": since_days}
+        return {
+            "items": items,
+            "count": len(items),
+            "scanned": len(rows),
+            "since_days": since_days,
+            "next_after": next_after,
+        }
 
     def cluster_facts(self, cluster_id):
         cluster = self.clusters.get(cluster_id)

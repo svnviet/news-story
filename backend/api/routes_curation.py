@@ -83,9 +83,11 @@ def create_curation_router(curation) -> APIRouter:
         exclude_published: bool = False,
         sort: str = "recent",
         limit: int = 50,
+        after: str | None = None,
     ):
         return call(
             curation.catalog,
+            after=after,
             q=q,
             category_id=category_id,
             since_days=since_days,

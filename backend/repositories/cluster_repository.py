@@ -75,11 +75,35 @@ class ClusterRepository:
         )
 
     def search(
-        self, *, since, title=None, category_id=None, statuses=None, min_articles=0, sort="recent", limit=50
+        self,
+        *,
+        since,
+        title=None,
+        category_id=None,
+        statuses=None,
+        min_articles=0,
+        sort="recent",
+        limit=50,
+        after=None,
     ):
         """Catalog query for curation: clusters active since `since`, newest
-        (or largest) first. `title` is a case-insensitive substring match."""
+        (or largest) first. `title` is a case-insensitive substring match.
+        `after` is a (last_activity_at, cluster_id) cursor from the previous
+        page; it only applies to sort="recent", whose order is total."""
         query = {"last_activity_at": {"$gte": since}}
+        if after and sort == "recent":
+            when, cluster_id = after
+            query = {
+                "$and": [
+                    query,
+                    {
+                        "$or": [
+                            {"last_activity_at": {"$lt": when}},
+                            {"last_activity_at": when, "cluster_id": {"$lt": cluster_id}},
+                        ]
+                    },
+                ]
+            }
         query["status"] = {"$in": statuses} if statuses else {"$ne": "merged"}
         if category_id:
             query["category_id"] = category_id
@@ -90,7 +114,7 @@ class ClusterRepository:
         ordering = (
             [("article_count", -1), ("last_activity_at", -1)]
             if sort == "articles"
-            else [("last_activity_at", -1)]
+            else [("last_activity_at", -1), ("cluster_id", -1)]
         )
         return list(self.collection.find(query).sort(ordering).limit(limit))
 
