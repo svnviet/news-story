@@ -3,6 +3,12 @@
 from .vimo import (
     ApproveScriptResponse,
     CancelVideoProjectResponse,
+    CompositionCard,
+    CompositionOutput,
+    CompositionProjectScenes,
+    CompositionStatus,
+    CreateCompositionRequest,
+    CreateCompositionResponse,
     CreateVideoProjectRequest,
     CreateVideoProjectResponse,
     ImageSearchRequest,
@@ -19,6 +25,12 @@ from .vimo import (
 )
 
 __all__ = [
+    "CompositionCard",
+    "CompositionOutput",
+    "CompositionProjectScenes",
+    "CompositionStatus",
+    "CreateCompositionRequest",
+    "CreateCompositionResponse",
     "CreateVideoProjectRequest",
     "CreateVideoProjectResponse",
     "StructuredScript",

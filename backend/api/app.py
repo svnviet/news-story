@@ -24,8 +24,11 @@ from services.background_task_supervisor import run_supervised
 from services.google_trends_worker_loop import run_google_trends_worker_forever
 from services.group_proposal_worker_loop import run_group_proposal_worker_forever
 from services.policy_worker_loop import run_policy_worker_forever
+from services.recap_weekly_loop import run_recap_weekly_forever
 from services.story_api_services import StoryApiServices
 from services.story_pipeline_worker_loop import run_story_pipeline_worker_forever
+from services.vimo_webhook_handlers import VimoWebhookHandlers
+from services.webhook_dispatcher import WebhookDispatcher
 from services.video_publish_service import VideoPublishService
 from settings import Config
 from settings.db import get_db
@@ -42,8 +45,10 @@ from .routes_dashboard import create_dashboard_router
 from .routes_system_stats import create_system_stats_router
 from .routes_traffic_stats import create_traffic_stats_router
 from .routes_google_trends import create_google_trends_router
+from .routes_recap_groups import create_recap_groups_router
 from .routes_verification import create_verification_router
 from .routes_video import create_video_router
+from .routes_webhooks import create_webhooks_router
 
 config = Config()
 
@@ -91,6 +96,7 @@ async def lifespan(app: FastAPI):
     # services/auto_publish_worker_loop.py.
     telemetry.worker("auto-publish")
     telemetry.worker("video-reconcile")  # runs inside the auto-publish loop
+    telemetry.worker("recap-reconcile")  # likewise: recap compositions in flight
     auto_publish_task = asyncio.create_task(
         run_supervised(
             "auto-publish",
@@ -141,6 +147,18 @@ async def lifespan(app: FastAPI):
                 ),
             )
         )
+    # Creates the weekly recap draft (recap_groups) once the week has ended;
+    # vimo-ai builds the video, this service never does. Disable with
+    # RECAP_WEEKLY_ENABLED=false.
+    recap_task = None
+    if config.RECAP_WEEKLY_ENABLED:
+        telemetry.worker("recap-weekly")
+        recap_task = asyncio.create_task(
+            run_supervised(
+                "recap-weekly",
+                lambda: run_recap_weekly_forever(story_services.recap_groups, config),
+            )
+        )
     yield
     VideoJobRepository.clear_listeners()
     telemetry.shutdown()  # intentional stop, not a crash
@@ -151,6 +169,8 @@ async def lifespan(app: FastAPI):
     if google_trends_task:
         google_trends_task.cancel()
     group_proposal_task.cancel()
+    if recap_task:
+        recap_task.cancel()
 
 
 # redirect_slashes=False: the default redirect replies with a Location
@@ -249,6 +269,25 @@ app.include_router(
 )
 app.include_router(
     create_auto_publish_router(db, wakeup=story_services.auto_publish_wakeup),
+    dependencies=[Depends(verify_token)],
+)
+# Inbound webhooks (vimo-ai today; other sources register on the same dispatcher).
+# Deliberately NOT behind verify_token: the sender signs with its own HMAC secret.
+webhook_dispatcher = WebhookDispatcher()
+VimoWebhookHandlers(
+    story_services.recap_groups,
+    story_services.video_jobs,
+    VideoPublishService(story_services, db),
+).register(webhook_dispatcher, "vimo")
+app.include_router(
+    create_webhooks_router(
+        webhook_dispatcher,
+        {"vimo": config.WEBHOOK_VIMO_SECRET},
+        max_skew_seconds=config.WEBHOOK_MAX_SKEW_SECONDS,
+    )
+)
+app.include_router(
+    create_recap_groups_router(story_services.recap_groups, story_services.vimo_client),
     dependencies=[Depends(verify_token)],
 )
 app.include_router(

@@ -30,6 +30,20 @@ async def run_auto_publish_worker_forever(
                     logger.info("[video-reconcile] %s", reconciled)
         except Exception:
             logger.exception("[video-reconcile] cycle failed")
+        # Recap compositions share this loop's tick instead of owning a poller:
+        # one safety net for everything handed to vimo-ai. Reported as a job
+        # only when a recap is actually in flight, so idle ticks stay silent.
+        try:
+            recaps = pipeline.recap_groups
+            if await asyncio.to_thread(recaps.has_in_flight):
+                with telemetry.cycle("recap-reconcile"):
+                    counts = await asyncio.to_thread(
+                        recaps.reconcile, Config.VIMO_MAX_RENDER_SECONDS
+                    )
+                    if counts["changed"] or counts["timed_out"] or counts["errors"]:
+                        logger.info("[recap-reconcile] %s", counts)
+        except Exception:
+            logger.exception("[recap-reconcile] cycle failed")
         try:
             with telemetry.cycle("auto-publish"):
                 counters = await asyncio.to_thread(worker.run)

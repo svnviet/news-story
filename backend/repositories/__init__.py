@@ -18,6 +18,7 @@ from .image_repository import ClusterImageRepository
 from .image_selection_repository import ClusterImageSelectionRepository
 from .script_image_mapping_repository import ScriptImageMappingRepository
 from .membership_repository import MembershipRepository
+from .recap_group_repository import RecapGroupRepository
 from .script_plan_repository import ScriptPlanRepository
 from .shortlink_repository import ShortlinkRepository
 from .source_item_repository import SourceItemRepository
@@ -29,6 +30,7 @@ def ensure_indexes(db):
     for repository in (
         ClusterRepository(db),
         ClusterGroupRepository(db),
+        RecapGroupRepository(db),
         ClusterPublicationRepository(db),
         MembershipRepository(db),
         FactSheetRepository(db),

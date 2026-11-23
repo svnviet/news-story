@@ -27,6 +27,7 @@ from repositories import (
     FactSheetRepository,
     GoogleTrendRepository,
     MembershipRepository,
+    RecapGroupRepository,
     ScriptPlanRepository,
     SourceItemRepository,
     StoryStructurePreviewRepository,
@@ -36,6 +37,9 @@ from services.cluster_grouping_service import ClusterGroupingService
 from services.curation_service import CurationService
 from services.google_trends_service import GoogleTrendsService
 from services.pipeline_job_submitter import PipelineJobSubmitter
+from services.recap_group_service import RecapGroupService
+from services.recap_selector import RecapSelector
+from services.recap_workflow_tracer import RecapWorkflowTracer
 from services.shortlink_service import ShortlinkService
 from services.story_structure_preview_service import StoryStructurePreviewService
 from settings import Config
@@ -106,6 +110,28 @@ class StoryApiServices:
         config = Config()
         self.vimo_client = vimo_client or VimoClient(
             config.VIMO_AI_URL, poll_timeout_seconds=config.VIMO_POLL_TIMEOUT_SECONDS
+        )
+        self.recap_groups = RecapGroupService(
+            RecapGroupRepository(db),
+            self.clusters,
+            self.video_jobs,
+            self.vimo_client,
+            RecapSelector(
+                self.clusters,
+                self.video_jobs,
+                max_items=config.RECAP_MAX_ITEMS,
+                max_per_chapter=config.RECAP_MAX_PER_CHAPTER,
+                max_minutes=config.RECAP_MAX_MINUTES,
+                exclude_categories=config.RECAP_EXCLUDE_CATEGORIES.split(","),
+                exclude_keywords=config.RECAP_EXCLUDE_KEYWORDS.split(","),
+            ),
+            output={
+                "width": config.RECAP_OUTPUT_WIDTH,
+                "height": config.RECAP_OUTPUT_HEIGHT,
+                "fps": 30,
+            },
+            drop_trailing_sentences=config.RECAP_DROP_TRAILING_SENTENCES,
+            tracer=RecapWorkflowTracer(),
         )
         self.script_planner = ScriptPlanner(
             repository=self.script_plans, vimo_client=self.vimo_client

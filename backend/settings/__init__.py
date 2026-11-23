@@ -185,6 +185,45 @@ class Config:
     GROUP_PROPOSAL_INTERVAL_SECONDS = int(
         os.environ.get("GROUP_PROPOSAL_INTERVAL_SECONDS", default="1800")
     )
+    # Weekly recap groups (services/recap_group_service.py): a "weekly_recap"
+    # cluster group that is ordered here and handed to vimo-ai, which builds
+    # the video itself from the scripts and TTS it already holds. This service
+    # never renders. The loop only CREATES the draft group, on RECAP_WEEKLY_WEEKDAY
+    # (0 = Monday) at/after RECAP_WEEKLY_HOUR (Asia/Ho_Chi_Minh) for the week just
+    # ended; RECAP_AUTO_SEND=true additionally sends it to vimo-ai (off by default:
+    # a person reviews the draft first).
+    # Inbound webhooks (api/routes_webhooks.py). A source answers 503 until its
+    # secret is set. The sender signs `t=<unix>,v1=<hmac>` in X-Webhook-Signature.
+    WEBHOOK_VIMO_SECRET = os.environ.get("WEBHOOK_VIMO_SECRET", default="")
+    WEBHOOK_MAX_SKEW_SECONDS = int(os.environ.get("WEBHOOK_MAX_SKEW_SECONDS", default="300"))
+    RECAP_WEEKLY_ENABLED = os.environ.get(
+        "RECAP_WEEKLY_ENABLED", "true"
+    ).strip().lower() in {"1", "true", "yes"}
+    RECAP_WEEKLY_WEEKDAY = int(os.environ.get("RECAP_WEEKLY_WEEKDAY", default="0"))
+    RECAP_WEEKLY_HOUR = int(os.environ.get("RECAP_WEEKLY_HOUR", default="6"))
+    RECAP_WEEKLY_CHECK_INTERVAL_SECONDS = int(
+        os.environ.get("RECAP_WEEKLY_CHECK_INTERVAL_SECONDS", default="900")
+    )
+    RECAP_AUTO_SEND = os.environ.get(
+        "RECAP_AUTO_SEND", "false"
+    ).strip().lower() in {"1", "true", "yes"}
+    RECAP_MAX_ITEMS = int(os.environ.get("RECAP_MAX_ITEMS", default="15"))
+    RECAP_MAX_PER_CHAPTER = int(os.environ.get("RECAP_MAX_PER_CHAPTER", default="5"))
+    RECAP_MAX_MINUTES = int(os.environ.get("RECAP_MAX_MINUTES", default="60"))
+    # Trailing sentences vimo-ai drops from each source's last scene (the closing
+    # "Quý vị đánh giá thế nào…" question). 0 until vimo-ai ships sentence timings.
+    RECAP_DROP_TRAILING_SENTENCES = int(
+        os.environ.get("RECAP_DROP_TRAILING_SENTENCES", default="0")
+    )
+    RECAP_OUTPUT_WIDTH = int(os.environ.get("RECAP_OUTPUT_WIDTH", default="1920"))
+    RECAP_OUTPUT_HEIGHT = int(os.environ.get("RECAP_OUTPUT_HEIGHT", default="1080"))
+    # Comma-separated. Crime/court stories that name individuals are kept out
+    # of the automatic pick by default; a person can still add them by hand.
+    RECAP_EXCLUDE_CATEGORIES = os.environ.get("RECAP_EXCLUDE_CATEGORIES", default="")
+    RECAP_EXCLUDE_KEYWORDS = os.environ.get(
+        "RECAP_EXCLUDE_KEYWORDS",
+        default="bắt,khởi tố,truy nã,tạm giữ,sát hại,giết,ma túy,lừa đảo,xét xử,tử vong,tù,bị cáo,bị can",
+    )
     # policy/ cycle (new government documents -> briefs, article links,
     # per-document cluster groups, "Chính sách" cluster classification).
     POLICY_WORKER_ENABLED = os.environ.get(
