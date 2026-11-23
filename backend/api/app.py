@@ -143,7 +143,9 @@ async def lifespan(app: FastAPI):
             run_supervised(
                 "policy",
                 lambda: run_policy_worker_forever(
-                    db, config.POLICY_WORKER_INTERVAL_SECONDS
+                    db,
+                    config.POLICY_WORKER_INTERVAL_SECONDS,
+                    gov_clusters=config.POLICY_GOV_CLUSTERS_ENABLED,
                 ),
             )
         )

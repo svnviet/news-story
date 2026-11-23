@@ -10,11 +10,11 @@ from services.observability import telemetry
 logger = logging.getLogger(__name__)
 
 
-async def run_policy_worker_forever(db, interval_seconds):
+async def run_policy_worker_forever(db, interval_seconds, gov_clusters=False):
     while True:
         try:
             with telemetry.cycle("policy"):
-                result = await asyncio.to_thread(run_once, db)
+                result = await asyncio.to_thread(run_once, db, gov_clusters)
                 logger.info("[policy] %s", result)
         except Exception:
             logger.exception("[policy] worker cycle failed")

@@ -70,12 +70,22 @@ def _articles(text: str) -> list[tuple[str, str, str]]:
     return out
 
 
+def _iso(token: str) -> str | None:
+    """"01/11/2026" -> "2026-11-01", the format the news fact path uses for event_time."""
+    try:
+        day, month, year = (int(p) for p in token.split("/"))
+        return datetime(year, month, day).date().isoformat()
+    except ValueError:
+        return None
+
+
 def _fact(subject: str, predicate: str, value: str, sentence: str, item: dict, **extra) -> dict:
+    normalized = extra.get("normalized_value", "")
     return {
         "subject": subject,
         "predicate": predicate,
         "value": value[:MAX_SENTENCE],
-        "normalized_value": extra.pop("normalized_value", ""),
+        "normalized_value": normalized,
         "sentence": sentence[:MAX_SENTENCE],
         "citation_source_item_ids": [str(item["_id"])],
         "independent_source_count": 1,  # honest count; the status below is what marks it authoritative
@@ -83,9 +93,9 @@ def _fact(subject: str, predicate: str, value: str, sentence: str, item: dict, *
         "status": "confirmed",
         "basis": BASIS,
         "document_number": item.get("document_number"),
-        "event_time": extra.pop("event_time", None),
-        "temporal_status": extra.pop("temporal_status", "UNKNOWN"),
-        **extra,
+        "event_time": _iso(extra.get("normalized_value") or normalized),
+        "temporal_status": "UNKNOWN",
+        **{k: v for k, v in extra.items() if k != "normalized_value"},
     }
 
 
@@ -113,7 +123,7 @@ def extract_facts(item: dict, full_text: str = "") -> list[dict]:
             value += f"; hiệu lực từ {token}"
         facts.append(_fact(
             number, "trang_thai_hieu_luc", value, _clean(item.get("title")), item,
-            normalized_value=token, event_time=effective if isinstance(effective, datetime) else None,
+            normalized_value=token,
         ))
 
     for key, predicate, label in ARTICLE_KINDS:

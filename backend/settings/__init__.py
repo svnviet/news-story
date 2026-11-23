@@ -41,6 +41,12 @@ class Config:
     # STORY_API_TOKEN empty means no auth check -- fine for local dev, must
     # be set before this crosses onto a shared/production host.
     STORY_API_TOKEN = os.environ.get("STORY_API_TOKEN", default="")
+    # The /news-story/ dashboard no longer carries the token: nginx's
+    # /story-api/ location stamps X-Story-Ui-Proxy: 1 on every request it
+    # forwards, and with this flag on such requests skip the token check
+    # (see api/auth.py). Anyone who can reach /story-api/ through nginx is
+    # then trusted, so protect that path at nginx/Cloudflare level.
+    STORY_API_TRUST_UI_PROXY = os.environ.get("STORY_API_TRUST_UI_PROXY", default="false").strip().lower() in ("1", "true", "yes")
     # Comma-separated origins allowed to call this FastAPI service directly
     # from a browser (story-intelligence-ui). "*" (default) is fine while
     # STORY_API_TOKEN is unset; tighten this once it's set, since CORS is
@@ -232,6 +238,11 @@ class Config:
     POLICY_WORKER_INTERVAL_SECONDS = int(
         os.environ.get("POLICY_WORKER_INTERVAL_SECONDS", default="3600")
     )
+    # Gov documents as their own "Chính sách" clusters (policy/gov_clusters.py),
+    # with news attached, replacing the per-document cluster groups. Off until enabled.
+    POLICY_GOV_CLUSTERS_ENABLED = os.environ.get(
+        "POLICY_GOV_CLUSTERS_ENABLED", "false"
+    ).strip().lower() in {"1", "true", "yes"}
     GOOGLE_TRENDS_ENABLED = os.environ.get(
         "GOOGLE_TRENDS_ENABLED", "true"
     ).strip().lower() in {"1", "true", "yes"}

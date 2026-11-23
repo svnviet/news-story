@@ -18,7 +18,7 @@ from policy.repositories import (
 from policy.services import PolicyIntakeService, PolicyLinkService
 
 
-def run_once(db) -> dict:
+def run_once(db, gov_clusters: bool = False) -> dict:
     ensure_indexes(db)
     briefs = PolicyBriefRepository(db)
     intake = PolicyIntakeService(GovItemRepository(db), briefs)
@@ -30,7 +30,15 @@ def run_once(db) -> dict:
     from services.policy_group_adapter import PolicyCategoryAdapter, PolicyClusterGroupAdapter
 
     categories = PolicyCategoryAdapter(db, CATEGORY_ID)
-    result["groups"] = PolicyGroupSyncService(briefs, links, PolicyClusterGroupAdapter(db), categories).run()
+    if gov_clusters:
+        # Gov documents become their own clusters (with news attached); the
+        # older per-document cluster groups would duplicate them, so they are off.
+        from policy.gov_clusters import GovClusterService
+        from services.gov_cluster_adapter import GovClusterAdapter
+
+        result["gov_clusters"] = GovClusterService(GovClusterAdapter(db)).run()
+    else:
+        result["groups"] = PolicyGroupSyncService(briefs, links, PolicyClusterGroupAdapter(db), categories).run()
     result["classified"] = PolicyClusterClassifier(
         ClusterReadRepository(db), links, briefs, categories, PolicyStateRepository(db)
     ).run()
