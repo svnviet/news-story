@@ -834,7 +834,10 @@ export interface RecapGroup {
   week?: string | null
   period?: { from: string; to: string } | null
   chapters: { chapter_id: string; title: string }[]
-  members: RecapMember[]
+  // `members` (titles, durations) only comes with the detail response;
+  // the list returns the bare `items` (cluster_id, video_project_id, ...).
+  members?: RecapMember[]
+  items?: { cluster_id: string }[]
   vimo?: {
     composition_id?: string | null
     status?: string | null

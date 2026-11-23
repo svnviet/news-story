@@ -70,7 +70,7 @@ export default function RecapGroupDetail() {
     )
   }
 
-  const group = state.data
+  const group = { ...state.data, members: state.data.members ?? [] }
   const inFlight = group.status === 'sent' || group.status === 'rendering'
   const total = group.members.reduce((sum, m) => sum + (m.duration_seconds ?? 0), 0)
 
