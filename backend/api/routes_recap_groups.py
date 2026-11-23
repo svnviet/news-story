@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from services.recap_group_service import RecapGroupError
+from services.signed_links import sign
 
 from .responses import MongoJSONResponse
 
@@ -63,7 +64,7 @@ class MergeBody(BaseModel):
     mode: str = "append"
 
 
-def create_recap_groups_router(service, vimo_client) -> APIRouter:
+def create_recap_groups_router(service, vimo_client, link_secret: str = "") -> APIRouter:
     router = APIRouter()
     service.ensure_indexes()
 
@@ -165,6 +166,18 @@ def create_recap_groups_router(service, vimo_client) -> APIRouter:
     @router.get(PREFIX + "/{group_id}/chapters.txt")
     def chapters_txt(group_id: str):
         return PlainTextResponse(call(service.chapters_text, group_id))
+
+    @router.post(PREFIX + "/{group_id}/video-link")
+    def video_link(group_id: str, ttl_seconds: int = 3600):
+        """Relative URL a <video> element can play for the next hour."""
+        group = call(service.get, group_id)
+        if group["status"] != "completed":
+            raise HTTPException(404, "Recap video is not ready")
+        url = f"{PREFIX}/{group_id}/video"
+        if link_secret:
+            query = sign(link_secret, f"recap-video:{group_id}", min(max(ttl_seconds, 60), 86400))
+            url += f"?exp={query['exp']}&sig={query['sig']}"
+        return {"url": url}
 
     @router.get(PREFIX + "/{group_id}/video")
     def get_video(group_id: str, request: Request, download: bool = False):

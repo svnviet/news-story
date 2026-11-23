@@ -20,6 +20,16 @@ param(
     [string]$StoryApiToken = ""
 )
 
+# The token the running story-api actually uses lives in backend\.env; a stale
+# STORY_API_TOKEN left in the shell/user environment once shipped a dead token
+# into dist/env.js, so that file wins over the environment variables.
+if (-not $StoryApiToken) {
+    $backendEnv = "C:\Users\Administrator\Desktop\news-story\backend\.env"
+    if (Test-Path $backendEnv) {
+        $line = Get-Content $backendEnv | Where-Object { $_ -match '^STORY_API_TOKEN=' } | Select-Object -First 1
+        if ($line) { $StoryApiToken = ($line -replace '^STORY_API_TOKEN=', '').Trim() }
+    }
+}
 if (-not $StoryApiToken) {
     $StoryApiToken = $env:STORY_API_TOKEN
 }

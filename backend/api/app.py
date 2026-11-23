@@ -287,7 +287,11 @@ app.include_router(
     )
 )
 app.include_router(
-    create_recap_groups_router(story_services.recap_groups, story_services.vimo_client),
+    create_recap_groups_router(
+        story_services.recap_groups,
+        story_services.vimo_client,
+        link_secret=config.STORY_API_TOKEN,
+    ),
     dependencies=[Depends(verify_token)],
 )
 app.include_router(

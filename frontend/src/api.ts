@@ -493,3 +493,29 @@ export function removeRecapClusters(groupId: string, clusterIds: string[]): Prom
     body: JSON.stringify({ cluster_ids: clusterIds }),
   })
 }
+
+export function setRecapOrder(groupId: string, clusterIds: string[]): Promise<RecapGroup> {
+  return request(`${RECAP}/${encodeURIComponent(groupId)}/order`, {
+    method: 'PUT',
+    body: JSON.stringify({ cluster_ids: clusterIds }),
+  })
+}
+
+// Keeps the chapter list as is and moves clusters between chapters.
+export function assignRecapChapters(
+  groupId: string,
+  chapters: { chapter_id: string; title: string }[],
+  assignments: Record<string, string>,
+): Promise<RecapGroup> {
+  return request(`${RECAP}/${encodeURIComponent(groupId)}/chapters`, {
+    method: 'PUT',
+    body: JSON.stringify({ chapters, assignments }),
+  })
+}
+
+// A <video> element cannot send the token header, so the backend hands out a
+// short-lived signed URL for the finished recap.
+export async function getRecapVideoUrl(groupId: string): Promise<string> {
+  const { url } = await request<{ url: string }>(`${RECAP}/${encodeURIComponent(groupId)}/video-link`, { method: 'POST' })
+  return `${BASE_URL}${url}`
+}
