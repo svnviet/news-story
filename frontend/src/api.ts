@@ -1,4 +1,4 @@
-import type { AutoPublishSlot, AvailableTemplate, CategoryClustersResponse, ClusterCategory, ClusterDetail, ClusterGroup, DashboardResponse, GeneratedVideoScript, GoogleTrendReviewResponse, ImageCandidatesResponse, ImageSearchResponse, ImageSelection, Job, JobListResponse, JobQueue, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, StoryStructurePreview, SystemStats, TrafficStats, VerificationResult, VideoJob, YoutubeChannel } from './types'
+import type { AutoPublishSlot, AvailableTemplate, CategoryClustersResponse, ClusterCategory, ClusterDetail, ClusterGroup, DashboardResponse, GeneratedVideoScript, GoogleTrendReviewResponse, ImageCandidatesResponse, ImageSearchResponse, ImageSelection, Job, JobListResponse, JobQueue, RecapGroup, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, StoryStructurePreview, SystemStats, TrafficStats, VerificationResult, VideoJob, YoutubeChannel } from './types'
 
 // Calls story_intelligence's FastAPI service (CORS enabled server-side in
 // story_intelligence/api/app.py). See .env.example. window.__ENV__ (public/
@@ -457,4 +457,39 @@ export function getJob(queue: JobQueue, jobId: string): Promise<Job> {
 
 export function requeueJob(queue: JobQueue, jobId: string): Promise<{ requeued: boolean }> {
   return request(`/story-intelligence/jobs/${encodeURIComponent(queue)}/${encodeURIComponent(jobId)}/requeue`, { method: 'POST' })
+}
+
+// Weekly recap groups: managed here, built by vimo-ai (see RecapGroupService).
+const RECAP = '/story-intelligence/recap-groups'
+
+export function listRecapGroups(status?: RecapGroup['status'] | ''): Promise<RecapGroup[]> {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : ''
+  return request(`${RECAP}${qs}`)
+}
+
+export function getRecapGroup(groupId: string): Promise<RecapGroup> {
+  return request(`${RECAP}/${encodeURIComponent(groupId)}`)
+}
+
+export function refreshRecapGroupStatus(groupId: string): Promise<RecapGroup> {
+  return request(`${RECAP}/${encodeURIComponent(groupId)}/status`)
+}
+
+export function sendRecapGroup(groupId: string): Promise<unknown> {
+  return request(`${RECAP}/${encodeURIComponent(groupId)}/send`, { method: 'POST' })
+}
+
+export function cancelRecapGroup(groupId: string): Promise<RecapGroup> {
+  return request(`${RECAP}/${encodeURIComponent(groupId)}/cancel`, { method: 'POST' })
+}
+
+export function reopenRecapGroup(groupId: string): Promise<RecapGroup> {
+  return request(`${RECAP}/${encodeURIComponent(groupId)}/reopen`, { method: 'POST' })
+}
+
+export function removeRecapClusters(groupId: string, clusterIds: string[]): Promise<RecapGroup> {
+  return request(`${RECAP}/${encodeURIComponent(groupId)}/clusters`, {
+    method: 'DELETE',
+    body: JSON.stringify({ cluster_ids: clusterIds }),
+  })
 }

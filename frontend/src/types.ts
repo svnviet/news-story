@@ -806,3 +806,42 @@ export interface TrafficStats {
     page_only: { visitors: number; pages: number }
   }
 }
+
+// Weekly recap groups (backend services/recap_group_service.py). Kept apart
+// from ClusterGroup on purpose: a recap never merges clusters, it only orders
+// already-published videos and hands them to vimo-ai to be joined.
+export type RecapGroupStatus = 'draft' | 'sent' | 'rendering' | 'completed' | 'failed' | 'cancelled' | 'merged'
+
+export interface RecapMember {
+  cluster_id: string
+  video_project_id: string
+  chapter_id?: string | null
+  chapter_title?: string | null
+  canonical_title?: string | null
+  category_id?: string | null
+  youtube_url?: string | null
+  duration_seconds?: number | null
+  source_changed?: boolean
+  missing?: boolean
+}
+
+export interface RecapGroup {
+  group_id: string
+  group_type: 'weekly_recap'
+  status: RecapGroupStatus
+  revision: number
+  title: string
+  week?: string | null
+  period?: { from: string; to: string } | null
+  chapters: { chapter_id: string; title: string }[]
+  members: RecapMember[]
+  vimo?: {
+    composition_id?: string | null
+    status?: string | null
+    sent_at?: string | null
+    completed_at?: string | null
+    failure?: { code?: string; message?: string } | null
+  } | null
+  created_by?: string
+  created_at?: string
+}
