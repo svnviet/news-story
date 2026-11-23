@@ -27,7 +27,9 @@ class VimoWebhookHandlers:
         dispatcher.register(source, "video_project.", self.on_video_project)
 
     def on_composition(self, event):
-        composition_id = (event.get("data") or {}).get("composition_id")
+        composition_id = (event.get("data") or {}).get("composition_id") or (
+            event.get("resource_id") if event.get("resource_type") == "composition" else None
+        )
         if not composition_id:
             return {"handled": False, "reason": "missing_composition_id"}
         group = self.recap_groups.find_by_composition(composition_id)
@@ -41,7 +43,9 @@ class VimoWebhookHandlers:
         return {"handled": True, "group_id": group["group_id"], "status": refreshed["status"]}
 
     def on_video_project(self, event):
-        project_id = (event.get("data") or {}).get("video_project_id")
+        project_id = (event.get("data") or {}).get("video_project_id") or (
+            event.get("resource_id") if event.get("resource_type") == "video_project" else None
+        )
         if not project_id:
             return {"handled": False, "reason": "missing_video_project_id"}
         job = self.video_jobs.collection.find_one({"vimo_project_id": project_id})

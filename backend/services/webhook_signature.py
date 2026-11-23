@@ -53,3 +53,29 @@ def verify(
     ).hexdigest()
     if not any(hmac.compare_digest(expected, s) for s in signatures):
         raise WebhookSignatureError("signature mismatch")
+
+
+def sign_vimo(secret: str, body: bytes, timestamp: int | None = None) -> dict[str, str]:
+    """Headers vimo-ai sends: X-Vimo-Timestamp and X-Vimo-Signature: sha256=<hex>
+    where hex = HMAC-SHA256(secret, "<timestamp>.<body>")."""
+    timestamp = int(time.time()) if timestamp is None else int(timestamp)
+    digest = hmac.new(secret.encode(), f"{timestamp}.".encode() + body, hashlib.sha256).hexdigest()
+    return {"X-Vimo-Timestamp": str(timestamp), "X-Vimo-Signature": f"sha256={digest}"}
+
+
+def verify_vimo(secret, headers, body: bytes, *, max_skew_seconds: int = 300, now=None) -> None:
+    if not secret:
+        raise WebhookSignatureError("no secret configured")
+    signature = headers.get("x-vimo-signature", "")
+    try:
+        timestamp = int(headers.get("x-vimo-timestamp", ""))
+    except ValueError as exc:
+        raise WebhookSignatureError("malformed signature header") from exc
+    if not signature.startswith("sha256="):
+        raise WebhookSignatureError("malformed signature header")
+    current = time.time() if now is None else now
+    if abs(current - timestamp) > max_skew_seconds:
+        raise WebhookSignatureError("timestamp outside the allowed window")
+    expected = hmac.new(secret.encode(), f"{timestamp}.".encode() + body, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, signature[len("sha256="):]):
+        raise WebhookSignatureError("signature mismatch")

@@ -13,7 +13,7 @@ from services import auto_publish_worker_loop
 from services.recap_group_service import RecapUpstreamError
 from services.vimo_webhook_handlers import VimoWebhookHandlers
 from services.webhook_dispatcher import WebhookDispatcher
-from services.webhook_signature import WebhookSignatureError, sign, verify
+from services.webhook_signature import WebhookSignatureError, sign, sign_vimo, verify
 
 from api.routes_webhooks import create_webhooks_router
 from tests.test_recap_groups import NOW, FakeVimo, _build, db  # noqa: F401  (db is a fixture)
@@ -23,7 +23,11 @@ SECRET = "s3cret"
 
 def _post(client, source, payload, *, secret=SECRET, timestamp=None, raw=None):
     body = raw if raw is not None else json.dumps(payload).encode()
-    headers = {"X-Webhook-Signature": sign(secret, body, timestamp)} if secret else {}
+    headers = {}
+    if secret and source == "vimo":
+        headers = sign_vimo(secret, body, timestamp)
+    elif secret:
+        headers = {"X-Webhook-Signature": sign(secret, body, timestamp)}
     return client.post(f"/story-intelligence/webhooks/{source}", content=body, headers=headers)
 
 
@@ -253,3 +257,19 @@ def test_the_shared_reconcile_loop_also_polls_recaps(monkeypatch):
 
     asyncio.run(run_one_tick())
     assert calls == [auto_publish_worker_loop.Config.VIMO_MAX_RENDER_SECONDS]
+
+
+def test_vimo_native_webhook_format_is_accepted(hook):
+    client, service, vimo, _, gid = hook
+    vimo.remote_status = "COMPLETED"
+    body = json.dumps({
+        "id": "evt_9", "event": "composition.completed", "resource_type": "composition",
+        "resource_id": "comp-1", "created_at": "2026-11-23T08:00:00Z", "data": {"status": "COMPLETED"},
+    }).encode()
+    ok = client.post("/story-intelligence/webhooks/vimo", content=body, headers=sign_vimo(SECRET, body))
+    assert ok.status_code == 200 and ok.json()["status"] == "completed"
+    stale = client.post("/story-intelligence/webhooks/vimo", content=body,
+                        headers=sign_vimo(SECRET, body, int(time.time()) - 3600))
+    assert stale.status_code == 401
+    forged = client.post("/story-intelligence/webhooks/vimo", content=body, headers=sign_vimo("x", body))
+    assert forged.status_code == 401

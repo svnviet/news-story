@@ -13,13 +13,25 @@ import logging
 
 from fastapi import APIRouter, HTTPException, Request
 from services.recap_group_service import RecapGroupError
-from services.webhook_signature import WebhookSignatureError, verify
+from services.webhook_signature import WebhookSignatureError, verify, verify_vimo
 
 from .responses import MongoJSONResponse
 
 log = logging.getLogger("story_api.webhooks")
 MAX_BODY_BYTES = 64 * 1024
 SIGNATURE_HEADER = "x-webhook-signature"
+
+
+def _verify_generic(secret, headers, body, max_skew_seconds):
+    verify(secret, headers.get(SIGNATURE_HEADER, ""), body, max_skew_seconds=max_skew_seconds)
+
+
+def _verify_vimo(secret, headers, body, max_skew_seconds):
+    verify_vimo(secret, headers, body, max_skew_seconds=max_skew_seconds)
+
+
+# Sources whose sender uses its own signing scheme; everything else uses X-Webhook-Signature.
+VERIFIERS = {"vimo": _verify_vimo}
 
 
 def create_webhooks_router(dispatcher, secrets: dict[str, str], max_skew_seconds=300):
@@ -36,11 +48,8 @@ def create_webhooks_router(dispatcher, secrets: dict[str, str], max_skew_seconds
         if len(body) > MAX_BODY_BYTES:
             raise HTTPException(413, "webhook body too large")
         try:
-            verify(
-                secret,
-                request.headers.get(SIGNATURE_HEADER, ""),
-                body,
-                max_skew_seconds=max_skew_seconds,
+            VERIFIERS.get(source, _verify_generic)(
+                secret, request.headers, body, max_skew_seconds
             )
         except WebhookSignatureError as exc:
             log.warning("webhook %s rejected: %s", source, exc)
@@ -49,6 +58,8 @@ def create_webhooks_router(dispatcher, secrets: dict[str, str], max_skew_seconds
             event = json.loads(body)
         except ValueError as exc:
             raise HTTPException(400, "body is not valid JSON") from exc
+        if isinstance(event, dict) and "type" not in event and isinstance(event.get("event"), str):
+            event["type"] = event["event"]  # vimo-ai names the event `event`
         if (
             not isinstance(event, dict)
             or not isinstance(event.get("type"), str)

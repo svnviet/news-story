@@ -449,6 +449,9 @@ class CompositionStatus(LenientDto):
     current_stage: str | None = None
     failure_code: str | None = None
     failure_message: str | None = None
+    failed_stage: str | None = None
+    failed_service: str | None = None  # vimo-ai | news-video-render | news-animation
+    warnings: list[dict[str, Any]] | None = None
     progress: dict[str, Any] | None = None
     metadata: dict[str, Any] | None = None
     created_at: str | None = None
