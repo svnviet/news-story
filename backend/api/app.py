@@ -85,6 +85,7 @@ async def lifespan(app: FastAPI):
                 config.STORY_PIPELINE_INTERVAL_SECONDS,
                 facts_service=story_services.facts,
                 wakeup=story_services.pipeline_worker_wakeup,
+                gov_clusters=config.POLICY_GOV_CLUSTERS_ENABLED,
             ),
         )
     )

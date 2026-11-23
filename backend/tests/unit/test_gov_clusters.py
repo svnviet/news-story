@@ -120,13 +120,14 @@ def test_low_confidence_citations_do_not_attach_news():
     assert db.story_clusters.find_one({"origin": "gov"})["member_cluster_ids"] == []
 
 
-def test_policy_cycle_uses_gov_clusters_instead_of_groups_when_enabled():
+def test_policy_cycle_leaves_gov_clusters_to_the_pipeline_when_enabled():
     db = mongomock.MongoClient().db
     seed(db)
     on = run_once(db, gov_clusters=True)
-    assert "gov_clusters" in on and "groups" not in on
+    assert str(on["groups"]).startswith("skipped")
+    assert db.story_clusters.count_documents({"origin": "gov"}) == 0  # not made here
     off = run_once(mongomock.MongoClient().db)
-    assert "groups" in off and "gov_clusters" not in off
+    assert isinstance(off["groups"], dict)
 
 
 def test_documents_that_already_have_a_policy_group_are_not_clustered_twice():
@@ -135,5 +136,67 @@ def test_documents_that_already_have_a_policy_group_are_not_clustered_twice():
     db.cluster_groups.insert_one({"group_id": "grp_1", "group_type": "policy", "policy_document_number": NUMBER,
                                   "status": "materialized"})
     result = service(db).run()
-    assert result["covered_by_group"] == 1 and result["created"] == 0
+    assert result["documents"] == 0 and result["created"] == 0
     assert db.story_clusters.count_documents({"origin": "gov"}) == 0
+
+
+# --- the pipeline stage ------------------------------------------------------
+
+
+def worker(db):
+    from pipeline.gov.worker import GovClusterWorker
+
+    return GovClusterWorker(db, discover_interval=0)
+
+
+def test_pipeline_stage_discovers_changed_documents_and_builds_the_cluster():
+    db = mongomock.MongoClient().db
+    seed(db)
+    first = worker(db).run()
+    assert first["discovered"] == 1 and first["completed"] == 1 and first["created"] == 1
+    cluster = db.story_clusters.find_one({"origin": "gov"})
+    assert cluster and db.cluster_category_map.find_one({"cluster_id": cluster["cluster_id"], "category_id": CATEGORY_ID})
+    job = db.gov_cluster_jobs.find_one({"document_number": NUMBER})
+    assert job["status"] == "completed"
+
+
+def test_pipeline_stage_is_quiet_when_nothing_changed_and_wakes_up_on_new_news():
+    db = mongomock.MongoClient().db
+    seed(db)
+    w = worker(db)
+    w.run()
+    quiet = w.run()
+    assert quiet["discovered"] == 0 and quiet["completed"] == 0  # no job, no work
+
+    db.fact_sheets.update_one({"cluster_id": "news-1"}, {"$set": {"revision": 2}})  # the cited news cluster moved on
+    again = w.run()
+    assert again["discovered"] == 1 and again["completed"] == 1
+
+
+def test_pipeline_stage_marks_jobs_failed_and_rediscovers_them():
+    db = mongomock.MongoClient().db
+    seed(db)
+    w = worker(db)
+    original = w.service.run
+
+    def boom(**kwargs):
+        raise RuntimeError("mongo down")
+
+    w.service.run = boom
+    failed = w.run()
+    assert failed["failed"] == 1
+    assert db.gov_cluster_jobs.find_one({"document_number": NUMBER})["status"] == "failed"
+    assert db.story_clusters.count_documents({"origin": "gov"}) == 0
+
+    w.service.run = original
+    assert w.run()["completed"] == 1  # the failed job is retried (attempts left)
+
+
+def test_story_pipeline_worker_runs_the_gov_stage_only_when_enabled():
+    from pipeline.story_pipeline_worker import StoryPipelineWorker
+
+    db = mongomock.MongoClient().db
+    seed(db)
+    assert "gov" not in StoryPipelineWorker(db).process_queued_jobs(limit=5)
+    processed = StoryPipelineWorker(db, gov_clusters=True).process_queued_jobs(limit=5)
+    assert processed["gov"]["completed"] == 1

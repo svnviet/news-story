@@ -41,6 +41,12 @@ class GovClusterAdapter:
             found.update(self.links.cluster_ids(number, min_confidence))
         return sorted(found)
 
+    def sheet_revisions(self, cluster_ids: list[str]) -> dict[str, int]:
+        return {
+            cluster_id: (self.sheets.get_latest(cluster_id) or {}).get("revision", 0)
+            for cluster_id in cluster_ids
+        }
+
     def rss_clusters(self, cluster_ids: list[str]) -> list[dict]:
         out = []
         for cluster_id in cluster_ids:

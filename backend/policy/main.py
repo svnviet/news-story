@@ -31,12 +31,10 @@ def run_once(db, gov_clusters: bool = False) -> dict:
 
     categories = PolicyCategoryAdapter(db, CATEGORY_ID)
     if gov_clusters:
-        # Gov documents become their own clusters (with news attached); the
-        # older per-document cluster groups would duplicate them, so they are off.
-        from policy.gov_clusters import GovClusterService
-        from services.gov_cluster_adapter import GovClusterAdapter
-
-        result["gov_clusters"] = GovClusterService(GovClusterAdapter(db)).run()
+        # Gov documents become their own clusters in the pipeline's `gov`
+        # stage (pipeline/gov/worker.py); the older per-document cluster
+        # groups would duplicate them, so this cycle skips them.
+        result["groups"] = "skipped: gov clusters run in the pipeline"
     else:
         result["groups"] = PolicyGroupSyncService(briefs, links, PolicyClusterGroupAdapter(db), categories).run()
     result["classified"] = PolicyClusterClassifier(

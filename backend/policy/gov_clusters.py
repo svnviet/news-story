@@ -135,18 +135,25 @@ class GovClusterService:
         self.store = store
         self.window_days = window_days
 
-    def run(self, dry_run: bool = False) -> dict:
-        counters = {"documents": 0, "groups": 0, "merged_groups": 0, "created": 0, "updated": 0,
-                    "unchanged": 0, "waiting": 0, "with_rss": 0, "facts": 0}
+    def eligible_documents(self) -> list[dict]:
+        """Citizen-facing documents of the window that no per-document group already covers."""
         docs = [
             d for d in self.store.documents(self.window_days, MAX_DOCUMENTS)
             if d.get("document_number") and classify_topic(d.get("title") or "", d.get("topic"), self._summary(d))
         ]
         covered = self.store.already_grouped([d["document_number"] for d in docs])
-        counters["covered_by_group"] = len(covered)
-        docs = [d for d in docs if d["document_number"] not in covered]
+        return [d for d in docs if d["document_number"] not in covered]
+
+    def run(self, dry_run: bool = False, only: set[str] | None = None) -> dict:
+        """`only`: just the groups that contain one of these document numbers
+        (the pipeline worker passes the documents that changed)."""
+        counters = {"documents": 0, "groups": 0, "merged_groups": 0, "created": 0, "updated": 0,
+                    "unchanged": 0, "waiting": 0, "with_rss": 0, "facts": 0}
+        docs = self.eligible_documents()
         counters["documents"] = len(docs)
         for group in group_documents(docs):
+            if only is not None and not only & {d["document_number"] for d in group.members}:
+                continue
             counters["groups"] += 1
             counters["merged_groups"] += group.merged
             outcome = self._sync(group, dry_run)

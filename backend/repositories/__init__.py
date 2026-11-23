@@ -67,6 +67,8 @@ def ensure_indexes(db):
     db.verification_jobs.create_index(
         [("status", 1), ("priority", -1), ("queued_at", 1)]
     )
+    db.gov_cluster_jobs.create_index("document_number", unique=True)
+    db.gov_cluster_jobs.create_index([("status", 1), ("priority", -1), ("queued_at", 1)])
     db.context_jobs.create_index("cluster_id", unique=True)
     db.context_jobs.create_index([("status", 1), ("priority", -1), ("queued_at", 1)])
     db.script_jobs.create_index(
