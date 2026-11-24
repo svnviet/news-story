@@ -3,9 +3,10 @@ from datetime import datetime, timezone
 # Editorial groupings of clusters (menus like "Chính sách"), deliberately
 # separate from story_clusters.category_id (the topical category the
 # pipeline assigns): a cluster can sit in several of these at once and
-# assigning one never touches category_id. "chinh-sach" is the first.
+# assigning one never touches category_id. "chinh-sach" is the first, "football" the second.
 DEFAULT_CLUSTER_CATEGORIES = (
     {"category_id": "chinh-sach", "name": "Chính sách", "position": 1},
+    {"category_id": "football", "name": "Bóng đá", "position": 2},
 )
 
 

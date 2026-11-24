@@ -35,7 +35,8 @@ def test_chinh_sach_is_seeded_as_the_first_cluster_category():
     body = client.get("/story-intelligence/cluster-categories").json()
 
     assert body == [
-        {"category_id": "chinh-sach", "name": "Chính sách", "cluster_count": 0}
+        {"category_id": "chinh-sach", "name": "Chính sách", "cluster_count": 0},
+        {"category_id": "football", "name": "Bóng đá", "cluster_count": 0},
     ]
 
 
@@ -109,7 +110,7 @@ def test_package_tells_gov_documents_from_news_and_filters_the_list():
     by_id = {c["cluster_id"]: c for c in everything["clusters"]}
     assert by_id["c1"]["package"] == "gov" and by_id["c1"]["gov_document_numbers"] == ["53/2026/TT-NHNN"]
     assert by_id["c1"]["member_count"] == 2 and by_id["c2"]["package"] == "rss"
-    assert everything["packages"] == {"gov": 1, "group": 0, "rss": 1, "manual": 0}
+    assert everything["packages"] == {"gov": 1, "group": 0, "rss": 1, "football": 0, "manual": 0}
 
     gov_only = client.get("/story-intelligence/cluster-categories/chinh-sach/clusters?package=gov").json()
     assert [c["cluster_id"] for c in gov_only["clusters"]] == ["c1"] and gov_only["total"] == 1

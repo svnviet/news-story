@@ -16,8 +16,15 @@ PACKAGES = {
     "gov": ("gov-cluster",),  # one cluster per government document, news attached
     "group": ("policy-group",),  # older news group per document
     "rss": ("policy-worker",),  # a single news cluster filed by topic
+    "football": ("football-cluster",),  # global football press (foreign language), see docs/global-football-clusters-spec.md
 }
-PACKAGE_LABELS = {"gov": "Văn bản gov", "group": "Nhóm theo văn bản", "rss": "Tin RSS", "manual": "Gán tay"}
+PACKAGE_LABELS = {
+    "gov": "Văn bản gov",
+    "group": "Nhóm theo văn bản",
+    "rss": "Tin RSS",
+    "football": "Bóng đá toàn cầu",
+    "manual": "Gán tay",
+}
 
 
 def package_of(assigned_by):

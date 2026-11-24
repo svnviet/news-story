@@ -570,7 +570,7 @@ export interface CategoryClusterRow {
 // Where a cluster in an editorial category comes from: gov = rooted in a
 // government document (news only attached), group = older news group per
 // document, rss = one news cluster filed by topic, manual = assigned by hand.
-export type ClusterPackage = 'gov' | 'group' | 'rss' | 'manual'
+export type ClusterPackage = 'gov' | 'group' | 'rss' | 'football' | 'manual'
 
 export interface CategoryClustersResponse {
   category: { category_id: string; name: string }

@@ -13,12 +13,14 @@ const PACKAGES: { id: ClusterPackage; label: string }[] = [
   { id: 'gov', label: 'Văn bản gov' },
   { id: 'group', label: 'Nhóm theo văn bản' },
   { id: 'rss', label: 'Tin RSS' },
+  { id: 'football', label: 'Bóng đá toàn cầu' },
   { id: 'manual', label: 'Gán tay' },
 ]
 const PACKAGE_TONE: Record<ClusterPackage, string> = {
   gov: 'bg-red-50 text-red-700 border-red-200',
   group: 'bg-purple-50 text-purple-700 border-purple-200',
   rss: 'bg-blue-50 text-blue-700 border-blue-200',
+  football: 'bg-green-50 text-green-700 border-green-200',
   manual: 'bg-gray-50 text-gray-600 border-gray-200',
 }
 
@@ -110,7 +112,7 @@ export default function ClusterCategoryPage() {
           >
             Tất cả · {Object.values(state.data.packages ?? {}).reduce((sum, n) => sum + n, 0)}
           </button>
-          {PACKAGES.map((item) => (
+          {PACKAGES.filter((item) => (state.data.packages?.[item.id] ?? 0) > 0 || pkg === item.id).map((item) => (
             <button
               key={item.id}
               type="button"
