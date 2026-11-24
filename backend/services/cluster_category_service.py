@@ -10,6 +10,22 @@ from repositories.cluster_repository import ClusterRepository
 
 PAGE_SIZE = 20
 
+# Who put a cluster in a category tells where it comes from. "gov" clusters are
+# rooted in a government document (origin == "gov"); the others are news.
+PACKAGES = {
+    "gov": ("gov-cluster",),  # one cluster per government document, news attached
+    "group": ("policy-group",),  # older news group per document
+    "rss": ("policy-worker",),  # a single news cluster filed by topic
+}
+PACKAGE_LABELS = {"gov": "Văn bản gov", "group": "Nhóm theo văn bản", "rss": "Tin RSS", "manual": "Gán tay"}
+
+
+def package_of(assigned_by):
+    for package, assigners in PACKAGES.items():
+        if assigned_by in assigners:
+            return package
+    return "manual"
+
 
 class ClusterCategoryNotFound(Exception):
     pass
@@ -42,12 +58,26 @@ class ClusterCategoryService:
             raise ClusterCategoryNotFound(category_id)
         return category
 
-    def list_clusters(self, category_id, page=1):
+    def _package_filter(self, package):
+        if package in PACKAGES:
+            return {"assigned_by": PACKAGES[package]}
+        if package == "manual":
+            return {"other_than": [a for group in PACKAGES.values() for a in group]}
+        return {}
+
+    def package_counts(self, category_id):
+        counts = {package: 0 for package in PACKAGE_LABELS}
+        for assigner, count in self.mappings.counts_by_assigner(category_id).items():
+            counts[package_of(assigner)] += count
+        return counts
+
+    def list_clusters(self, category_id, page=1, package=None):
         category = self._require_category(category_id)
-        total = self.mappings.count(category_id)
+        scope = self._package_filter(package)
+        total = self.mappings.count(category_id, **scope)
         total_pages = max(1, -(-total // PAGE_SIZE))
         page = min(max(1, page), total_pages)
-        rows = self.mappings.page(category_id, (page - 1) * PAGE_SIZE, PAGE_SIZE)
+        rows = self.mappings.page(category_id, (page - 1) * PAGE_SIZE, PAGE_SIZE, **scope)
         clusters = {
             cluster["cluster_id"]: cluster
             for cluster in self.clusters.list(
@@ -71,6 +101,9 @@ class ClusterCategoryService:
                     "trend": cluster.get("trend") or {},
                     "last_activity_at": cluster.get("last_activity_at"),
                     "assigned_at": row.get("assigned_at"),
+                    "package": package_of(row.get("assigned_by")),
+                    "gov_document_numbers": cluster.get("gov_document_numbers") or [],
+                    "member_count": len(cluster.get("member_cluster_ids") or []),
                 }
             )
         return {
@@ -79,6 +112,7 @@ class ClusterCategoryService:
             "page": page,
             "total_pages": total_pages,
             "total": total,
+            "packages": self.package_counts(category_id),
         }
 
     def assign(self, cluster_id, category_id, assigned_by=None):

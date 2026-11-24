@@ -48,7 +48,7 @@ def run_once(db, gov_clusters: bool = False) -> dict:
 
 
 def _link_until_caught_up(linker: PolicyLinkService, max_batches: int = 40) -> dict:
-    total = {"scanned": 0, "linked": 0, "resolved": 0}
+    total = {"scanned": 0, "linked": 0, "resolved": 0, "backfilled": 0}
     for _ in range(max_batches):
         result = linker.run()
         for key in total:

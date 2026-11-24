@@ -73,6 +73,21 @@ class PolicyBriefRepository:
         cursor = self.collection.find({"status": {"$ne": "skipped"}}, {"document_number": 1})
         return [row["document_number"] for row in cursor]
 
+    def tracked_docs(self) -> dict[str, dict]:
+        """document number -> issue date and title, for the documents worth linking news to."""
+        cursor = self.collection.find({"status": {"$ne": "skipped"}}, {"document_number": 1, "issue_date": 1, "title": 1})
+        return {row["document_number"]: {"issue_date": row.get("issue_date"), "title": row.get("title")} for row in cursor}
+
+    def needing_backfill(self) -> list[dict]:
+        """Tracked documents whose earlier news was never searched: the
+        incremental link scan only moves forward, so an article that appeared
+        before the document was crawled would otherwise stay unlinked."""
+        query = {"status": {"$ne": "skipped"}, "link_backfilled_at": {"$exists": False}}
+        return list(self.collection.find(query, {"document_number": 1, "issue_date": 1, "created_at": 1}))
+
+    def mark_backfilled(self, document_number: str) -> None:
+        self.collection.update_one({"document_number": document_number}, {"$set": {"link_backfilled_at": utcnow()}})
+
     def tracked(self, statuses: tuple[str, ...]) -> list[dict]:
         return list(self.collection.find({"status": {"$in": list(statuses)}}))
 
@@ -199,9 +214,27 @@ class NewsArticleRepository:
         self.memberships = db.cluster_memberships
 
     def items_since(self, since: datetime, limit: int) -> list[dict]:
-        projection = {"source_item_key": 1, "source_id": 1, "published_at": 1, "title_raw": 1, "canonical_url": 1, "first_seen_at": 1}
-        cursor = self.items.find({"first_seen_at": {"$gt": since}}, projection).sort("first_seen_at", 1)
+        cursor = self.items.find({"first_seen_at": {"$gt": since}}, self.PROJECTION).sort("first_seen_at", 1)
         return list(cursor.limit(limit))
+
+    def iter_published_since(self, since: datetime, batch: int):
+        """Articles published on/after `since` (whenever they were collected), in pages."""
+        query = {"published_at": {"$gte": since}}
+        while True:
+            page = list(self.items.find(query, self.PROJECTION).sort([("published_at", 1), ("_id", 1)]).limit(batch))
+            if not page:
+                return
+            yield page
+            last = page[-1]
+            query = {"$or": [
+                {"published_at": {"$gt": last["published_at"]}},
+                {"published_at": last["published_at"], "_id": {"$gt": last["_id"]}},
+            ]}
+
+    PROJECTION = {
+        "source_item_key": 1, "source_id": 1, "published_at": 1, "title_raw": 1,
+        "summary_raw": 1, "canonical_url": 1, "first_seen_at": 1,
+    }
 
     def texts(self, item_keys: list[str]) -> dict[str, str]:
         """source_item_key -> title + body, fetched in batches."""

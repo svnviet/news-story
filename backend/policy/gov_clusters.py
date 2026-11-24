@@ -32,10 +32,12 @@ CATEGORY_ID = "chinh-sach"
 ASSIGNED_BY = "gov-cluster"
 ORIGIN = "gov"
 SOURCE_ID = "vanban_chinhphu"
-CITATION_CONFIDENCE = 0.9  # exact "number/year/SUFFIX" citations only
+CITATION_CONFIDENCE = 0.8  # exact citations (0.95) and unique "Thông tư N" matches by date (0.8)
 WINDOW_DAYS = 30
 MAX_DOCUMENTS = 1000
 MAX_FACTS = 40
+# The gov document is the root of the cluster; news only adds context to it.
+MAX_NEWS_FACTS = 10
 MAX_TITLE = 300
 _HEADER_PREDICATES = {"co_quan_ban_hanh", "trang_thai_hieu_luc"}
 _NEAR_DUPLICATE = 0.65
@@ -207,6 +209,7 @@ class GovClusterService:
             for fact in pair["sheet"].get(key, [])
         ]
         news.sort(key=lambda f: -float((f.get("priority") or {}).get("score", 0.0)))
+        news = news[:MAX_NEWS_FACTS]
         # Gov facts first: they win a near-duplicate against the news retelling of the same sentence.
         merged = _dedupe(gov + news)[:MAX_FACTS]
         confirmed = [f for f in merged if f["status"] == "confirmed"]

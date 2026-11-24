@@ -72,16 +72,33 @@ class ClusterCategoryMapRepository:
         )
         return {row["_id"]: row["count"] for row in rows}
 
-    def count(self, category_id):
-        return self.collection.count_documents({"category_id": category_id})
+    @staticmethod
+    def _query(category_id, assigned_by=None, other_than=None):
+        """assigned_by: only rows assigned by one of these; other_than: only
+        rows assigned by none of these (a missing assigned_by counts as such)."""
+        query = {"category_id": category_id}
+        if assigned_by:
+            query["assigned_by"] = {"$in": list(assigned_by)}
+        elif other_than:
+            query["assigned_by"] = {"$nin": list(other_than)}
+        return query
 
-    def page(self, category_id, skip, limit):
+    def count(self, category_id, assigned_by=None, other_than=None):
+        return self.collection.count_documents(self._query(category_id, assigned_by, other_than))
+
+    def page(self, category_id, skip, limit, assigned_by=None, other_than=None):
         return list(
-            self.collection.find({"category_id": category_id})
+            self.collection.find(self._query(category_id, assigned_by, other_than))
             .sort("assigned_at", -1)
             .skip(skip)
             .limit(limit)
         )
+
+    def counts_by_assigner(self, category_id):
+        rows = self.collection.aggregate(
+            [{"$match": {"category_id": category_id}}, {"$group": {"_id": "$assigned_by", "count": {"$sum": 1}}}]
+        )
+        return {row["_id"]: row["count"] for row in rows}
 
     def category_ids_by_cluster(self, cluster_ids):
         mapping = {}

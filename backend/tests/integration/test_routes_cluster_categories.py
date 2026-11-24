@@ -91,3 +91,30 @@ def test_dashboard_marks_which_clusters_are_in_a_cluster_category():
     }
 
     assert rows == {"c1": [], "c2": ["chinh-sach"]}
+
+
+def test_package_tells_gov_documents_from_news_and_filters_the_list():
+    from repositories.cluster_category_repository import ClusterCategoryMapRepository
+
+    db, client = _client()
+    db.story_clusters.update_one(
+        {"cluster_id": "c1"},
+        {"$set": {"origin": "gov", "gov_document_numbers": ["53/2026/TT-NHNN"], "member_cluster_ids": ["x", "y"]}},
+    )
+    mapping = ClusterCategoryMapRepository(db)
+    mapping.assign("c1", "chinh-sach", "gov-cluster")
+    mapping.assign("c2", "chinh-sach", "policy-worker")
+
+    everything = client.get("/story-intelligence/cluster-categories/chinh-sach/clusters").json()
+    by_id = {c["cluster_id"]: c for c in everything["clusters"]}
+    assert by_id["c1"]["package"] == "gov" and by_id["c1"]["gov_document_numbers"] == ["53/2026/TT-NHNN"]
+    assert by_id["c1"]["member_count"] == 2 and by_id["c2"]["package"] == "rss"
+    assert everything["packages"] == {"gov": 1, "group": 0, "rss": 1, "manual": 0}
+
+    gov_only = client.get("/story-intelligence/cluster-categories/chinh-sach/clusters?package=gov").json()
+    assert [c["cluster_id"] for c in gov_only["clusters"]] == ["c1"] and gov_only["total"] == 1
+
+    mapping.assign("c3", "chinh-sach", "editor")
+    db.story_clusters.insert_one({"cluster_id": "c3", "canonical_title": "t", "status": "developing"})
+    manual = client.get("/story-intelligence/cluster-categories/chinh-sach/clusters?package=manual").json()
+    assert [c["cluster_id"] for c in manual["clusters"]] == ["c3"]

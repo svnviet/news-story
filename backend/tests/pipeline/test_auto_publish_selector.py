@@ -390,3 +390,13 @@ def test_same_story_check_ignores_videos_older_than_a_week():
     _images(db, "again", 5)
 
     assert find_eligible_cluster(db, min_articles=4, min_images=4, excluded_cluster_ids=set()) == "again"
+
+
+def test_gov_cluster_needs_no_images_because_the_document_is_the_root():
+    db = _db()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    _cluster(db, "plain", article_count=3, last_activity_at=now)
+    _cluster(db, "gov-1", article_count=1, last_activity_at=now)
+    db.story_clusters.update_one({"cluster_id": "gov-1"}, {"$set": {"origin": "gov", "is_group": True}})
+    # no images anywhere: the plain cluster is skipped, the gov-rooted one is eligible
+    assert find_eligible_cluster(db, min_articles=1, min_images=1, excluded_cluster_ids=set()) == "gov-1"

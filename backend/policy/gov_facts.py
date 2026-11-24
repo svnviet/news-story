@@ -30,6 +30,23 @@ _DATE = re.compile(r"(?<!\d)(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?!\d)")
 _DATE_WORDS = re.compile(r"ngày\s+(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(\d{4})", re.IGNORECASE)
 
 
+# Vietnamese function words. Real prose has plenty of them; text pulled from a
+# scanned or font-encoded PDF ("xcfursAncNEANr/dc coNc uda") has almost none.
+_FUNCTION_WORDS = re.compile(
+    r"\b(?:của|và|các|được|trong|quy định|thực hiện|theo|này|cho|có|là|không|đối với|tổ chức|người)\b",
+    re.IGNORECASE,
+)
+MIN_FUNCTION_WORD_RATIO = 0.05
+
+
+def is_readable(text: str) -> bool:
+    """False for OCR/PDF-encoding garbage: facts quoted from it would be nonsense."""
+    words = re.findall(r"\w+", text or "")
+    if len(words) < 30:
+        return bool(words)
+    return len(_FUNCTION_WORDS.findall(text)) / len(words) >= MIN_FUNCTION_WORD_RATIO
+
+
 def _first_date(text: str) -> str:
     match = _DATE.search(text) or _DATE_WORDS.search(text)
     return "/".join(match.groups()) if match else ""
@@ -107,7 +124,9 @@ def extract_facts(item: dict, full_text: str = "") -> list[dict]:
     """Facts of one gov document item (a gov_items row plus its text)."""
     number = item.get("document_number") or "văn bản"
     extraction = item.get("extraction") or {}
-    text = full_text or ""
+    # Unreadable text is dropped, not quoted: the header facts stay, the news
+    # attached to the cluster supplies the rest.
+    text = full_text if is_readable(full_text) else ""
     facts: list[dict] = []
 
     body = _clean(extraction.get("issuing_body"))

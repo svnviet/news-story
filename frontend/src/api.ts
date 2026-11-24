@@ -109,8 +109,9 @@ export function listClusterCategories(): Promise<ClusterCategory[]> {
   return request('/story-intelligence/cluster-categories')
 }
 
-export function listCategoryClusters(categoryId: string, page = 1): Promise<CategoryClustersResponse> {
-  return request(`/story-intelligence/cluster-categories/${encodeURIComponent(categoryId)}/clusters?page=${page}`)
+export function listCategoryClusters(categoryId: string, page = 1, pkg?: string): Promise<CategoryClustersResponse> {
+  const scope = pkg ? `&package=${encodeURIComponent(pkg)}` : ''
+  return request(`/story-intelligence/cluster-categories/${encodeURIComponent(categoryId)}/clusters?page=${page}${scope}`)
 }
 
 export function assignClusterCategory(clusterId: string, categoryId: string): Promise<unknown> {

@@ -1,12 +1,25 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError, listCategoryClusters, removeClusterCategory } from '../api'
-import type { CategoryClustersResponse } from '../types'
+import type { CategoryClustersResponse, ClusterPackage } from '../types'
 import StatusBadge from '../components/StatusBadge'
 
 function formatDateTime(value?: string | null): string {
   if (!value) return '—'
   return new Date(value).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+}
+
+const PACKAGES: { id: ClusterPackage; label: string }[] = [
+  { id: 'gov', label: 'Văn bản gov' },
+  { id: 'group', label: 'Nhóm theo văn bản' },
+  { id: 'rss', label: 'Tin RSS' },
+  { id: 'manual', label: 'Gán tay' },
+]
+const PACKAGE_TONE: Record<ClusterPackage, string> = {
+  gov: 'bg-red-50 text-red-700 border-red-200',
+  group: 'bg-purple-50 text-purple-700 border-purple-200',
+  rss: 'bg-blue-50 text-blue-700 border-blue-200',
+  manual: 'bg-gray-50 text-gray-600 border-gray-200',
 }
 
 type LoadState =
@@ -21,6 +34,7 @@ export default function ClusterCategoryPage() {
   const { categoryId = '' } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
   const page = Number(searchParams.get('page') ?? '1')
+  const pkg = searchParams.get('package') ?? ''
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const [reload, setReload] = useState(0)
   const [removing, setRemoving] = useState<string | null>(null)
@@ -30,7 +44,7 @@ export default function ClusterCategoryPage() {
   useEffect(() => {
     let cancelled = false
     setState({ kind: 'loading' })
-    listCategoryClusters(categoryId, page)
+    listCategoryClusters(categoryId, page, pkg || undefined)
       .then((data) => {
         if (!cancelled) setState({ kind: 'ready', data })
       })
@@ -40,7 +54,7 @@ export default function ClusterCategoryPage() {
     return () => {
       cancelled = true
     }
-  }, [categoryId, page, reload])
+  }, [categoryId, page, pkg, reload])
 
   async function remove(clusterId: string) {
     setRemoving(clusterId)
@@ -53,6 +67,14 @@ export default function ClusterCategoryPage() {
     } finally {
       setRemoving(null)
     }
+  }
+
+  function selectPackage(target: string) {
+    const next = new URLSearchParams(searchParams)
+    next.delete('page')
+    if (target) next.set('package', target)
+    else next.delete('package')
+    setSearchParams(next)
   }
 
   function goToPage(target: number) {
@@ -80,11 +102,34 @@ export default function ClusterCategoryPage() {
       {actionError && <p className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{actionError}</p>}
 
       {state.kind === 'ready' && (
+        <div className="mb-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            className={`rounded-full border px-3 py-1 text-xs ${pkg === '' ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 text-gray-600 hover:bg-gray-50'}`}
+            onClick={() => selectPackage('')}
+          >
+            Tất cả · {Object.values(state.data.packages ?? {}).reduce((sum, n) => sum + n, 0)}
+          </button>
+          {PACKAGES.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`rounded-full border px-3 py-1 text-xs ${pkg === item.id ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 text-gray-600 hover:bg-gray-50'}`}
+              onClick={() => selectPackage(item.id)}
+            >
+              {item.label} · {state.data.packages?.[item.id] ?? 0}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {state.kind === 'ready' && (
         <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] border-collapse text-sm">
               <thead className="border-b border-gray-100 bg-gray-50">
                 <tr>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold text-gray-500">Loại</th>
                   <th scope="col" className="px-3 py-2 text-left font-semibold text-gray-500">Tiêu đề</th>
                   <th scope="col" className="px-3 py-2 text-left font-semibold text-gray-500">Trạng thái</th>
                   <th scope="col" className="px-3 py-2 text-left font-semibold text-gray-500">Chuyên mục</th>
@@ -101,6 +146,11 @@ export default function ClusterCategoryPage() {
                     className="cursor-pointer hover:bg-gray-50"
                     onClick={() => navigate(`/clusters/${encodeURIComponent(cluster.cluster_id)}`)}
                   >
+                    <td className="whitespace-nowrap px-3 py-2">
+                      <span className={`rounded border px-2 py-0.5 text-xs ${PACKAGE_TONE[cluster.package] ?? PACKAGE_TONE.manual}`}>
+                        {PACKAGES.find((item) => item.id === cluster.package)?.label ?? 'Gán tay'}
+                      </span>
+                    </td>
                     <td className="max-w-md px-3 py-2">
                       <Link
                         to={`/clusters/${encodeURIComponent(cluster.cluster_id)}`}
@@ -109,6 +159,11 @@ export default function ClusterCategoryPage() {
                       >
                         {cluster.canonical_title || cluster.cluster_id}
                       </Link>
+                      {cluster.package === 'gov' && (
+                        <p className="mt-0.5 text-xs text-gray-500">
+                          {cluster.gov_document_numbers.join(', ')} · {cluster.member_count} cụm tin kèm
+                        </p>
+                      )}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2">
                       <StatusBadge label={cluster.status ?? '—'} tone="gray" />

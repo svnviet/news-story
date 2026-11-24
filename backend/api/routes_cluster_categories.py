@@ -17,9 +17,9 @@ def create_cluster_categories_router(db) -> APIRouter:
         return MongoJSONResponse(service.list_categories())
 
     @router.get("/story-intelligence/cluster-categories/{category_id}/clusters")
-    def list_category_clusters(category_id: str, page: int = 1):
+    def list_category_clusters(category_id: str, page: int = 1, package: str | None = None):
         try:
-            return MongoJSONResponse(service.list_clusters(category_id, page=page))
+            return MongoJSONResponse(service.list_clusters(category_id, page=page, package=package))
         except ClusterCategoryNotFound:
             raise HTTPException(404, "Cluster category not found")
 

@@ -562,7 +562,15 @@ export interface CategoryClusterRow {
   trend: { score?: number; level?: string }
   last_activity_at: string | null
   assigned_at: string | null
+  package: ClusterPackage
+  gov_document_numbers: string[]
+  member_count: number
 }
+
+// Where a cluster in an editorial category comes from: gov = rooted in a
+// government document (news only attached), group = older news group per
+// document, rss = one news cluster filed by topic, manual = assigned by hand.
+export type ClusterPackage = 'gov' | 'group' | 'rss' | 'manual'
 
 export interface CategoryClustersResponse {
   category: { category_id: string; name: string }
@@ -570,6 +578,7 @@ export interface CategoryClustersResponse {
   page: number
   total_pages: number
   total: number
+  packages: Record<ClusterPackage, number>
 }
 
 export interface DashboardStats {

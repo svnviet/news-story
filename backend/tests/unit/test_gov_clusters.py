@@ -200,3 +200,40 @@ def test_story_pipeline_worker_runs_the_gov_stage_only_when_enabled():
     assert "gov" not in StoryPipelineWorker(db).process_queued_jobs(limit=5)
     processed = StoryPipelineWorker(db, gov_clusters=True).process_queued_jobs(limit=5)
     assert processed["gov"]["completed"] == 1
+
+
+GARBLED = "xcfursAncNEANr/dc coNc uda Hop UyNqIA QiyHn dMs " * 40
+
+
+def test_garbled_pdf_text_is_not_quoted_as_facts():
+    db = mongomock.MongoClient().db
+    seed(db, text=GARBLED, with_news=False)
+    result = service(db).run()
+    # only the header facts could be built from the document: wait for readable text or news
+    assert result["waiting"] == 1 and db.story_clusters.count_documents({"origin": "gov"}) == 0
+
+
+def test_garbled_text_with_news_builds_from_header_and_news_facts_only():
+    db = mongomock.MongoClient().db
+    seed(db, text=GARBLED)
+    service(db).run()
+    sheet = db.fact_sheets.find_one({"cluster_id": {"$regex": "^gov-"}})
+    sentences = [f["sentence"] for f in sheet["confirmed_facts"] + sheet["single_source_facts"]]
+    assert not any("xcfurs" in s for s in sentences)
+    assert any("trợ cấp" in s for s in sentences)
+
+
+def test_news_facts_are_capped_so_the_document_stays_the_root():
+    from policy.gov_clusters import MAX_NEWS_FACTS
+
+    db = mongomock.MongoClient().db
+    seed(db)
+    sheet = db.fact_sheets.find_one({"cluster_id": "news-1"})
+    db.fact_sheets.update_one({"_id": sheet["_id"]}, {"$set": {"confirmed_facts": [
+        {"fact_id": f"f{i}", "sentence": f"Câu tin số {i} nói về một nội dung hoàn toàn khác biệt {i * 7919}.",
+         "status": "confirmed", "citation_source_item_ids": ["a1"], "independent_source_count": 2,
+         "priority": {"score": 0.5, "level": "important", "reasons": []}} for i in range(30)]}})
+    service(db).run()
+    out = db.fact_sheets.find_one({"cluster_id": {"$regex": "^gov-"}})
+    news = [f for f in out["confirmed_facts"] + out["single_source_facts"] if f.get("basis") == "news"]
+    assert 0 < len(news) <= MAX_NEWS_FACTS
