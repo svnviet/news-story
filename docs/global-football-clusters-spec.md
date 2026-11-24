@@ -97,6 +97,33 @@ Nối khi có ≥ 2 khóa thực thể chung, cùng loại sự kiện, ngày tr
 **Tùy chọn nâng cấp, chỉ làm sau khi có số đo:** thêm embedding đa ngôn ngữ (họ `paraphrase-multilingual-MiniLM` hoặc LaBSE) để nối tiêu đề cùng nghĩa khác ngôn ngữ. Cái giá: thêm phụ thuộc nặng (PyTorch hoặc ONNX, hàng trăm MB), suy luận CPU cho khoảng vài nghìn tiêu đề mỗi ngày, và một mô hình cần tải về. Chỉ bật nếu độ phủ của gom bằng chữ ký sự kiện không đạt.
 
 **Điều kiện đủ để làm video:** ≥ 2 nguồn độc lập và ≥ 2 fact xác nhận được (sau khi `translator` gộp). Cluster 1 nguồn tạo ra nhưng ở `waiting`. `cluster_id` = `fb-` + sha1 của khóa sự kiện ổn định (loại sự kiện + thực thể chính + ngày), để chạy lại không sinh trùng.
+### 5.1 Phương án trích thực thể (bước B)
+
+Thuần quy tắc, không LLM, không mô hình tải về; chạy trên CPU (khoảng 2.000 bài dưới 10 giây). Đầu ra mỗi bài: `entities[{key, type, confidence, mentions}]`, `numbers[]`, `event_type`.
+
+**Đo thử trên 1.974 bài thật (24/11/2026)** để biết điểm xuất phát:
+- Cụm viết hoa trong tiêu đề xuất hiện ở ≥ 3 nguồn và ≥ 2 ngôn ngữ: **156 ứng viên**. Tên riêng giống nhau giữa các ngôn ngữ (Real Madrid ở 13 nguồn/5 ngôn ngữ, Liverpool 14 nguồn/7 ngôn ngữ, Pochettino 12 nguồn/5 ngôn ngữ).
+- Chỉ bằng danh sách tự dò đó, **75%** bài có ≥ 1 thực thể và **51%** có ≥ 2 (tính trên tiêu đề và 600 ký tự đầu).
+- Nhiễu thấy ngay trong danh sách: `serie`, `ligue`, `champions` (mảnh tên giải), `como`, `varela` (từ thường hoặc tên chung), và các alias của cùng một đội (`man utd`/`manchester united`, `juve`/`juventus`, `barca`/`barcelona`, `madrid`/`real madrid`). Tự dò không dùng thẳng được, cần bảng chuẩn.
+
+**Bốn lớp**
+
+1. **Chuẩn hóa:** giải mã HTML, NFC, tạo khóa bỏ dấu và hoa thường; ngôn ngữ lấy từ trường `language` của crawler.
+2. **Bảng thực thể (`football/aliases.yaml`):**
+   - *Hạt giống biên tập:* khoảng 150 CLB (5 giải lớn + vài giải khác), đội tuyển, ~25 giải đấu, mỗi mục một khóa chuẩn và danh sách alias. Tôi soạn, bạn duyệt.
+   - *Dò tự động làm hàng đợi, không tự nhận:* các cụm như 156 ứng viên trên được đưa vào danh sách chờ duyệt kèm số nguồn và ngôn ngữ; chỉ vào bảng khi người duyệt.
+   - *Người (cầu thủ, HLV):* không có hạt giống. Nhận diện bằng cụm viết hoa 1–3 từ không trùng đội hay giải; gom theo họ bỏ dấu; họ trùng nhau thì phân biệt bằng đội cùng xuất hiện trong bài. Không phân giải được thì khóa `person:<họ>` với độ tin cậy thấp.
+3. **Khớp và phân giải mơ hồ:**
+   - Khớp cụm dài nhất trước (`Champions League` thắng `Champions`); cụm một từ chung chung chỉ nhận khi viết hoa và không đứng đầu câu (xử lý `como` trong es/it/pt).
+   - `Madrid` mơ hồ giữa Real và Atlético: xét đội cùng xuất hiện, không rõ thì gán Real Madrid với cờ `ambiguous` và trọng số thấp khi gom.
+4. **Thực thể số và loại sự kiện:**
+   - Tỷ số `2-1`, phí (`£50m`, `50 millones`, `50 milioni`, `50 Mio.`, `50 miljoen`, `50 milhões`), tuổi, số năm hợp đồng, ngày → dạng chuẩn (`score:2-1`, `fee:50000000:EUR`). Tỷ số chỉ nhận khi nằm cạnh hai đội trong cùng câu, để không nhầm với ngày hay số trang.
+   - Loại sự kiện: từ điển khoảng 10 từ khóa mỗi loại mỗi ngôn ngữ (chuyển nhượng, kết quả, chấn thương, HLV, kỷ luật, xem trước trận), tiêu đề tính gấp 3 so với đoạn đầu.
+
+**Số đo đầu vào cho bước này (đo trên cùng 1.974 bài):** có mẫu tỷ số ở 1.062 bài (54%, còn nhiễu ngày tháng), phí ở 279 bài (14%), tuổi ở 325 bài (16%). Tiếng Tây Ban Nha và Ý có nhiều mẫu số nhất; tiếng Hà Lan và Bồ Đào Nha ít dữ liệu.
+
+**Mục tiêu nghiệm thu của bước B** (đo bằng chạy khô, không ghi Mongo): ≥ 80% bài có ≥ 1 thực thể và ≥ 55% có ≥ 2 sau khi có bảng hạt giống; duyệt tay 100 bài, **độ chính xác CLB và giải ≥ 95%**, độ chính xác người ≥ 85%; ghi lại các alias bị thiếu để bổ sung bảng.
+
 ## 6. Fact giữ nguyên ngôn ngữ gốc (bước D)
 
 story trích **câu gốc**, không dịch, không viết lại. Bộ trích riêng cho bóng đá, không dùng `local_fact_extractor` tiếng Việt:
@@ -105,6 +132,23 @@ story trích **câu gốc**, không dịch, không viết lại. Bộ trích ri�
 - Mỗi fact mang: `original_sentence`, `original_language`, `source_id`, `url`, `published_at`, `entities` (khóa), `numbers` (đã chuẩn hóa), `event_type`.
 - story **gợi ý** nhóm fact có thể trùng nhau (`merge_hints`: cùng tỷ số, cùng phí, cùng ngày và cùng thực thể) nhưng **không quyết định gộp**. Việc gộp thuộc `translator`, vì gộp đúng cần hiểu nghĩa sau dịch.
 - Mỗi fact có `status` ban đầu `single_source`; số nguồn độc lập tính theo `source_id` khác nhau trong `merge_hints`. Trạng thái `confirmed` chỉ được cấp sau khi `translator` trả về và story kiểm tra.
+### 6.1 Phương án trích fact đa ngôn ngữ (bước D)
+
+Tất cả trên câu gốc, bằng đặc trưng không phụ thuộc ngôn ngữ.
+
+1. **Tách câu** theo từng ngôn ngữ (`. ! ?`, có bảo vệ số thập phân, chữ viết tắt, `¿ ¡` của tiếng Tây Ban Nha, câu trích dẫn trực tiếp). Bỏ phần boilerplate theo danh sách từng nguồn ("Suscríbete", "Leggi anche", "Read more", "Abonnez-vous").
+2. **Chấm điểm câu ứng viên** (cộng dồn): chứa thực thể chính của cluster (+2); có số đúng loại sự kiện, ví dụ tỷ số cho trận, phí cho chuyển nhượng (+2); có từ khóa sự kiện (+1); nằm ở đoạn đầu (+1); dài 8–45 từ; loại câu hỏi, câu quảng cáo. Số đo hiện tại: chỉ khoảng 9% câu (779/7.818 câu trong mẫu 400 bài) vừa có số vừa có tên riêng, nên bước chọn phải chặt, không lấy đại trà.
+3. **Chọn tối đa 3 câu mỗi bài và 30 fact mỗi cluster**, loại câu gần trùng trong cùng ngôn ngữ (Jaccard trên token bỏ dấu).
+4. **Gắn loại fact và mức chắc chắn:**
+   - Trận đấu: `score`, `scorer` (cầu thủ, phút), `result_context`.
+   - Chuyển nhượng: `player`, `from_to`, `fee`, `contract`, kèm **`status_hint`** suy từ từ khóa đa ngôn ngữ: `official` (`official`, `ufficiale`, `oficial`, `officiel`, `offiziell`), `reported` (`reportedly`, `según`, `secondo`, `selon`), `rumour` (`linked with`, `rumores`, `voci`). Đây là trường quan trọng nhất để không biến tin đồn thành sự thật trên video.
+   - Phát biểu trực tiếp: `statement` có người nói (thực thể người) và câu trích.
+5. **Fact có cấu trúc:** `{fact_id, fact_type, original_sentence, original_language, source_id, url, published_at, entities[], numbers[], status_hint, score}`.
+6. **`merge_hints`:** nhóm các fact cùng `(event_type, tập thực thể con, số chuẩn hóa)` xuyên ngôn ngữ (ví dụ ba câu cùng tỷ số 2-1 giữa hai đội) thành một nhóm; đếm số `source_id` khác nhau trong nhóm. story chỉ gợi ý; `translator` quyết gộp.
+7. **Đóng gói** thành fact sheet nháp `language: "multi"`, `basis: "foreign_press"`, rồi giao theo hợp đồng ở mục 7.
+
+**Nghiệm thu bước D:** trung vị ≥ 8 fact mỗi cluster đủ điều kiện; ≥ 90% fact trong mẫu 100 câu là câu thông tin đúng (không phải quảng cáo hay câu rỗng); mọi fact chuyển nhượng có `status_hint`; kiểm tra tay 20 nhóm `merge_hints` thấy tối thiểu 90% thật sự cùng nội dung.
+
 ## 7. Hợp đồng giao nhận với `translator`
 
 **Giao (story → translator)**, theo mẫu client composition của vimo (idempotency, poll hoặc webhook):
@@ -193,7 +237,7 @@ Collection mới: `football_articles`, `football_entities` (alias), `football_cl
 
 ## 13. Lộ trình
 
-1. Bảng alias + gom hai tầng + chạy khô trên dữ liệu thật, báo cáo số liệu mục 12. Chưa ghi Mongo, chưa giao `translator`.
-2. Trích fact gốc + đóng gói giao + bộ kiểm tra nhận kết quả; chạy với 10 cluster cùng `translator` thử nghiệm.
+1. Trích thực thể (mục 5.1) + gom hai tầng + chạy khô trên dữ liệu thật, báo cáo số liệu mục 12. Chưa ghi Mongo, chưa giao `translator`.
+2. Trích fact gốc (mục 6.1) + đóng gói giao + bộ kiểm tra nhận kết quả; chạy với 10 cluster cùng `translator` thử nghiệm.
 3. Worker bền + stage trong pipeline + cờ `FOOTBALL_CLUSTERS_ENABLED` (mặc định tắt).
 4. Lịch đăng cho kênh bóng đá, bật có duyệt tay.
