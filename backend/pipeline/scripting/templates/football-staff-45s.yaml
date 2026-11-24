@@ -1,0 +1,61 @@
+template_id: football-staff-45s
+name: "Bóng đá quốc tế: chấn thương, nhân sự, kỷ luật 40-50 giây"
+format: youtube_short
+# 40-50s short, hard length contract like short-news-45s (`enforce: true`).
+# Football clusters arrive with a Vietnamese fact sheet whose facts were
+# translated from foreign-language press (docs/global-football-clusters-spec.md);
+# the fact sheet's event.category_id is deliberately not "the-thao" so the
+# generic the-thao overlay does not overwrite the instructions below.
+# Format rules: docs/football-news-script-format.md.
+duration:
+  mode: content_adaptive
+  preferred_seconds: 45
+  min_seconds: 40
+  max_seconds: 50
+  enforce: true
+article_type: breaking_news
+sections:
+  hook:
+    required: true
+    max_items: 1
+    instruction: >
+      Nêu ngay người liên quan và tình trạng, tối đa khoảng 10 từ, ví dụ chấn thương nặng hay nhẹ, bị sa thải, bị treo giò. Không chào hỏi.
+  main_event:
+    required: true
+    max_items: 1
+    instruction: >
+      Nêu rõ ai, chuyện gì, ở đội nào và hậu quả trước mắt (vắng mặt trận nào) trong một câu tối đa khoảng 22 từ.
+      Tên cầu thủ, HLV giữ đúng chính tả gốc; tên CLB theo cách gọi quen thuộc
+      của người Việt (Man City, Bayern Munich, Real Madrid). Đọc số gọn: tỷ số
+      "ba không", phí "bảy mươi triệu euro". Không dịch sát câu của báo nước
+      ngoài, viết lại bằng lời mới và giữ đúng sự kiện, con số, tên.
+  key_details:
+    required: true
+    max_items: 4
+    instruction: >
+      Nguyên nhân, mức độ, thời gian vắng mặt dự kiến, ai thay thế, và lời của HLV hoặc đội ngũ y tế kèm tên người nói. Mỗi câu tối đa khoảng 18 từ. Phân biệt rõ điều đã xác nhận với dự đoán.
+  explanation:
+    required: false
+    max_items: 3
+    instruction: >
+      Nêu ảnh hưởng đến đội: trận sắp tới, vị trí thiếu người, lựa chọn thay thế.
+  timeline:
+    required: false
+    max_items: 3
+    instruction: >
+      Chỉ dùng khi có ít nhất hai mốc, ví dụ chấn thương trong trận, kết quả chụp MRI, trận dự kiến trở lại.
+  conflicting_information:
+    required: false
+    max_items: 2
+    instruction: >
+      Nếu các nguồn nêu mức độ hoặc thời gian khác nhau thì nêu cả hai, không chọn.
+  unknown:
+    required: false
+    max_items: 2
+    instruction: >
+      Nêu rõ điều chưa biết, ví dụ cần thêm xét nghiệm, chưa rõ có kịp trận kế tiếp không.
+  closing:
+    required: false
+    max_items: 1
+    instruction: >
+      Một câu ngắn, tối đa khoảng 15 từ, kết bằng mốc cụ thể tiếp theo, ví dụ trận gần nhất. Không dùng câu chung chung.

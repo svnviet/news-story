@@ -1,0 +1,61 @@
+template_id: football-transfer-45s
+name: "Bóng đá quốc tế: chuyển nhượng 40-50 giây"
+format: youtube_short
+# 40-50s short, hard length contract like short-news-45s (`enforce: true`).
+# Football clusters arrive with a Vietnamese fact sheet whose facts were
+# translated from foreign-language press (docs/global-football-clusters-spec.md);
+# the fact sheet's event.category_id is deliberately not "the-thao" so the
+# generic the-thao overlay does not overwrite the instructions below.
+# Format rules: docs/football-news-script-format.md.
+duration:
+  mode: content_adaptive
+  preferred_seconds: 45
+  min_seconds: 40
+  max_seconds: 50
+  enforce: true
+article_type: breaking_news
+sections:
+  hook:
+    required: true
+    max_items: 1
+    instruction: >
+      Nêu ngay tên cầu thủ, đội và mức độ chắc chắn của tin, tối đa khoảng 10 từ. Nếu chỉ là tin đồn thì chữ "tin đồn" hoặc "theo" phải xuất hiện ngay trong câu mở. Không chào hỏi.
+  main_event:
+    required: true
+    max_items: 1
+    instruction: >
+      Nêu rõ ai chuyển đến đâu và tình trạng: đã chính thức, đã đồng ý, hay chỉ là tin đồn, trong một câu tối đa khoảng 22 từ. Giữ đúng mức độ chắc chắn của nguồn, không nâng tin đồn thành sự thật.
+      Tên cầu thủ, HLV giữ đúng chính tả gốc; tên CLB theo cách gọi quen thuộc
+      của người Việt (Man City, Bayern Munich, Real Madrid). Đọc số gọn: tỷ số
+      "ba không", phí "bảy mươi triệu euro". Không dịch sát câu của báo nước
+      ngoài, viết lại bằng lời mới và giữ đúng sự kiện, con số, tên.
+  key_details:
+    required: true
+    max_items: 4
+    instruction: >
+      Phí chuyển nhượng, thời hạn hợp đồng, lương, điều khoản nếu có, và đội nào khác cũng quan tâm. Mỗi câu tối đa khoảng 18 từ và luôn nói rõ ai đưa ra thông tin ("theo Football365", "nhà báo David Ornstein cho biết"). Con số khác nhau giữa các nguồn thì nêu cả hai, không chọn một.
+  explanation:
+    required: false
+    max_items: 3
+    instruction: >
+      Nêu vì sao thương vụ có ý nghĩa: vị trí đội đang thiếu, phong độ cầu thủ, cạnh tranh trên thị trường. Phân biệt rõ nhận định của báo với sự kiện đã xảy ra.
+  timeline:
+    required: false
+    max_items: 3
+    instruction: >
+      Chỉ dùng khi có ít nhất hai mốc rõ ràng, ví dụ cuộc đàm phán và hạn chót kỳ chuyển nhượng.
+  conflicting_information:
+    required: false
+    max_items: 2
+    instruction: >
+      Nếu các nguồn mâu thuẫn (một bên nói đã đồng ý, bên kia phủ nhận) thì nêu cả hai, không tự chọn.
+  unknown:
+    required: false
+    max_items: 2
+    instruction: >
+      Nêu điều chưa được xác nhận: chưa có thông báo chính thức, chưa rõ phí, chưa rõ đội nào thắng cuộc đua.
+  closing:
+    required: false
+    max_items: 1
+    instruction: >
+      Một câu ngắn, tối đa khoảng 15 từ, kết bằng mốc cụ thể tiếp theo, ví dụ kỳ chuyển nhượng mùa đông mở cửa. Không hứa sẽ cập nhật.

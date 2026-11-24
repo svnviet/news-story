@@ -212,7 +212,7 @@ Collection mới: `football_articles`, `football_entities` (alias), `football_cl
 - Thêm một lịch tự động cho kênh bóng đá, mỗi slot đặt `cluster_category_id: "football"` (cơ chế đã có sẵn trong `selector.py` và `routes_auto_publish.py`).
 - **Ảnh:** cluster bóng đá không có ảnh. Giống cluster gov, bỏ điều kiện số ảnh cho `origin == "football"` và để vimo-ai tự tìm ảnh. **Không dùng lại ảnh từ bài gốc** nếu chưa có giấy phép.
 - Độc quyền nhãn: slot của kênh khác loại cluster có nhãn `football` để không bị lấy mất (như đề xuất với `chinh-sach`).
-- Template script đang soạn cho tin tiếng Việt; thêm template ngắn cho bóng đá (tỷ số, bối cảnh, điểm đáng chú ý) và nhãn nguồn.
+- Kịch bản: ba template theo loại tin (kết quả trận, chuyển nhượng, chấn thương và nhân sự), đã cài trong `backend/pipeline/scripting/templates/football-*.yaml`; quy tắc và ví dụ ở `docs/football-news-script-format.md`.
 
 ## 10. Rủi ro, pháp lý, quan sát
 
