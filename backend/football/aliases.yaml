@@ -3,10 +3,12 @@
 # word boundaries, longest first) and `weak` aliases: words that are also
 # common words or ambiguous. A weak alias only counts when it is capitalised
 # in the text and carries half the weight of a strong one.
+# Vietnamese nicknames (Pháo thủ, Quỷ đỏ, ...) let the same table match the
+# Vietnamese sports RSS clusters that get attached to a football cluster.
 # Reviewed by a person; the auto-discovered candidates are only a queue.
 teams:
   # Premier League
-  arsenal: {name: Arsenal, aliases: [Arsenal, Gunners]}
+  arsenal: {name: Arsenal, aliases: [Arsenal, Gunners, Pháo thủ]}
   aston-villa: {name: Aston Villa, aliases: [Aston Villa]}
   bournemouth: {name: Bournemouth, aliases: [Bournemouth]}
   brentford: {name: Brentford, aliases: [Brentford]}
@@ -18,18 +20,18 @@ teams:
   fulham: {name: Fulham, aliases: [Fulham]}
   leeds: {name: Leeds, aliases: [Leeds United, Leeds]}
   liverpool: {name: Liverpool, aliases: [Liverpool, Reds]}
-  man-city: {name: Man City, aliases: [Manchester City, Man City, Manchester Citizens]}
-  man-utd: {name: Man Utd, aliases: [Manchester United, Man Utd, Man United, Manchester Utd, Red Devils], weak: [United]}
+  man-city: {name: Man City, aliases: [Manchester City, Man City, Manchester Citizens, Man xanh]}
+  man-utd: {name: Man Utd, aliases: [Manchester United, Man Utd, Man United, Manchester Utd, Red Devils, Quỷ đỏ], weak: [United, MU]}
   newcastle: {name: Newcastle, aliases: [Newcastle United, Newcastle]}
   nottingham-forest: {name: Nottingham Forest, aliases: [Nottingham Forest, Nott'm Forest]}
   sunderland: {name: Sunderland, aliases: [Sunderland]}
-  tottenham: {name: Tottenham, aliases: [Tottenham Hotspur, Tottenham, Spurs]}
+  tottenham: {name: Tottenham, aliases: [Tottenham Hotspur, Tottenham, Spurs, Gà trống]}
   west-ham: {name: West Ham, aliases: [West Ham United, West Ham]}
   wolves: {name: Wolves, aliases: [Wolverhampton Wanderers, Wolverhampton, Wolves]}
   # La Liga
-  real-madrid: {name: Real Madrid, aliases: [Real Madrid, Real Madrid CF, Merengues], weak: [Madrid]}
+  real-madrid: {name: Real Madrid, aliases: [Real Madrid, Real Madrid CF, Merengues, Kền kền trắng], weak: [Madrid]}
   barcelona: {name: Barcelona, aliases: [FC Barcelona, Barcelona, Barca, Barça, Blaugrana]}
-  atletico: {name: Atlético Madrid, aliases: [Atletico Madrid, Atlético de Madrid, Atletico de Madrid, Atletico, Atleti, Colchoneros]}
+  atletico: {name: Atlético Madrid, aliases: [Atletico Madrid, Atlético de Madrid, Atletico de Madrid, Atletico, Atleti, Colchoneros, Atletico Madrid]}
   sevilla: {name: Sevilla, aliases: [Sevilla, Siviglia, Séville, Sevilha]}
   betis: {name: Real Betis, aliases: [Real Betis, Betis]}
   real-sociedad: {name: Real Sociedad, aliases: [Real Sociedad]}
@@ -50,7 +52,7 @@ teams:
   # Serie A
   inter: {name: Inter, aliases: [Inter Milan, Internazionale, FC Internazionale, Inter, Nerazzurri]}
   milan: {name: Milan, aliases: [AC Milan, Milan, Rossoneri]}
-  juventus: {name: Juventus, aliases: [Juventus, Juve, Bianconeri]}
+  juventus: {name: Juventus, aliases: [Juventus, Juve, Bianconeri, Lão bà]}
   napoli: {name: Napoli, aliases: [Napoli, Naples, Nápoles, Neapel]}
   roma: {name: Roma, aliases: [AS Roma, Roma, Giallorossi]}
   lazio: {name: Lazio, aliases: [Lazio, SS Lazio]}
@@ -70,7 +72,7 @@ teams:
   monza: {name: Monza, aliases: [Monza, AC Monza]}
   como: {name: Como, aliases: [], weak: [Como]}
   # Bundesliga
-  bayern: {name: Bayern Munich, aliases: [Bayern Munich, Bayern München, Bayern Munchen, Bayern, Baviera, Bavière, Bayern de Munique, Bayern Monaco]}
+  bayern: {name: Bayern Munich, aliases: [Bayern Munich, Bayern München, Bayern Munchen, Bayern, Baviera, Bavière, Bayern de Munique, Bayern Monaco, Hùm xám]}
   dortmund: {name: Dortmund, aliases: [Borussia Dortmund, Dortmund, BVB]}
   leverkusen: {name: Leverkusen, aliases: [Bayer Leverkusen, Leverkusen]}
   leipzig: {name: RB Leipzig, aliases: [RB Leipzig, Leipzig, Lipsia]}

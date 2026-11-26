@@ -5,7 +5,7 @@ Trạng thái: **bản nháp để duyệt**. Chưa có mã cho phần pipeline.
 ## 1. Mục tiêu
 
 - Từ báo bóng đá nước ngoài do crawler thu thập (`football_*` trong Mongo), story tạo cluster tin và fact giữ ngôn ngữ gốc; một dịch vụ khác dịch và gộp thành fact sheet **tiếng Việt**, rồi đi qua đường sinh video hiện có (script planner → StoryPlan `vi-VN` → vimo-ai → YouTube).
-- Mọi cluster nằm ở trang `/news-story/cluster-categories/football`, phân biệt bằng package `football` (`cluster_category_map.assigned_by = "football-cluster"`).
+- Mọi cluster nằm ở trang `/news-story/cluster-categories/football` (nhãn "Bóng đá", đứng cạnh "Chính sách" trên Dashboard; cả hai do pipeline điền, không gán tay), phân biệt bằng package `football` (`cluster_category_map.assigned_by = "football-cluster"`).
 - Nguyên tắc như gov: **chạy trong StoryPipelineWorker như một stage riêng, không sửa pipeline tiếng Việt hiện có**, bền (job, lease, retry), idempotent.
 
 Không làm trong story: dịch (thuộc dịch vụ khác), dịch toàn văn bài, tự động đăng không kiểm duyệt ở giai đoạn đầu, bình luận/dự đoán kết quả, ảnh lấy từ bài gốc.
@@ -123,6 +123,25 @@ Thuần quy tắc, không LLM, không mô hình tải về; chạy trên CPU (kh
 **Số đo đầu vào cho bước này (đo trên cùng 1.974 bài):** có mẫu tỷ số ở 1.062 bài (54%, còn nhiễu ngày tháng), phí ở 279 bài (14%), tuổi ở 325 bài (16%). Tiếng Tây Ban Nha và Ý có nhiều mẫu số nhất; tiếng Hà Lan và Bồ Đào Nha ít dữ liệu.
 
 **Mục tiêu nghiệm thu của bước B** (đo bằng chạy khô, không ghi Mongo): ≥ 80% bài có ≥ 1 thực thể và ≥ 55% có ≥ 2 sau khi có bảng hạt giống; duyệt tay 100 bài, **độ chính xác CLB và giải ≥ 95%**, độ chính xác người ≥ 85%; ghi lại các alias bị thiếu để bổ sung bảng.
+
+### 5.2 Ghép thêm RSS (cluster tin thể thao tiếng Việt) vào cluster bóng đá
+
+Cluster bóng đá (gốc là báo nước ngoài) được **ghép thêm** các cluster RSS thể thao tiếng Việt đã có trong story, giống cách cluster gov ghép RSS: RSS là thông tin bổ sung, không phải gốc. Việc ghép tiếng Việt có lợi ở ba điểm: có sẵn fact tiếng Việt đã trích, có sẵn ảnh (cluster RSS có ảnh, cluster bóng đá thì không), và cho thấy cùng câu chuyện trên báo trong nước.
+
+**Cách ghép (không cần dịch):** chạy cùng bộ trích thực thể trên `canonical_title` của cluster RSS `category_id = "the-thao"`; bảng alias có thêm biệt danh tiếng Việt (Pháo thủ, Quỷ đỏ, Man xanh, Lão bà, Kền kền trắng, Gà trống, Hùm xám, MU). Một cluster RSS được ghép vào cluster bóng đá khi:
+- chung ít nhất một đội trong lõi của cluster bóng đá (đội xuất hiện ở ≥ 1/3 số bài trong tiêu đề);
+- thời gian hoạt động nằm trong [đầu cluster − 24 giờ, cuối cluster + 48 giờ];
+- nếu cluster bóng đá có hai đội (một trận), RSS phải khớp ít nhất một đội và loại `preview`, `result` tương thích;
+- xếp hạng theo số thực thể chung và độ gần thời gian, giữ tối đa 10 cluster RSS mỗi cluster bóng đá.
+Mỗi liên kết ghi `reason_codes` để kiểm tra.
+
+**Đo thử (chỉ đọc, 20–27/11/2026):**
+- 1.316 cluster RSS thể thao tiếng Việt, nhưng chỉ **242 (18%)** có ít nhất một đội trong tiêu đề, 110 có hai đội. Phần còn lại là thể thao khác, V-League, hoặc đội chưa có alias.
+- 163 nhóm bóng đá có ≥ 3 bài và ≥ 2 nguồn; **98 trong 147 nhóm có đội lõi (67%) có ít nhất 1 cluster RSS ứng viên**, 74 nhóm có ≥ 3.
+- Ví dụ khớp tốt: nhóm Real Madrid–PSV khớp "Mourinho ra tay, Real Madrid vùi dập PSV 5-1"; nhóm Barcelona–Villarreal khớp "Barcelona thắng to ở Champions League".
+- Vấn đề: các đội lớn khớp quá nhiều (Liverpool–Man Utd có 71 ứng viên). Cần xếp hạng và giới hạn 10, và bắt buộc có ít nhất một thực thể thứ hai (người hoặc đội đối thủ) cho trận lớn. Hầu hết cluster RSS chỉ có 1 bài (`article_count = 1`), nên tuyến này bổ sung góc nhìn chứ không thay cho fact gốc.
+
+**Dùng thế nào:** cluster RSS ghép vào nằm trong `member_cluster_ids` (như cluster gov), nên bộ chọn ảnh hiện có (`image_owners`) dùng được ảnh của chúng, và fact tiếng Việt của chúng nằm ở nhánh thông tin thêm với `basis: "news"`, tối đa 10 fact. Fact gốc từ báo nước ngoài vẫn là phần chính.
 
 ## 6. Fact giữ nguyên ngôn ngữ gốc (bước D)
 
