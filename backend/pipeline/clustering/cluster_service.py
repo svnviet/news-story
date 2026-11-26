@@ -17,6 +17,10 @@ from settings.config import (
     CLUSTER_COHESION_THRESHOLD,
     CLUSTER_INACTIVITY_HOURS,
     CLUSTER_SIZE_RAMP_INITIAL_STEP,
+    FACT_BAR_MARGIN,
+    FACT_BAR_MAX,
+    FACT_BAR_START_COUNT,
+    FACT_CORE_MIN_MEMBERS,
     CLUSTER_SIZE_RAMP_MAX,
     CLUSTER_SIZE_RAMP_START_COUNT,
     CLUSTER_SIZE_RAMP_STEP,
@@ -445,7 +449,42 @@ class ClusterService:
         bump = CLUSTER_SIZE_RAMP_INITIAL_STEP + CLUSTER_SIZE_RAMP_STEP * steps_beyond_start
         return min(AUTO_MERGE_THRESHOLD + bump, CLUSTER_SIZE_RAMP_MAX)
 
+    @staticmethod
+    def _fact_bar(member_count: int, merge_threshold: float) -> float:
+        """The score a member's best partner needs for its facts to count."""
+        if member_count < FACT_BAR_START_COUNT:
+            return merge_threshold
+        return min(merge_threshold + FACT_BAR_MARGIN, max(FACT_BAR_MAX, merge_threshold))
+
+    @staticmethod
+    def select_fact_members(best: dict, member_count: int, merge_threshold: float) -> tuple[list, float, bool]:
+        """(ids whose facts are switched off, the bar used, whether a core is left).
+
+        Tries the raised fact bar first; if that leaves fewer than
+        FACT_CORE_MIN_MEMBERS enabled it falls back to the plain merge bar, so a
+        raised bar never empties a cluster the merge bar would keep. A cluster
+        under FACT_CORE_MIN_MEMBERS + 1 members only needs two members that
+        support each other; a single article is its own core."""
+        if member_count <= 1:
+            return [], merge_threshold, True
+        small = member_count < FACT_CORE_MIN_MEMBERS + 1
+        needed = 2 if small else FACT_CORE_MIN_MEMBERS
+        bars = (merge_threshold,) if small else (ClusterService._fact_bar(member_count, merge_threshold), merge_threshold)
+        for bar in bars:
+            disabled = [member_id for member_id, score in best.items() if score < bar]
+            if member_count - len(disabled) >= needed:
+                return disabled, bar, True
+        disabled = [member_id for member_id, score in best.items() if score < merge_threshold]
+        return disabled, merge_threshold, False
+
     def evaluate_cluster(self, cluster_id: str) -> dict:
+        """Diagnostics for a cluster plus which members may contribute facts.
+
+        `reason_codes` still say what looks weak (LOW_AVERAGE_COHESION,
+        UNSUPPORTED_CLUSTER_MEMBERS) but nothing is blocked any more:
+        `review_required` is always False. A member without a close partner is
+        listed in `fact_disabled_source_item_ids` instead, and
+        `fact_core_ok` says whether enough members are left to write facts."""
         members = self.memberships.list_for_cluster(cluster_id, include_items=True)
         if len(members) <= 1:
             return {
@@ -456,10 +495,13 @@ class ClusterService:
                 "average_pair_similarity": 1.0,
                 "minimum_pair_similarity": 1.0,
                 "unsupported_source_item_ids": [],
+                "fact_disabled_source_item_ids": [],
+                "fact_core_ok": True,
                 "reason_codes": [],
             }
         enriched = {member["_id"]: self.enrich(member) for member in members}
         support = {member["_id"]: 0 for member in members}
+        best = {member["_id"]: 0.0 for member in members}
         pair_scores, contradictions = [], set()
         merge_threshold = self._size_scaled_merge_threshold(len(members))
         for index, left in enumerate(members):
@@ -469,6 +511,9 @@ class ClusterService:
                 )
                 pair_scores.append(result.score)
                 contradictions.update(result.contradictions)
+                if result.auto_merge_eligible:
+                    best[left["_id"]] = max(best[left["_id"]], result.score)
+                    best[right["_id"]] = max(best[right["_id"]], result.score)
                 if result.auto_merge_eligible and result.score >= merge_threshold:
                     support[left["_id"]] += 1
                     support[right["_id"]] += 1
@@ -483,14 +528,18 @@ class ClusterService:
             reasons.append("LOW_AVERAGE_COHESION")
         if unsupported:
             reasons.append("UNSUPPORTED_CLUSTER_MEMBERS")
+        disabled, fact_bar, core_ok = self.select_fact_members(best, len(members), merge_threshold)
         return {
             "passed": not reasons,
-            "review_required": bool(reasons),
+            "review_required": False,
             "member_count": len(members),
             "pair_count": len(pair_scores),
             "average_pair_similarity": round(average, 4),
             "minimum_pair_similarity": round(min(pair_scores), 4),
             "unsupported_source_item_ids": unsupported,
+            "fact_disabled_source_item_ids": [str(member_id) for member_id in disabled],
+            "fact_bar": round(fact_bar, 4),
+            "fact_core_ok": core_ok,
             "contradictions_observed": sorted(contradictions),
             "reason_codes": reasons,
         }

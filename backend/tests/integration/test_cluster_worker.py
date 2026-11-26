@@ -161,15 +161,16 @@ def test_verification_stops_low_cohesion_cluster_before_context():
 
     result = VerificationWorker(db).run(limit=1)
 
-    assert result["review_required"] == 1
+    # No review queue: the job completes, nothing is flagged, and a cluster
+    # whose members share no close partner simply has no fact core, so no fact
+    # sheet is requested for it and the auto-publisher skips it.
+    assert result["review_required"] == 0 and result["completed"] == 1
     assert (
         db.verification_jobs.find_one({"cluster_id": "bad-cluster"})["status"]
-        == "review_required"
+        == "completed"
     )
-    assert (
-        db.story_clusters.find_one({"cluster_id": "bad-cluster"})["clustering"][
-            "review_required"
-        ]
-        is True
-    )
+    clustering = db.story_clusters.find_one({"cluster_id": "bad-cluster"})["clustering"]
+    assert clustering["review_required"] is False
+    assert clustering["fact_core_ok"] is False
+    assert len(clustering["fact_disabled_source_item_ids"]) >= 1
     assert db.context_jobs.count_documents({}) == 0

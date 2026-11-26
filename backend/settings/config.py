@@ -53,6 +53,19 @@ CLUSTER_SIZE_RAMP_INITIAL_STEP = _float_env("SI_CLUSTER_SIZE_RAMP_INITIAL_STEP",
 CLUSTER_SIZE_RAMP_STEP = _float_env("SI_CLUSTER_SIZE_RAMP_STEP", 0.005)
 CLUSTER_SIZE_RAMP_MAX = _float_env("SI_CLUSTER_SIZE_RAMP_MAX", 0.70)
 
+# Fact eligibility of a cluster member (ClusterService.evaluate_cluster). The
+# bar above only decides who joins a cluster and is deliberately low; a member
+# whose best partner scores under the *fact* bar still belongs to the cluster
+# (nothing about merging changes) but contributes no facts to its fact sheet.
+# The fact bar is the size-scaled merge bar plus a margin once the cluster is
+# big enough to collect off-topic stragglers. No review queue: a straggler is
+# simply switched off for facts. A cluster whose enabled core is smaller than
+# FACT_CORE_MIN_MEMBERS has no usable facts and is not picked for video.
+FACT_BAR_MARGIN = _float_env("SI_FACT_BAR_MARGIN", 0.05)
+FACT_BAR_START_COUNT = _int_env("SI_FACT_BAR_START_COUNT", 6)
+FACT_BAR_MAX = _float_env("SI_FACT_BAR_MAX", 0.72)
+FACT_CORE_MIN_MEMBERS = _int_env("SI_FACT_CORE_MIN_MEMBERS", 3)
+
 # §6 candidate finding
 # Raised from 48h (2 days) to 14 days 2026-10-24: auto-close to "closed"
 # (CLUSTER_INACTIVITY_HOURS) essentially never fires in practice (almost

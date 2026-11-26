@@ -95,6 +95,9 @@ def find_eligible_cluster(
     query = {
         "status": {"$in": ["developing", "active"]},
         "clustering.review_required": {"$ne": True},
+        # verification found fewer than FACT_CORE_MIN_MEMBERS members that may
+        # contribute facts (e.g. a roundup of unrelated articles)
+        "clustering.fact_core_ok": {"$ne": False},
         "article_count": {"$gte": min_articles},
         # Already folded into a cluster group (pipeline/grouping/) for a
         # long-form video -- its own facts already went into that group's

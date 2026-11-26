@@ -202,6 +202,10 @@ export interface VerificationResult {
   average_pair_similarity: number | null
   minimum_pair_similarity: number | null
   unsupported_source_item_ids: string[]
+  // Members whose facts are switched off (they stay in the cluster); see ClusterService.evaluate_cluster.
+  fact_disabled_source_item_ids?: string[]
+  fact_core_ok?: boolean
+  fact_bar?: number
   contradictions_observed?: string[]
   reason_codes: string[]
 }
