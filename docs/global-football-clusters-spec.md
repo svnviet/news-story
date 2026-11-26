@@ -1,212 +1,171 @@
-# Spec: cluster bóng đá toàn cầu (nguồn nước ngoài) → video tiếng Việt
+# Spec: cluster bóng đá từ báo nước ngoài + RSS tiếng Việt → video tiếng Việt
 
-Trạng thái: **bản nháp để duyệt**. Chưa có mã cho phần pipeline. Đã có sẵn: trang `cluster-categories/football` (nhãn "Bóng đá") và package `football` trong danh sách.
+Trạng thái: **bản làm rõ, chờ duyệt trước khi viết mã pipeline.** Đã có: nhãn và trang `cluster-categories/football`, bảng alias + bộ trích thực thể + gom cluster chạy khô (`backend/football/`), ba template kịch bản (`docs/football-news-script-format.md`). Chưa có: stage pipeline, ghép RSS, giao dịch dịch vụ dịch.
 
-## 1. Mục tiêu
+Số liệu trong tài liệu đo ngày 24–27/11/2026 trên dữ liệu thật. Crawler đang nạp tồn (363 / 1.171 / 880 bài ngày 22 / 23 / 24/11), nên **số lượng mỗi ngày ổn định chưa biết**; các số dưới đây dùng để so tỷ lệ, không để dự báo sản lượng.
 
-- Từ báo bóng đá nước ngoài do crawler thu thập (`football_*` trong Mongo), story tạo cluster tin và fact giữ ngôn ngữ gốc; một dịch vụ khác dịch và gộp thành fact sheet **tiếng Việt**, rồi đi qua đường sinh video hiện có (script planner → StoryPlan `vi-VN` → vimo-ai → YouTube).
-- Mọi cluster nằm ở trang `/news-story/cluster-categories/football` (nhãn "Bóng đá", đứng cạnh "Chính sách" trên Dashboard; cả hai do pipeline điền, không gán tay), phân biệt bằng package `football` (`cluster_category_map.assigned_by = "football-cluster"`).
-- Nguyên tắc như gov: **chạy trong StoryPipelineWorker như một stage riêng, không sửa pipeline tiếng Việt hiện có**, bền (job, lease, retry), idempotent.
+## 1. Những điều đã chốt
 
-Không làm trong story: dịch (thuộc dịch vụ khác), dịch toàn văn bài, tự động đăng không kiểm duyệt ở giai đoạn đầu, bình luận/dự đoán kết quả, ảnh lấy từ bài gốc.
+1. Cluster nằm ở nhóm biên tập `football` (nhãn "Bóng đá"), trang `/news-story/cluster-categories/football`, đứng cạnh "Chính sách" trên Dashboard. Cả hai nhóm do pipeline điền, **không gán tay**.
+2. story tạo cluster và trích **fact giữ nguyên ngôn ngữ gốc**. story không dịch.
+3. **Dịch và gộp fact khác ngôn ngữ do một dịch vụ khác làm** (gọi là `translator`). story nhận lại fact tiếng Việt và kiểm tra.
+4. Cluster bóng đá được **ghép thêm RSS thể thao tiếng Việt** làm thông tin bổ sung (không phải gốc), giống cách cluster gov ghép RSS.
+5. Gốc của cluster là bài báo nước ngoài; RSS tiếng Việt chỉ thêm góc nhìn trong nước, ảnh và fact tiếng Việt.
 
-## 2. Dữ liệu hiện có (đo ngày 24/11/2026)
+## 2. Thông tin nguồn
 
-Tôi **không tìm thấy định danh `global_football`** trong mã hay Mongo. Spec hiểu đó là bộ dữ liệu của crawler bóng đá: các collection `football_sources`, `football_items`, `football_item_snapshots`, `football_sync_runs`, `football_crawl_queue` (cùng cấu trúc với `gov_*`). Nếu `global_football` là thứ khác, cần đính chính trước khi làm.
+Dữ liệu do crawler bóng đá ghi (story chỉ đọc): `football_sources`, `football_items`, `football_item_snapshots`, `football_sync_runs`, `football_crawl_queue`. Tôi không tìm thấy định danh `global_football` trong mã hay Mongo; spec hiểu đó là bộ dữ liệu này. Nếu khác, cần đính chính.
 
-| Chỉ số | Giá trị |
+| Mục | Giá trị đo được |
 |---|---|
-| Nguồn | 33 khai báo: 21 `active`, 8 `blocked`, 4 `no_feed` (tier 1: BBC Sport, Sky Sports, Guardian, ESPN, Marca, AS, L'Équipe, Gazzetta…; tier 2: Football365, Transfermarkt, Calciomercato…) |
-| Bài | 1.952, tất cả `item_type = article`, 1.785 có toàn văn |
-| **Ngôn ngữ** | **es 621, it 525, en 312, fr 280, de 78, pt 74, nl 62**: chỉ ~16% là tiếng Anh |
-| Độ dài toàn văn | trung vị 2.202 ký tự, p90 5.493 |
-| Ảnh | Không có trường ảnh; HTML thân bài chỉ có vài thẻ `<img>` |
-| Khối lượng | Đang nạp tồn: 17–21/11 là 6–59 bài/ngày, 22/11 là 362, 23/11 là 1.167. **Tốc độ ổn định chưa biết** |
-| Chất lượng | `summary` bị mã hóa HTML (`&amp;nbsp;`, `&quot;`), cần giải mã |
+| Nguồn | 33 khai báo: 21 `active`, 8 `blocked`, 4 `no_feed` (tier 1: BBC Sport, Sky Sports, Guardian, ESPN, Marca, AS, L'Équipe, Gazzetta…; tier 2: Football365, Transfermarkt, Calciomercato, Tuttomercatoweb…) |
+| Bài | 3.490 bài trong 10 ngày (19–26/11); toàn bộ `item_type = article`; khoảng 90% có toàn văn |
+| Ngôn ngữ | es, it, en, fr, de, pt, nl. Tiếng Anh chỉ khoảng 16%; Tây Ban Nha và Ý chiếm nhiều nhất |
+| Trường dùng được | `title`, `summary` (bị mã hóa HTML, cần giải mã), `language`, `source_id`, `tier`, `published_at`; snapshot: `text_content`, `content_html` |
+| Toàn văn | trung vị 2.202 ký tự, p90 5.493 |
+| Ảnh | Không có trường ảnh. Cluster bóng đá không có ảnh riêng; ảnh lấy từ RSS ghép vào hoặc vimo-ai tìm |
+| Loại sự kiện (bộ trích hiện tại) | `other` 68%, `staff` 14%, `transfer` 11%, `preview` 6%, `result` 1% |
+| RSS tiếng Việt | 1.316 cluster `category_id = "the-thao"` từ 20/11; chỉ 18% có tên đội trong tiêu đề |
 
-Hệ quả thiết kế: yêu cầu "gốc tiếng Anh" không đủ. Nếu chỉ dùng tiếng Anh thì mất ~84% dữ liệu, và các bài trùng sự kiện bằng tiếng Tây Ban Nha, Ý, Pháp là nguồn xác nhận chéo quý nhất. Spec thiết kế đa ngôn ngữ; phạm vi (chỉ `en` hay tất cả) là một quyết định mở (mục 11).
+Lý do dùng nhiều ngôn ngữ chứ không chỉ tiếng Anh: tiếng Anh chỉ là 16% bài, và các bài khác ngôn ngữ về cùng sự kiện là nguồn xác nhận chéo quý nhất.
 
-## 3. Vì sao không đổ thẳng vào `source_items`
+## 3. Vì sao không đổ vào `source_items`
 
-Pipeline hiện tại gắn chặt tiếng Việt: `VietnameseNormalizer`, `VietnameseKeywordExtractor`, `EntityExtractor` (tên tỉnh, chức danh Việt), `VN_STOPWORDS`, `local_fact_extractor`, template script, `language: "vi-VN"` cứng trong `story_plan.py`. Đưa bài ngoại ngữ vào đó sẽ cho cluster và fact sai. Vì vậy:
+Pipeline hiện tại gắn chặt tiếng Việt: chuẩn hóa, từ khóa, thực thể (tỉnh, chức danh), từ dừng, bộ trích fact, template kịch bản, `language: "vi-VN"` trong StoryPlan. Đổ bài ngoại ngữ vào đó sẽ cho cluster và fact sai. Vì vậy dữ liệu bóng đá được xử lý bằng bộ NLP riêng (`backend/football/`), đi vào pipeline qua một stage riêng như stage `gov`, và chỉ nhập lại đường chung ở cuối, khi đã có fact sheet tiếng Việt.
 
-- Giữ dữ liệu bóng đá ở collection riêng, xử lý bằng bộ NLP riêng (bất khả tri ngôn ngữ).
-- **Dịch ở cuối và ở dịch vụ khác**, trên các fact đã chọn của từng cluster; fact sheet tiếng Việt nhận về mới vào đường sinh video chung.
+## 4. Cluster bóng đá là gì (định nghĩa)
 
-## 4. Phân chia trách nhiệm: story gom cluster, dịch vụ khác dịch và gộp
+Lần chạy khô trước cho thấy gom tự do bằng chuỗi nối thực thể sinh ra nhóm theo **chủ đề** (cả tuần của một CLB lớn) chứ không theo **sự kiện**; nhóm chạm trần 15 bài. Spec đổi sang **cluster theo khóa tất định**: mỗi bài thuộc tối đa một cluster, và cluster có khóa nhìn thấy được.
 
-**story (repo này):** nạp bài, nhận diện thực thể, gom cluster đa ngôn ngữ, trích fact **giữ nguyên ngôn ngữ gốc**, đóng gói và giao đi, nhận lại fact sheet tiếng Việt, kiểm tra, rồi sinh video. story **không dịch và không gộp ngữ nghĩa** các fact khác ngôn ngữ.
+Có hai loại cluster làm video, mỗi loại một khóa và một template kịch bản.
 
-**Dịch vụ dịch và gộp (dịch vụ khác, gọi là `translator` trong spec):** nhận fact gốc nhiều ngôn ngữ của một cluster, dịch sang tiếng Việt, gộp các fact cùng nội dung (một tỷ số được ba báo nêu bằng ba ngôn ngữ thành một fact), trả về fact sheet tiếng Việt.
+### 4.1 Cluster TRẬN (`match`)
 
-```
-football_items + snapshots (crawler, chỉ đọc)
-   │ A. nạp → football_articles
-   ▼
- B. thực thể + số + loại sự kiện (không phụ thuộc ngôn ngữ)
-   ▼
- C. gom cluster theo sự kiện (mục 5)
-   ▼
- D. trích fact giữ ngôn ngữ gốc   ── fact sheet "multi" (mỗi fact có original_sentence + language)
-   ▼
- E. GIAO: story → translator        (hợp đồng ở mục 7)
-   ▼                                  dịch + gộp fact cùng nội dung
- F. NHẬN: translator → story        fact sheet tiếng Việt + ánh xạ fact gốc → fact Việt
-   ▼  story kiểm tra số/tên (mục 7), ghi fact_sheets (revision mới, tiếng Việt)
- G. Đường chung: slot (cluster_category_id = football) → script → vimo-ai → YouTube
-```
+- **Khóa:** cặp hai đội (đều là đội nhận diện chắc chắn trong tiêu đề) và ngày đá; các bài trong khoảng ±1 ngày của cùng cặp đội thuộc cùng một trận.
+- **Gồm:** xem trước trận, tường thuật, phản ứng sau trận, chấn thương và phát biểu xoay quanh trận đó.
+- **Template:** `football-match-45s` (chuỗi "Báo ngoại nói gì sau trận" khi có ≥ 3 ngôn ngữ).
+- **Đo thử trên dữ liệu thật:** 173 khóa trận; 46 khóa có ≥ 2 nguồn; 27 có ≥ 2 ngôn ngữ; 11 có ≥ 3 ngôn ngữ. Ví dụ: Fiorentina–Monza 31 bài (en, es, it), PSG–Roma 28 bài (4 ngôn ngữ), Liverpool–Man Utd 26 bài (5 ngôn ngữ), Man City–Napoli 25 bài.
+- **Cặp đội đá hai lần trong tuần** (giải và cúp, hai lượt): tách thành hai trận khi khoảng cách ngày > 1 hoặc khi tỷ số khác nhau.
 
-Cluster **chưa vào slot** cho đến khi bước F xong (`translation.status = "done"`).
+### 4.2 Cluster CÂU CHUYỆN (`story`): chuyển nhượng, chấn thương, nhân sự
 
-Vị trí trong mã (theo `pipeline/gov/` làm mẫu):
+- **Khóa:** người (cầu thủ hoặc HLV, theo họ bỏ dấu) và loại sự kiện (`transfer` hoặc `staff`); các bài trong khoảng 96 giờ.
+- **Gồm:** một vụ chuyển nhượng, một ca chấn thương, một vụ sa thải hoặc bổ nhiệm của một người.
+- **Template:** `football-transfer-45s` hoặc `football-staff-45s`.
+- **Đo thử:** 145 câu chuyện có ≥ 2 nguồn trong cửa sổ 96 giờ (61 chuyển nhượng, 84 nhân sự hoặc chấn thương). Ví dụ: Yoro (13 bài), Calhanoglu (11), Endrick (11), Raya (10).
+- **Người trùng họ:** phân biệt bằng đội cùng xuất hiện; không phân biệt được thì tách cluster, không gộp.
 
-| Thành phần | Nơi đặt |
-|---|---|
-| Thuật toán thuần (không DB, không mạng) | `backend/football/` (`entities.py`, `clustering.py`, `facts.py`) |
-| Service điều phối + `Protocol` store | `backend/football/clusters.py` |
-| Adapter Mongo | `backend/services/football_cluster_adapter.py` |
-| Worker bền (`MongoJobWorker`) | `backend/pipeline/football/worker.py`, stage `football` trong `StoryPipelineWorker` |
-| Client gọi `translator` (mọi URL, khóa, hình dạng phản hồi) | `backend/clients/translator_client.py` |
-| Nhận kết quả (nếu dùng webhook) | `POST /story-intelligence/webhooks/translator`, cùng cơ chế chữ ký như webhook vimo |
-## 5. NLP đa ngôn ngữ cho gom cluster
+### 4.3 Không làm cluster video ở giai đoạn này
 
-**Hiện trạng thật của story:** gom cluster dùng TF-IDF (từ và ký tự), cộng điểm thực thể, từ khóa, chuyên mục, thời gian (`similarity_calculator.py`, scikit-learn). **Không có mô hình embedding** nào được cài. Hệ quả: hai tiêu đề cùng sự kiện nhưng khác ngôn ngữ ("Mbappé signs for…" và "Mbappé ficha por…") chỉ giống nhau ở tên riêng, nên điểm TF-IDF rất thấp. Vì vậy không thể dùng nguyên bộ gom hiện tại cho nhiều ngôn ngữ.
+- Tổng hợp theo đội trong ngày (143 cặp đội–ngày có ≥ 3 nguồn): giữ làm ý tưởng giai đoạn sau.
+- Bài bình luận, phỏng vấn, phân tích chung, tin xã hội: không thuộc khóa trận hay câu chuyện, **để ngoài cluster**. Hai loại 4.1 và 4.2 phủ khoảng **19% số bài** (683/3.490); phần còn lại là bài không gom được. Tỷ lệ này thấp là đặc tính của dữ liệu (68% bài là tin chung), không phải lỗi.
 
-Cả 7 ngôn ngữ trong dữ liệu (es, it, en, fr, de, pt, nl) đều dùng chữ Latin, nên tên riêng, số và ngày khớp được sau khi bỏ dấu. Đây là cơ sở để gom mà **không cần mô hình dịch hay embedding**.
+### 4.4 Thứ tự gán bài vào cluster
 
-**Gom hai tầng**
+1. Bài có đúng hai đội nhận diện chắc chắn trong tiêu đề → cluster TRẬN.
+2. Ngược lại, bài có người trong tiêu đề và loại `transfer` hoặc `staff` → cluster CÂU CHUYỆN.
+3. Còn lại → không vào cluster.
 
-1. **Tầng trong cùng ngôn ngữ:** TF-IDF tiêu đề (từ và ký tự) với danh sách từ dừng theo từng ngôn ngữ, ngưỡng như pipeline hiện tại. Phần này đã giải được các bài cùng ngôn ngữ về cùng sự kiện.
-2. **Tầng liên ngôn ngữ:** hai cluster (hoặc bài) khác ngôn ngữ được nối khi **khớp chữ ký sự kiện**, gồm các tín hiệu không phụ thuộc ngôn ngữ:
+Một bài không thuộc hai cluster.
 
-| Tín hiệu | Cách lấy |
-|---|---|
-| Khóa thực thể | Bảng alias CLB, giải, cầu thủ, HLV đa ngôn ngữ → khóa chuẩn (`team:real-madrid`). Bayern Munich = Bayern München = Baviera cùng một khóa |
-| Số | Tỷ số `\d+[-–:]\d+`, phí chuyển nhượng (`£50m`, `50 millones`), tuổi, số năm hợp đồng, chuẩn hóa về một dạng |
-| Ngày | Ngày trong câu và ngày đăng, cửa sổ 48 giờ |
-| Loại sự kiện | Từ điển nhỏ nhiều ngôn ngữ: chuyển nhượng (`transfer`, `fichaje`, `calciomercato`, `transfert`, `Wechsel`), kết quả, chấn thương, sa thải, kỷ luật |
-| Chuyên mục | Bóng đá, giải đấu |
+## 5. Cách tạo cluster, từng bước
 
-Nối khi có ≥ 2 khóa thực thể chung, cùng loại sự kiện, ngày trong cửa sổ, và **không có mâu thuẫn số** (hai tỷ số khác nhau thì không gộp). Mọi cạnh ghi `reason_codes` để kiểm tra như `gov_join_reasons`.
+Mọi bước là thuật toán thuần (không DB, không mạng) trong `backend/football/`, chạy trong stage `football` của pipeline.
 
-**Giới hạn cần nói thẳng**
-- Độ phủ phụ thuộc bảng alias. Cầu thủ hoặc đội ít tiếng không có alias sẽ không nối liên ngôn ngữ được; chúng vẫn thành cluster đơn ngôn ngữ.
-- Tin không có số hay tên rõ (bình luận, phân tích chiến thuật) khó gom liên ngôn ngữ chính xác.
-- Chưa đo được độ chính xác; mục 12 yêu cầu chạy khô và duyệt mẫu 20 cluster trước khi tin con số nào.
+**Bước 1. Nạp.** Đọc `football_items` + `football_item_snapshots` (chỉ đọc), giải mã HTML, bỏ bài không có tiêu đề hoặc ngày. Lưu bản chuẩn hóa vào `football_articles`.
 
-**Tùy chọn nâng cấp, chỉ làm sau khi có số đo:** thêm embedding đa ngôn ngữ (họ `paraphrase-multilingual-MiniLM` hoặc LaBSE) để nối tiêu đề cùng nghĩa khác ngôn ngữ. Cái giá: thêm phụ thuộc nặng (PyTorch hoặc ONNX, hàng trăm MB), suy luận CPU cho khoảng vài nghìn tiêu đề mỗi ngày, và một mô hình cần tải về. Chỉ bật nếu độ phủ của gom bằng chữ ký sự kiện không đạt.
+**Bước 2. Trích thực thể** (phương án chi tiết ở 5.1). Đầu ra mỗi bài: `entities`, `title_entities`, `scores`, `fees`, `event_type`.
 
-**Điều kiện đủ để làm video:** ≥ 2 nguồn độc lập và ≥ 2 fact xác nhận được (sau khi `translator` gộp). Cluster 1 nguồn tạo ra nhưng ở `waiting`. `cluster_id` = `fb-` + sha1 của khóa sự kiện ổn định (loại sự kiện + thực thể chính + ngày), để chạy lại không sinh trùng.
-### 5.1 Phương án trích thực thể (bước B)
+**Bước 3. Gán cluster** theo mục 4.4: tính khóa trận hoặc khóa câu chuyện.
 
-Thuần quy tắc, không LLM, không mô hình tải về; chạy trên CPU (khoảng 2.000 bài dưới 10 giây). Đầu ra mỗi bài: `entities[{key, type, confidence, mentions}]`, `numbers[]`, `event_type`.
+**Bước 4. Ghép bài vào cluster đã có.** Cluster TRẬN: bài mới có cùng cặp đội trong ±1 ngày của cluster đó thì vào; tỷ số mâu thuẫn thì tạo cluster mới. Cluster CÂU CHUYỆN: bài mới có cùng người và loại trong 96 giờ thì vào. Cluster không bao giờ lớn quá 40 bài.
 
-**Đo thử trên 1.974 bài thật (24/11/2026)** để biết điểm xuất phát:
-- Cụm viết hoa trong tiêu đề xuất hiện ở ≥ 3 nguồn và ≥ 2 ngôn ngữ: **156 ứng viên**. Tên riêng giống nhau giữa các ngôn ngữ (Real Madrid ở 13 nguồn/5 ngôn ngữ, Liverpool 14 nguồn/7 ngôn ngữ, Pochettino 12 nguồn/5 ngôn ngữ).
-- Chỉ bằng danh sách tự dò đó, **75%** bài có ≥ 1 thực thể và **51%** có ≥ 2 (tính trên tiêu đề và 600 ký tự đầu).
-- Nhiễu thấy ngay trong danh sách: `serie`, `ligue`, `champions` (mảnh tên giải), `como`, `varela` (từ thường hoặc tên chung), và các alias của cùng một đội (`man utd`/`manchester united`, `juve`/`juventus`, `barca`/`barcelona`, `madrid`/`real madrid`). Tự dò không dùng thẳng được, cần bảng chuẩn.
+**Bước 5. Điều kiện làm video.** Cluster có ≥ 2 nguồn độc lập và (sau khi dịch và gộp) ≥ 2 fact xác nhận được. Chưa đủ thì ở trạng thái `waiting`: vẫn lưu nhưng không vào slot.
 
-**Bốn lớp**
+**Bước 6. Định danh ổn định.** `cluster_id` = `fb-m-` hoặc `fb-s-` cộng 16 ký tự sha1 của khóa (cặp đội và ngày đầu tiên; hoặc người, loại và ngày đầu tiên). Chạy lại cùng dữ liệu cho cùng id. Bài mới vào cluster không đổi id.
 
-1. **Chuẩn hóa:** giải mã HTML, NFC, tạo khóa bỏ dấu và hoa thường; ngôn ngữ lấy từ trường `language` của crawler.
-2. **Bảng thực thể (`football/aliases.yaml`):**
-   - *Hạt giống biên tập:* khoảng 150 CLB (5 giải lớn + vài giải khác), đội tuyển, ~25 giải đấu, mỗi mục một khóa chuẩn và danh sách alias. Tôi soạn, bạn duyệt.
-   - *Dò tự động làm hàng đợi, không tự nhận:* các cụm như 156 ứng viên trên được đưa vào danh sách chờ duyệt kèm số nguồn và ngôn ngữ; chỉ vào bảng khi người duyệt.
-   - *Người (cầu thủ, HLV):* không có hạt giống. Nhận diện bằng cụm viết hoa 1–3 từ không trùng đội hay giải; gom theo họ bỏ dấu; họ trùng nhau thì phân biệt bằng đội cùng xuất hiện trong bài. Không phân giải được thì khóa `person:<họ>` với độ tin cậy thấp.
-3. **Khớp và phân giải mơ hồ:**
-   - Khớp cụm dài nhất trước (`Champions League` thắng `Champions`); cụm một từ chung chung chỉ nhận khi viết hoa và không đứng đầu câu (xử lý `como` trong es/it/pt).
-   - `Madrid` mơ hồ giữa Real và Atlético: xét đội cùng xuất hiện, không rõ thì gán Real Madrid với cờ `ambiguous` và trọng số thấp khi gom.
-4. **Thực thể số và loại sự kiện:**
-   - Tỷ số `2-1`, phí (`£50m`, `50 millones`, `50 milioni`, `50 Mio.`, `50 miljoen`, `50 milhões`), tuổi, số năm hợp đồng, ngày → dạng chuẩn (`score:2-1`, `fee:50000000:EUR`). Tỷ số chỉ nhận khi nằm cạnh hai đội trong cùng câu, để không nhầm với ngày hay số trang.
-   - Loại sự kiện: từ điển khoảng 10 từ khóa mỗi loại mỗi ngôn ngữ (chuyển nhượng, kết quả, chấn thương, HLV, kỷ luật, xem trước trận), tiêu đề tính gấp 3 so với đoạn đầu.
+**Bước 7. Cập nhật khi có bài mới.** Mỗi cluster có chữ ký (danh sách bài, ngày). Chữ ký đổi thì tạo job cập nhật (như `gov_cluster_jobs`), tăng revision fact sheet, giao lại `translator` nếu fact đổi.
 
-**Số đo đầu vào cho bước này (đo trên cùng 1.974 bài):** có mẫu tỷ số ở 1.062 bài (54%, còn nhiễu ngày tháng), phí ở 279 bài (14%), tuổi ở 325 bài (16%). Tiếng Tây Ban Nha và Ý có nhiều mẫu số nhất; tiếng Hà Lan và Bồ Đào Nha ít dữ liệu.
+**Bước 8. Trích fact gốc** (6.1) và **giao dịch vụ dịch** (mục 7).
 
-**Mục tiêu nghiệm thu của bước B** (đo bằng chạy khô, không ghi Mongo): ≥ 80% bài có ≥ 1 thực thể và ≥ 55% có ≥ 2 sau khi có bảng hạt giống; duyệt tay 100 bài, **độ chính xác CLB và giải ≥ 95%**, độ chính xác người ≥ 85%; ghi lại các alias bị thiếu để bổ sung bảng.
+**Bước 9. Ghép RSS tiếng Việt** (5.2).
 
-### 5.2 Ghép thêm RSS (cluster tin thể thao tiếng Việt) vào cluster bóng đá
+**Bước 10. Ghi.** Ghi `story_clusters` (origin `football`), `fact_sheets`, nhãn `cluster_category_map(football, assigned_by "football-cluster")`.
 
-Cluster bóng đá (gốc là báo nước ngoài) được **ghép thêm** các cluster RSS thể thao tiếng Việt đã có trong story, giống cách cluster gov ghép RSS: RSS là thông tin bổ sung, không phải gốc. Việc ghép tiếng Việt có lợi ở ba điểm: có sẵn fact tiếng Việt đã trích, có sẵn ảnh (cluster RSS có ảnh, cluster bóng đá thì không), và cho thấy cùng câu chuyện trên báo trong nước.
+### 5.1 Trích thực thể (bước 2)
 
-**Cách ghép (không cần dịch):** chạy cùng bộ trích thực thể trên `canonical_title` của cluster RSS `category_id = "the-thao"`; bảng alias có thêm biệt danh tiếng Việt (Pháo thủ, Quỷ đỏ, Man xanh, Lão bà, Kền kền trắng, Gà trống, Hùm xám, MU). Một cluster RSS được ghép vào cluster bóng đá khi:
-- chung ít nhất một đội trong lõi của cluster bóng đá (đội xuất hiện ở ≥ 1/3 số bài trong tiêu đề);
-- thời gian hoạt động nằm trong [đầu cluster − 24 giờ, cuối cluster + 48 giờ];
-- nếu cluster bóng đá có hai đội (một trận), RSS phải khớp ít nhất một đội và loại `preview`, `result` tương thích;
-- xếp hạng theo số thực thể chung và độ gần thời gian, giữ tối đa 10 cluster RSS mỗi cluster bóng đá.
-Mỗi liên kết ghi `reason_codes` để kiểm tra.
+Thuần quy tắc, không LLM, không mô hình tải về.
 
-**Đo thử (chỉ đọc, 20–27/11/2026):**
-- 1.316 cluster RSS thể thao tiếng Việt, nhưng chỉ **242 (18%)** có ít nhất một đội trong tiêu đề, 110 có hai đội. Phần còn lại là thể thao khác, V-League, hoặc đội chưa có alias.
-- 163 nhóm bóng đá có ≥ 3 bài và ≥ 2 nguồn; **98 trong 147 nhóm có đội lõi (67%) có ít nhất 1 cluster RSS ứng viên**, 74 nhóm có ≥ 3.
-- Ví dụ khớp tốt: nhóm Real Madrid–PSV khớp "Mourinho ra tay, Real Madrid vùi dập PSV 5-1"; nhóm Barcelona–Villarreal khớp "Barcelona thắng to ở Champions League".
-- Vấn đề: các đội lớn khớp quá nhiều (Liverpool–Man Utd có 71 ứng viên). Cần xếp hạng và giới hạn 10, và bắt buộc có ít nhất một thực thể thứ hai (người hoặc đội đối thủ) cho trận lớn. Hầu hết cluster RSS chỉ có 1 bài (`article_count = 1`), nên tuyến này bổ sung góc nhìn chứ không thay cho fact gốc.
+1. **Chuẩn hóa:** giải mã HTML, bỏ dấu và hoa thường để so khớp (độ dài chuỗi giữ nguyên để kiểm tra chữ hoa ở bản gốc).
+2. **Bảng alias (`backend/football/aliases.yaml`):** CLB, đội tuyển, giải đấu của năm giải lớn và vài giải khác; mỗi mục có khóa chuẩn, alias nhiều ngôn ngữ (Bayern Munich = Bayern München = Baviera) và biệt danh tiếng Việt (Pháo thủ, Quỷ đỏ, Man xanh, Lão bà, Kền kền trắng, Gà trống, Hùm xám, MU). Alias "yếu" (từ chung như `Como`, `Nice`, `Madrid`) chỉ nhận khi viết hoa và có nửa trọng số. Bảng do người duyệt; danh sách tự dò chỉ là hàng đợi.
+3. **Người (cầu thủ, HLV):** không có hạt giống. Nhận diện bằng cụm viết hoa không trùng đội hay giải, lọc từ chung bằng kho văn bản (từ thường xuất hiện chữ thường ≥ 3 lần thì không phải tên), khóa theo họ bỏ dấu. Độ nhiễu còn cao (xem mục 9).
+4. **Số:** tỷ số (chỉ nhận khi tiêu đề có ≥ 1 đội), phí chuyển nhượng nhiều ngôn ngữ (`£50m`, `50 millones`, `50 milioni`, `50 Mio.`…).
+5. **Loại sự kiện:** từ điển khoảng 10 từ khóa mỗi loại mỗi ngôn ngữ; tiêu đề tính gấp 3 so với đoạn đầu. Hiện 68% bài là `other`; mục tiêu giai đoạn 1 là giảm xuống dưới 50% bằng cách mở rộng từ điển và nhận diện tường thuật từ nội dung (không chỉ tiêu đề).
 
-**Dùng thế nào:** cluster RSS ghép vào nằm trong `member_cluster_ids` (như cluster gov), nên bộ chọn ảnh hiện có (`image_owners`) dùng được ảnh của chúng, và fact tiếng Việt của chúng nằm ở nhánh thông tin thêm với `basis: "news"`, tối đa 10 fact. Fact gốc từ báo nước ngoài vẫn là phần chính.
+### 5.2 Ghép RSS tiếng Việt (bước 9)
 
-## 6. Fact giữ nguyên ngôn ngữ gốc (bước D)
+Cluster RSS thể thao tiếng Việt (`category_id = "the-thao"`) được ghép vào cluster bóng đá làm thông tin bổ sung. Không cần dịch: chạy cùng bộ trích thực thể trên `canonical_title` của cluster RSS.
 
-story trích **câu gốc**, không dịch, không viết lại. Bộ trích riêng cho bóng đá, không dùng `local_fact_extractor` tiếng Việt:
+**Điều kiện ghép:**
+- chung ít nhất một đội lõi của cluster bóng đá (đội xuất hiện trong tiêu đề của ≥ 1/3 số bài);
+- hoạt động nằm trong [đầu cluster − 24 giờ, cuối cluster + 48 giờ];
+- cluster TRẬN hai đội: RSS khớp một trong hai đội và loại tương thích; trận lớn cần thêm một thực thể chung (đội đối thủ hoặc người) để tránh khớp tràn;
+- xếp hạng theo số thực thể chung và độ gần thời gian, **tối đa 10 cluster RSS mỗi cluster bóng đá**; mỗi liên kết ghi `reason_codes`.
 
-- Chọn câu chứa thực thể chính cùng số, tỷ số, phí, hợp đồng hoặc ngày; bỏ câu quảng cáo, bình luận chung.
-- Mỗi fact mang: `original_sentence`, `original_language`, `source_id`, `url`, `published_at`, `entities` (khóa), `numbers` (đã chuẩn hóa), `event_type`.
-- story **gợi ý** nhóm fact có thể trùng nhau (`merge_hints`: cùng tỷ số, cùng phí, cùng ngày và cùng thực thể) nhưng **không quyết định gộp**. Việc gộp thuộc `translator`, vì gộp đúng cần hiểu nghĩa sau dịch.
-- Mỗi fact có `status` ban đầu `single_source`; số nguồn độc lập tính theo `source_id` khác nhau trong `merge_hints`. Trạng thái `confirmed` chỉ được cấp sau khi `translator` trả về và story kiểm tra.
-### 6.1 Phương án trích fact đa ngôn ngữ (bước D)
+**Đo thử:** trong 147 nhóm bóng đá có đội lõi, 98 nhóm (67%) có ≥ 1 cluster RSS ứng viên, 74 nhóm có ≥ 3. Đội lớn khớp quá nhiều (Liverpool–Man Utd có 71 ứng viên), nên bắt buộc xếp hạng và giới hạn. Phần lớn cluster RSS chỉ có 1 bài, nên đây là bổ sung chứ không thay cho fact gốc.
 
-Tất cả trên câu gốc, bằng đặc trưng không phụ thuộc ngôn ngữ.
+**Dùng thế nào:** cluster RSS ghép vào nằm trong `member_cluster_ids` (như cluster gov), bộ chọn ảnh hiện có dùng được ảnh của chúng; fact tiếng Việt của chúng nằm ở nhánh thông tin thêm, `basis: "news"`, tối đa 10 fact. Fact gốc từ báo nước ngoài vẫn là phần chính.
 
-1. **Tách câu** theo từng ngôn ngữ (`. ! ?`, có bảo vệ số thập phân, chữ viết tắt, `¿ ¡` của tiếng Tây Ban Nha, câu trích dẫn trực tiếp). Bỏ phần boilerplate theo danh sách từng nguồn ("Suscríbete", "Leggi anche", "Read more", "Abonnez-vous").
-2. **Chấm điểm câu ứng viên** (cộng dồn): chứa thực thể chính của cluster (+2); có số đúng loại sự kiện, ví dụ tỷ số cho trận, phí cho chuyển nhượng (+2); có từ khóa sự kiện (+1); nằm ở đoạn đầu (+1); dài 8–45 từ; loại câu hỏi, câu quảng cáo. Số đo hiện tại: chỉ khoảng 9% câu (779/7.818 câu trong mẫu 400 bài) vừa có số vừa có tên riêng, nên bước chọn phải chặt, không lấy đại trà.
-3. **Chọn tối đa 3 câu mỗi bài và 30 fact mỗi cluster**, loại câu gần trùng trong cùng ngôn ngữ (Jaccard trên token bỏ dấu).
-4. **Gắn loại fact và mức chắc chắn:**
-   - Trận đấu: `score`, `scorer` (cầu thủ, phút), `result_context`.
-   - Chuyển nhượng: `player`, `from_to`, `fee`, `contract`, kèm **`status_hint`** suy từ từ khóa đa ngôn ngữ: `official` (`official`, `ufficiale`, `oficial`, `officiel`, `offiziell`), `reported` (`reportedly`, `según`, `secondo`, `selon`), `rumour` (`linked with`, `rumores`, `voci`). Đây là trường quan trọng nhất để không biến tin đồn thành sự thật trên video.
-   - Phát biểu trực tiếp: `statement` có người nói (thực thể người) và câu trích.
-5. **Fact có cấu trúc:** `{fact_id, fact_type, original_sentence, original_language, source_id, url, published_at, entities[], numbers[], status_hint, score}`.
-6. **`merge_hints`:** nhóm các fact cùng `(event_type, tập thực thể con, số chuẩn hóa)` xuyên ngôn ngữ (ví dụ ba câu cùng tỷ số 2-1 giữa hai đội) thành một nhóm; đếm số `source_id` khác nhau trong nhóm. story chỉ gợi ý; `translator` quyết gộp.
-7. **Đóng gói** thành fact sheet nháp `language: "multi"`, `basis: "foreign_press"`, rồi giao theo hợp đồng ở mục 7.
+## 6. Fact giữ nguyên ngôn ngữ gốc
 
-**Nghiệm thu bước D:** trung vị ≥ 8 fact mỗi cluster đủ điều kiện; ≥ 90% fact trong mẫu 100 câu là câu thông tin đúng (không phải quảng cáo hay câu rỗng); mọi fact chuyển nhượng có `status_hint`; kiểm tra tay 20 nhóm `merge_hints` thấy tối thiểu 90% thật sự cùng nội dung.
+story trích **câu gốc**, không dịch, không viết lại; bộ trích riêng cho bóng đá (không dùng bộ trích tiếng Việt).
 
-## 7. Hợp đồng giao nhận với `translator`
+### 6.1 Cách trích (bước 8)
+
+1. **Tách câu** theo từng ngôn ngữ (bảo vệ số thập phân, chữ viết tắt, `¿ ¡`, câu trích dẫn trực tiếp). Bỏ boilerplate theo danh sách từng nguồn ("Suscríbete", "Leggi anche", "Read more", "Abonnez-vous").
+2. **Chấm điểm câu ứng viên:** thực thể chính của cluster (+2); số đúng loại sự kiện, ví dụ tỷ số cho trận, phí cho chuyển nhượng (+2); từ khóa sự kiện (+1); đoạn đầu (+1); dài 8–45 từ; loại câu hỏi và câu quảng cáo. Chỉ khoảng 9% câu vừa có số vừa có tên riêng, nên bước chọn phải chặt.
+3. **Chọn tối đa 3 câu mỗi bài, 30 fact mỗi cluster;** loại câu gần trùng trong cùng ngôn ngữ.
+4. **Loại fact và mức chắc chắn:** trận (`score`, `scorer`, `result_context`); chuyển nhượng (`player`, `from_to`, `fee`, `contract`) kèm `status_hint` đa ngôn ngữ `official` / `reported` / `rumour`; phát biểu trực tiếp (`statement`, kèm người nói). `status_hint` là trường quan trọng nhất để tin đồn không bị đọc như sự thật.
+5. **Cấu trúc fact:** `{fact_id, fact_type, original_sentence, original_language, source_id, url, published_at, entities[], numbers[], status_hint, score}`.
+6. **`merge_hints`:** nhóm fact cùng `(event_type, thực thể, số chuẩn hóa)` xuyên ngôn ngữ; story chỉ gợi ý, `translator` quyết gộp.
+7. **Đóng gói** thành fact sheet nháp `language: "multi"`, `basis: "foreign_press"`.
+
+**Nghiệm thu:** trung vị ≥ 8 fact mỗi cluster đủ điều kiện; ≥ 90% fact trong mẫu 100 câu là câu thông tin đúng; mọi fact chuyển nhượng có `status_hint`; kiểm tra tay 20 nhóm `merge_hints`, ≥ 90% thật sự cùng nội dung.
+
+## 7. Hợp đồng với dịch vụ `translator`
 
 **Giao (story → translator)**, theo mẫu client composition của vimo (idempotency, poll hoặc webhook):
 
 ```
 POST {translator}/v1/fact-translations
 Idempotency-Key: <cluster_id>:<revision>
-{
-  "request_id": "<cluster_id>:<revision>",
-  "cluster_id": "fb-…", "revision": 3,
-  "target_language": "vi",
-  "event_type": "transfer",
+{ "request_id": "<cluster_id>:<revision>", "cluster_id": "fb-m-…", "revision": 3,
+  "target_language": "vi", "event_type": "match|transfer|staff",
   "facts": [ { "fact_id": "f1", "original_sentence": "…", "original_language": "es",
                "source_id": "marca", "url": "…", "entities": ["team:real-madrid"],
-               "numbers": ["fee:50000000:EUR"], "merge_hints": ["g1"] }, … ],
-  "glossary": { "team:man-city": "Man City", … }
-}
+               "numbers": ["fee:50000000:EUR"], "status_hint": "reported", "merge_hints": ["g1"] } ],
+  "glossary": { "team:man-city": "Man City" } }
 ```
 
-**Nhận (translator → story)**, qua poll `GET …/{request_id}` hoặc webhook có chữ ký:
+**Nhận (translator → story)**, qua poll hoặc webhook có chữ ký như vimo:
 
 ```
 { "request_id": "…", "status": "done|failed",
-  "facts": [ { "fact_id": "v1", "sentence": "<tiếng Việt>",
-               "source_fact_ids": ["f1","f4","f7"],   // các fact gốc đã gộp vào
+  "facts": [ { "fact_id": "v1", "sentence": "<tiếng Việt>", "source_fact_ids": ["f1","f4"],
                "certainty": "confirmed|single_source|uncertain" } ],
   "dropped": [ { "fact_id": "f9", "reason": "duplicate|low_quality" } ] }
 ```
 
-**story kiểm tra trước khi nhận, tất định, không tin tưởng đầu vào** (khoảng 30 dòng, không cần LLM):
-1. Mọi `source_fact_ids` phải là fact đã giao.
-2. Mọi số trong câu gốc của các fact nguồn phải xuất hiện (cùng giá trị, dạng tương đương như `£50m` → `50 triệu bảng`) trong câu Việt.
-3. Mọi khóa thực thể của các fact nguồn phải có mặt dưới dạng tên cho phép (glossary).
-4. `certainty = confirmed` chỉ chấp nhận nếu `source_fact_ids` đến từ ≥ 2 `source_id` khác nhau.
-Fact không qua kiểm tra bị loại và đếm vào chỉ số; cluster còn < 2 fact xác nhận thì `waiting`.
+**story kiểm tra, tất định, không dùng LLM:**
+1. Mọi `source_fact_ids` là fact đã giao.
+2. Mọi số trong câu gốc của các fact nguồn còn trong câu Việt (cùng giá trị, dạng tương đương như `£50m` → `50 triệu bảng`).
+3. Mọi khóa thực thể của fact nguồn có mặt dưới tên cho phép (glossary).
+4. `certainty = confirmed` chỉ chấp nhận khi `source_fact_ids` đến từ ≥ 2 `source_id`; fact `rumour` không thành `confirmed`.
 
-Khi qua: ghi `fact_sheets` revision mới, **tiếng Việt**, mỗi fact giữ `original_sentences` (danh sách) và ánh xạ nguồn, `basis: "foreign_press"`. Phần còn lại của đường video (script planner, StoryPlan `vi-VN`, vimo) dùng nguyên không sửa.
+Fact không qua bị loại và đếm vào chỉ số.
 
-Trạng thái trên cluster: `translation: { status: pending|done|failed, request_id, attempts, last_error }`. Thất bại thì retry theo cơ chế job; không tự dịch dự phòng trong story.
+Khi qua: ghi `fact_sheets` revision mới, tiếng Việt, mỗi fact giữ `original_sentences` và ánh xạ nguồn, `basis: "foreign_press"`. Trạng thái trên cluster: `translation: {status: pending|done|failed, request_id, attempts, last_error}`. Thất bại thì retry theo cơ chế job; story không tự dịch dự phòng.
+
 ## 8. Mô hình dữ liệu
 
 Cluster (`story_clusters`):
@@ -214,49 +173,63 @@ Cluster (`story_clusters`):
 | Trường | Giá trị |
 |---|---|
 | `origin` | `"football"` |
-| `cluster_id` | `fb-<16 ký tự>` |
-| `category_id` | `"the-thao"` (chuyên mục tự động; nhãn biên tập là `football`) |
-| `source_ids`, `source_count`, `independent_source_count` | các nguồn nước ngoài |
-| `source_languages` | ví dụ `["en","es","it"]` |
-| `football_entity_keys`, `football_event_type`, `join_reasons` | khóa thực thể, loại sự kiện, lý do nối |
+| `cluster_id` | `fb-m-<16 ký tự>` (trận) hoặc `fb-s-<16 ký tự>` (câu chuyện) |
+| `football_kind` | `"match"` hoặc `"story"` |
+| `football_key` | khóa: cặp đội + ngày, hoặc người + loại + ngày |
+| `category_id` | `"the-thao"` |
+| `source_ids`, `source_count`, `independent_source_count`, `source_languages` | nguồn nước ngoài |
+| `football_entity_keys`, `football_event_type`, `join_reasons` | thực thể, loại sự kiện, lý do gom |
+| `member_cluster_ids` | cluster RSS tiếng Việt ghép vào (≤ 10) |
 | `translation` | như mục 7 |
 
-Fact sheet: bản nháp `multi` (fact gốc nhiều ngôn ngữ, `extraction_version: "football-cluster-v1"`) là input giao cho `translator`; bản tiếng Việt là revision mới sau khi nhận. Cả hai giữ trong `fact_sheets` với trường `language` (`multi` hoặc `vi`); đường video chỉ đọc bản `vi`.
+Fact sheet: bản nháp `multi` (fact gốc, `extraction_version: "football-cluster-v1"`) là đầu vào giao cho `translator`; bản tiếng Việt là revision mới sau khi nhận. Cả hai có trường `language` (`multi` hoặc `vi`); đường video chỉ đọc bản `vi`. Nhãn: `cluster_category_map(category_id="football", assigned_by="football-cluster")`.
 
-Nhãn: `cluster_category_map(category_id="football", assigned_by="football-cluster")`.
+Collection mới: `football_articles`, `football_cluster_jobs`, `football_cluster_state`. Bảng alias là file `aliases.yaml` trong mã, không phải collection.
 
-Collection mới: `football_articles`, `football_entities` (alias), `football_cluster_jobs`, `football_cluster_state`.
-## 9. Đăng video
+## 9. Đo chất lượng và duyệt
 
-- Thêm một lịch tự động cho kênh bóng đá, mỗi slot đặt `cluster_category_id: "football"` (cơ chế đã có sẵn trong `selector.py` và `routes_auto_publish.py`).
-- **Ảnh:** cluster bóng đá không có ảnh. Giống cluster gov, bỏ điều kiện số ảnh cho `origin == "football"` và để vimo-ai tự tìm ảnh. **Không dùng lại ảnh từ bài gốc** nếu chưa có giấy phép.
-- Độc quyền nhãn: slot của kênh khác loại cluster có nhãn `football` để không bị lấy mất (như đề xuất với `chinh-sach`).
-- Kịch bản: ba template theo loại tin (kết quả trận, chuyển nhượng, chấn thương và nhân sự), đã cài trong `backend/pipeline/scripting/templates/football-*.yaml`; quy tắc và ví dụ ở `docs/football-news-script-format.md`.
+Chưa có số độ chính xác thật; mọi mục tiêu dưới đây phải đo bằng chạy khô (chỉ đọc) trước khi bật.
 
-## 10. Rủi ro, pháp lý, quan sát
+| Chỉ số | Mục tiêu |
+|---|---|
+| Bài có ≥ 1 thực thể (đội hoặc người) | ≥ 80% (hiện 99%) |
+| Độ chính xác nhận diện CLB và giải (mẫu 100 bài) | ≥ 95% |
+| Độ chính xác nhận diện người (mẫu 100 bài) | ≥ 85% (hiện nhiễu: `actualizado`, `traumtor`, `stamford` lọt qua) |
+| Bài `other` | < 50% (hiện 68%) |
+| Cluster trận: bài trong cluster thật sự cùng một trận (mẫu 20) | ≥ 90% |
+| Cluster câu chuyện: bài thật sự cùng một vụ (mẫu 20) | ≥ 85% |
+| Cluster có ≥ 3 ngôn ngữ | báo cáo số lượng |
+| Cluster RSS ghép đúng chủ đề (mẫu 20) | ≥ 85% |
 
-- **Bản quyền và độc đáo nội dung:** bản dịch từ báo nước ngoài là tác phẩm phái sinh. Script phải viết lại, chỉ dùng sự kiện và số liệu, không dịch nguyên câu dài, giữ ghi nguồn trong `source_summary`, và đi qua bộ kiểm tra độc đáo hiện có (`originality_validator`). Cần người có thẩm quyền xác nhận chính sách này trước khi đăng công khai.
-- **Sai thông tin chuyển nhượng:** tin đồn bị trình bày như sự thật. Fact chuyển nhượng chỉ `confirmed` khi có từ 2 nguồn tier 1 độc lập, nguồn còn lại là `single_source` và script dùng giọng "theo tin từ…".
-- **Cluster gộp nhầm hai trận cùng đội:** khóa sự kiện kèm ngày, giới hạn cửa sổ 48 giờ.
-- **Quan sát (svn-obskit):** worker `football` báo qua `obs.worker` và job như worker gov; số liệu chính: bài nạp, cluster tạo/cập nhật/`waiting`, câu dịch, câu bị loại do sai số.
+**Quy trình duyệt:** chạy khô xuất bảng 20 cluster nhiều ngôn ngữ nhất và 20 cluster ngẫu nhiên; bạn gắn đúng hoặc sai từng bài; điều chỉnh bảng alias và từ điển rồi chạy lại. Chỉ khi đạt mục tiêu mới nối vào pipeline.
 
-## 11. Quyết định mở (cần chủ sản phẩm chọn)
+## 10. Đăng video
 
-1. **Dịch vụ `translator` là ai.** Cần một dịch vụ có khả năng dịch và gộp ngữ nghĩa (thường là mô hình ngôn ngữ lớn). Hệ sinh thái có `news-collection` (đã có collection `source_rewrites` và quy trình viết lại bài), `vimo-ai`, `yb-integration`; tôi chưa kiểm chứng dịch vụ nào đã có sẵn năng lực dịch. Hợp đồng ở mục 7 không phụ thuộc dịch vụ chọn.
-2. **Phạm vi ngôn ngữ.** Chỉ `en` (312 bài, ít xác nhận chéo) hay cả 7 (đề xuất, vì tầng liên ngôn ngữ là chỗ có giá trị).
-3. **Embedding đa ngôn ngữ.** Có chấp nhận thêm phụ thuộc nặng khi gom bằng chữ ký sự kiện không đủ phủ hay không (quyết định sau khi có số đo giai đoạn 1).
-4. **Phạm vi giải.** Mọi giải hay top 5 châu Âu, Champions League và đội tuyển (đề xuất).
-5. **Kênh đăng** và duyệt tay giai đoạn đầu (đề xuất: duyệt tay 2 tuần đầu).
-6. **Tốc độ ổn định của crawler** sau khi nạp xong tồn.
-## 12. Nghiệm thu
+- Lịch tự động cho kênh bóng đá: mỗi slot đặt `cluster_category_id: "football"` (cơ chế có sẵn). Template chọn theo `football_kind` và loại sự kiện (cần thêm ánh xạ `template_by_event_type` vào mục lịch, chưa làm).
+- **Ảnh:** cluster bóng đá không có ảnh. Bỏ điều kiện số ảnh cho `origin == "football"`; ảnh lấy từ RSS ghép vào, còn lại vimo-ai tự tìm. **Không dùng ảnh từ bài gốc nước ngoài** nếu chưa có giấy phép.
+- Độc quyền nhãn: slot của kênh khác loại cluster có nhãn `football`.
+- `status_hint` phải đi tới StoryPlan (ánh xạ sang `certainty` của vimo-ai); chưa làm.
 
-- Đơn vị: gazetteer nhận đúng alias đa ngôn ngữ (Bayern Munich = Baviera = Bayern München); gom cluster cùng sự kiện từ bài `en` + `es` + `it`, tách hai trận khác nhau của cùng một đội; xác nhận chéo theo tỷ số và phí; bộ kiểm tra nhận kết quả từ `translator` bắt được sai số, sai tên và gộp sai nguồn.
-- Dữ liệu thật (chạy khô, chỉ đọc): số cluster tạo ra trên 1.952 bài; tỷ lệ cluster có ≥ 2 nguồn; độ phủ thực thể (tỷ lệ bài có ít nhất 2 khóa thực thể); mẫu 20 cluster duyệt tay về độ đúng của việc gom.
-- Đầu cuối: một cluster bóng đá đi hết đường tạo video tiếng Việt và hiện ở `/news-story/cluster-categories/football` với nhãn `Bóng đá toàn cầu`.
+## 11. Rủi ro
+
+- **Bản quyền:** bản dịch từ báo nước ngoài là tác phẩm phái sinh. Chỉ dùng sự kiện và số liệu, viết lại lời, ghi nguồn trong `source_summary`, qua bộ kiểm tra độc đáo hiện có. Cần người có thẩm quyền xác nhận chính sách trước khi đăng công khai.
+- **Tin đồn:** fact chuyển nhượng chỉ `confirmed` khi có từ 2 nguồn độc lập; nguồn còn lại là `single_source` và script dùng giọng "theo tin từ…".
+- **Gộp nhầm hai trận cùng cặp đội:** khóa kèm ngày, tách theo tỷ số và khoảng cách ngày.
+- **Chính sách nội dung của YouTube** với video tạo hàng loạt từ nguồn tin của người khác: có thể hạn chế kiếm tiền. Chưa kiểm chứng điều khoản hiện hành; giảm rủi ro bằng góc nhìn riêng và duyệt tay giai đoạn đầu.
+- **Quan sát (svn-obskit):** worker `football` báo qua `obs.worker` và job như worker gov; chỉ số: bài nạp, cluster tạo/cập nhật/`waiting`, fact bị loại do sai số, RSS ghép được.
+
+## 12. Quyết định còn mở
+
+1. **Dịch vụ `translator` là ai.** Cần dịch và gộp ngữ nghĩa (thường là mô hình ngôn ngữ lớn). Có `news-collection` (đã có collection `source_rewrites`), `vimo-ai`, `yb-integration`; chưa kiểm chứng dịch vụ nào có sẵn năng lực dịch. Hợp đồng ở mục 7 không phụ thuộc lựa chọn này.
+2. **Phạm vi ngôn ngữ:** chỉ `en` hay cả 7 (đề xuất cả 7).
+3. **Phạm vi giải:** mọi giải hay top 5 châu Âu, Champions League, đội tuyển (đề xuất).
+4. **Kênh đăng** và duyệt tay giai đoạn đầu (đề xuất duyệt tay 2 tuần).
+5. **Tốc độ ổn định của crawler** sau khi nạp xong tồn: quyết định sản lượng video mỗi ngày.
+6. **Embedding đa ngôn ngữ:** chỉ cân nhắc nếu khóa đội và người không đủ phủ; thêm phụ thuộc nặng, quyết định sau số đo giai đoạn 1.
 
 ## 13. Lộ trình
 
-1. Trích thực thể (mục 5.1) + gom hai tầng + chạy khô trên dữ liệu thật, báo cáo số liệu mục 12. Chưa ghi Mongo, chưa giao `translator`.
-2. Trích fact gốc (mục 6.1) + đóng gói giao + bộ kiểm tra nhận kết quả; chạy với 10 cluster cùng `translator` thử nghiệm.
-3. Worker bền + stage trong pipeline + cờ `FOOTBALL_CLUSTERS_ENABLED` (mặc định tắt).
-4. Lịch đăng cho kênh bóng đá, bật có duyệt tay.
+1. **Giai đoạn 1 (chạy khô):** chuyển bộ gom từ chuỗi nối sang khóa trận và khóa câu chuyện (mục 4), cải thiện loại sự kiện (< 50% `other`) và lọc người; xuất bảng 40 cluster để duyệt; đo bảng ở mục 9. Chưa ghi Mongo.
+2. **Giai đoạn 2:** trích fact gốc, đóng gói, bộ kiểm tra kết quả `translator`, chạy với 10 cluster cùng `translator` thử nghiệm.
+3. **Giai đoạn 3:** ghép RSS, stage `football` bền trong pipeline, cờ `FOOTBALL_CLUSTERS_ENABLED` (mặc định tắt).
+4. **Giai đoạn 4:** lịch đăng cho kênh bóng đá, bật có duyệt tay.
