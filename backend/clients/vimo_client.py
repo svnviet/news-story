@@ -52,7 +52,13 @@ class VimoClient:
         poll_interval_seconds: float = 3,
         poll_timeout_seconds: float = 20 * 60,
     ):
-        self.http = http or HttpServiceClient(f"{base_url.rstrip('/')}/api")
+        import os
+
+        api_key = os.environ.get("ORCHESTRATOR_SERVICE_API_KEY", "").strip()
+        self.http = http or HttpServiceClient(
+            f"{base_url.rstrip('/')}/api",
+            headers={"X-API-Key": api_key} if api_key else None,
+        )
         self.poll_interval_seconds = poll_interval_seconds
         self.poll_timeout_seconds = poll_timeout_seconds
         self._tts_settings_cache = None

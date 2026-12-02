@@ -2,7 +2,7 @@
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, model_validator
 
 
 class StrictDto(BaseModel):
@@ -42,6 +42,11 @@ class StoryPlan(StrictDto):
     # Ordered by priority, highest first; the order is the priority.
     facts: list[StoryFact] = Field(min_length=1)
     image_sources: list[ImageSource] = Field(default_factory=list)
+
+    @field_serializer("target_duration_seconds")
+    def _duration_as_int(self, value: float) -> int:
+        # Staging vimo-ai validates this as an integer and rejects "46.0".
+        return int(round(value))
 
     @model_validator(mode="before")
     @classmethod
