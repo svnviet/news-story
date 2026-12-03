@@ -25,3 +25,15 @@ def test_pages_and_shapes_rows():
     assert out["total_pages"] == 3 and out["page"] == 3
     assert out["clusters"][0]["teams"] == ["man_utd", "newcastle"]
     assert out["clusters"][1]["teams"] == [] and out["clusters"][1]["title"] is None
+
+
+def test_list_stories_pages_and_shapes():
+    class Fake:
+        def list_stories(self, **kw):
+            self.kw = kw
+            return {"cluster_version": "v", "total": 45, "items": [{"cluster_id": "a"}]}
+
+    fake = Fake()
+    out = FootballClusterService(fake, page_size=20).list_stories(page=3, validity="valid")
+    assert fake.kw == {"validity": "valid", "handoff": None, "limit": 20, "offset": 40}
+    assert (out["total_pages"], out["page"], out["stories"]) == (3, 3, [{"cluster_id": "a"}])

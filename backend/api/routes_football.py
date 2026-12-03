@@ -34,6 +34,19 @@ def create_football_router(pipeline) -> APIRouter:
         except requests.RequestException as exc:
             raise _upstream_error(exc) from exc
 
+    @router.get("/story-intelligence/football/stories")
+    def list_stories(
+        page: int = 1,
+        validity: str | None = None,
+        handoff: str | None = None,
+    ):
+        try:
+            return MongoJSONResponse(
+                service.list_stories(page=page, validity=validity, handoff=handoff)
+            )
+        except requests.RequestException as exc:
+            raise _upstream_error(exc) from exc
+
     @router.get("/story-intelligence/football/clusters/{cluster_id}")
     def get_cluster(cluster_id: str):
         try:

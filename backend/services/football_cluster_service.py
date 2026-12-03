@@ -41,6 +41,30 @@ class FootballClusterService:
             "total_pages": max(1, math.ceil(total / self.page_size)),
         }
 
+    def list_stories(
+        self,
+        *,
+        page: int = 1,
+        validity: str | None = None,
+        handoff: str | None = None,
+    ) -> dict:
+        """Released stories (what may be published), paged."""
+        page = max(1, page)
+        data = self.sports.list_stories(
+            validity=validity,
+            handoff=handoff,
+            limit=self.page_size,
+            offset=(page - 1) * self.page_size,
+        )
+        total = data.get("total", 0)
+        return {
+            "cluster_version": data.get("cluster_version"),
+            "stories": data.get("items", []),
+            "page": page,
+            "total": total,
+            "total_pages": max(1, math.ceil(total / self.page_size)),
+        }
+
     def get_cluster(self, cluster_id: str) -> dict:
         return self.sports.get_cluster(cluster_id)
 
