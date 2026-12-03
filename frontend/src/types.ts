@@ -889,3 +889,22 @@ export interface FootballClustersResponse {
   total: number
   total_pages: number
 }
+
+export interface FootballStoryRow {
+  cluster_id: string
+  event_type: string
+  summary: string | null
+  handoff: FootballHandoff
+  validity: 'valid' | 'expired' | 'unknown' | string
+  valid_until: string | null
+  created_at: string | null
+  caveats: string[]
+}
+
+export interface FootballStoriesResponse {
+  cluster_version: string | null
+  stories: FootballStoryRow[]
+  page: number
+  total: number
+  total_pages: number
+}

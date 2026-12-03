@@ -1,4 +1,4 @@
-import type { AutoPublishSlot, AvailableTemplate, CategoryClustersResponse, ClusterCategory, ClusterDetail, ClusterGroup, DashboardResponse, FootballClustersResponse, GeneratedVideoScript, GoogleTrendReviewResponse, ImageCandidatesResponse, ImageSearchResponse, ImageSelection, Job, JobListResponse, JobQueue, RecapGroup, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, StoryStructurePreview, SystemStats, TrafficStats, VerificationResult, VideoJob, YoutubeChannel } from './types'
+import type { AutoPublishSlot, AvailableTemplate, CategoryClustersResponse, ClusterCategory, ClusterDetail, ClusterGroup, DashboardResponse, FootballClustersResponse, FootballStoriesResponse, GeneratedVideoScript, GoogleTrendReviewResponse, ImageCandidatesResponse, ImageSearchResponse, ImageSelection, Job, JobListResponse, JobQueue, RecapGroup, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, StoryStructurePreview, SystemStats, TrafficStats, VerificationResult, VideoJob, YoutubeChannel } from './types'
 
 // Calls story_intelligence's FastAPI service (CORS enabled server-side in
 // story_intelligence/api/app.py). See .env.example. window.__ENV__ (public/
@@ -118,6 +118,12 @@ export function listFootballClusters(page = 1, eventType?: string, order = 'rece
   const params = new URLSearchParams({ page: String(page), order })
   if (eventType) params.set('event_type', eventType)
   return request(`/story-intelligence/football/clusters?${params.toString()}`)
+}
+
+export function listFootballStories(page = 1, validity?: string): Promise<FootballStoriesResponse> {
+  const params = new URLSearchParams({ page: String(page) })
+  if (validity) params.set('validity', validity)
+  return request(`/story-intelligence/football/stories?${params.toString()}`)
 }
 
 export function assignClusterCategory(clusterId: string, categoryId: string): Promise<unknown> {
