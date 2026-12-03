@@ -5,6 +5,10 @@ import time
 from .dto import (
     ApproveScriptResponse,
     CancelVideoProjectResponse,
+    CompositionOutput,
+    CompositionStatus,
+    CreateCompositionRequest,
+    CreateCompositionResponse,
     CreateVideoProjectRequest,
     CreateVideoProjectResponse,
     ImageSearchRequest,
@@ -48,7 +52,13 @@ class VimoClient:
         poll_interval_seconds: float = 3,
         poll_timeout_seconds: float = 20 * 60,
     ):
-        self.http = http or HttpServiceClient(f"{base_url.rstrip('/')}/api")
+        import os
+
+        api_key = os.environ.get("ORCHESTRATOR_SERVICE_API_KEY", "").strip()
+        self.http = http or HttpServiceClient(
+            f"{base_url.rstrip('/')}/api",
+            headers={"X-API-Key": api_key} if api_key else None,
+        )
         self.poll_interval_seconds = poll_interval_seconds
         self.poll_timeout_seconds = poll_timeout_seconds
         self._tts_settings_cache = None
@@ -247,3 +257,57 @@ class VimoClient:
                     f"video-project {project_id} did not finish within {self.poll_timeout_seconds}s"
                 )
             time.sleep(self.poll_interval_seconds)
+
+    # --- compositions: a new video built by vimo-ai from the scripts and TTS
+    # audio of existing video projects (docs/vimo-recap-composition-api-spec.md).
+
+    def create_composition(self, request: dict, *, idempotency_key: str) -> dict:
+        payload = CreateCompositionRequest.model_validate(request).model_dump(
+            mode="json", exclude_none=True
+        )
+        body = self.http.request_json(
+            "POST",
+            "/v1/compositions",
+            json=payload,
+            headers=self._idempotency_headers(idempotency_key),
+        )
+        return CreateCompositionResponse.model_validate(body).model_dump(mode="json")
+
+    def get_composition(self, composition_id: str) -> dict:
+        body = self.http.request_json("GET", f"/v1/compositions/{composition_id}")
+        return CompositionStatus.model_validate(body).model_dump(mode="json")
+
+    def get_composition_output(self, composition_id: str) -> dict | None:
+        body = self.http.request_optional_json(
+            "GET", f"/v1/compositions/{composition_id}/output"
+        )
+        return (
+            CompositionOutput.model_validate(body).model_dump(mode="json")
+            if body is not None
+            else None
+        )
+
+    def cancel_composition(self, composition_id: str, *, idempotency_key: str) -> dict:
+        body = self.http.request_json(
+            "POST",
+            f"/v1/compositions/{composition_id}/cancel",
+            headers=self._idempotency_headers(idempotency_key),
+        )
+        return CompositionStatus.model_validate(body).model_dump(mode="json")
+
+    def stream_composition_video(
+        self,
+        composition_id: str,
+        *,
+        range_header: str | None = None,
+        download: bool = False,
+    ):
+        headers = {"Range": range_header} if range_header else {}
+        suffix = "?download=1" if download else ""
+        return self.http.request(
+            "GET",
+            f"/v1/compositions/{composition_id}/video{suffix}",
+            headers=headers,
+            stream=True,
+            timeout=60,
+        )

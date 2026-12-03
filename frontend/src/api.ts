@@ -1,4 +1,4 @@
-import type { AutoPublishSlot, AvailableTemplate, CategoryClustersResponse, ClusterCategory, ClusterDetail, ClusterGroup, DashboardResponse, GeneratedVideoScript, GoogleTrendReviewResponse, ImageCandidatesResponse, ImageSearchResponse, ImageSelection, Job, JobListResponse, JobQueue, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, StoryStructurePreview, SystemStats, TrafficStats, VerificationResult, VideoJob, YoutubeChannel } from './types'
+import type { AutoPublishSlot, AvailableTemplate, CategoryClustersResponse, ClusterCategory, ClusterDetail, ClusterGroup, DashboardResponse, FootballClustersResponse, GeneratedVideoScript, GoogleTrendReviewResponse, ImageCandidatesResponse, ImageSearchResponse, ImageSelection, Job, JobListResponse, JobQueue, RecapGroup, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, StoryStructurePreview, SystemStats, TrafficStats, VerificationResult, VideoJob, YoutubeChannel } from './types'
 
 // Calls story_intelligence's FastAPI service (CORS enabled server-side in
 // story_intelligence/api/app.py). See .env.example. window.__ENV__ (public/
@@ -109,8 +109,15 @@ export function listClusterCategories(): Promise<ClusterCategory[]> {
   return request('/story-intelligence/cluster-categories')
 }
 
-export function listCategoryClusters(categoryId: string, page = 1): Promise<CategoryClustersResponse> {
-  return request(`/story-intelligence/cluster-categories/${encodeURIComponent(categoryId)}/clusters?page=${page}`)
+export function listCategoryClusters(categoryId: string, page = 1, pkg?: string): Promise<CategoryClustersResponse> {
+  const scope = pkg ? `&package=${encodeURIComponent(pkg)}` : ''
+  return request(`/story-intelligence/cluster-categories/${encodeURIComponent(categoryId)}/clusters?page=${page}${scope}`)
+}
+
+export function listFootballClusters(page = 1, eventType?: string, order = 'recent'): Promise<FootballClustersResponse> {
+  const params = new URLSearchParams({ page: String(page), order })
+  if (eventType) params.set('event_type', eventType)
+  return request(`/story-intelligence/football/clusters?${params.toString()}`)
 }
 
 export function assignClusterCategory(clusterId: string, categoryId: string): Promise<unknown> {
@@ -457,4 +464,65 @@ export function getJob(queue: JobQueue, jobId: string): Promise<Job> {
 
 export function requeueJob(queue: JobQueue, jobId: string): Promise<{ requeued: boolean }> {
   return request(`/story-intelligence/jobs/${encodeURIComponent(queue)}/${encodeURIComponent(jobId)}/requeue`, { method: 'POST' })
+}
+
+// Weekly recap groups: managed here, built by vimo-ai (see RecapGroupService).
+const RECAP = '/story-intelligence/recap-groups'
+
+export function listRecapGroups(status?: RecapGroup['status'] | ''): Promise<RecapGroup[]> {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : ''
+  return request(`${RECAP}${qs}`)
+}
+
+export function getRecapGroup(groupId: string): Promise<RecapGroup> {
+  return request(`${RECAP}/${encodeURIComponent(groupId)}`)
+}
+
+export function refreshRecapGroupStatus(groupId: string): Promise<RecapGroup> {
+  return request(`${RECAP}/${encodeURIComponent(groupId)}/status`)
+}
+
+export function sendRecapGroup(groupId: string): Promise<unknown> {
+  return request(`${RECAP}/${encodeURIComponent(groupId)}/send`, { method: 'POST' })
+}
+
+export function cancelRecapGroup(groupId: string): Promise<RecapGroup> {
+  return request(`${RECAP}/${encodeURIComponent(groupId)}/cancel`, { method: 'POST' })
+}
+
+export function reopenRecapGroup(groupId: string): Promise<RecapGroup> {
+  return request(`${RECAP}/${encodeURIComponent(groupId)}/reopen`, { method: 'POST' })
+}
+
+export function removeRecapClusters(groupId: string, clusterIds: string[]): Promise<RecapGroup> {
+  return request(`${RECAP}/${encodeURIComponent(groupId)}/clusters`, {
+    method: 'DELETE',
+    body: JSON.stringify({ cluster_ids: clusterIds }),
+  })
+}
+
+export function setRecapOrder(groupId: string, clusterIds: string[]): Promise<RecapGroup> {
+  return request(`${RECAP}/${encodeURIComponent(groupId)}/order`, {
+    method: 'PUT',
+    body: JSON.stringify({ cluster_ids: clusterIds }),
+  })
+}
+
+// Keeps the chapter list as is and moves clusters between chapters.
+export function assignRecapChapters(
+  groupId: string,
+  chapters: { chapter_id: string; title: string }[],
+  assignments: Record<string, string>,
+): Promise<RecapGroup> {
+  return request(`${RECAP}/${encodeURIComponent(groupId)}/chapters`, {
+    method: 'PUT',
+    body: JSON.stringify({ chapters, assignments }),
+  })
+}
+
+// A <video> element cannot send the token header, so the backend hands out a
+// short-lived signed URL for the finished recap.
+export async function getRecapVideoUrl(groupId: string): Promise<string> {
+  const { url } = await request<{ url: string }>(`${RECAP}/${encodeURIComponent(groupId)}/video-link`, { method: 'POST' })
+  return `${BASE_URL}${url}`
 }

@@ -18,7 +18,7 @@ from policy.repositories import (
 from policy.services import PolicyIntakeService, PolicyLinkService
 
 
-def run_once(db) -> dict:
+def run_once(db, gov_clusters: bool = False) -> dict:
     ensure_indexes(db)
     briefs = PolicyBriefRepository(db)
     intake = PolicyIntakeService(GovItemRepository(db), briefs)
@@ -30,7 +30,13 @@ def run_once(db) -> dict:
     from services.policy_group_adapter import PolicyCategoryAdapter, PolicyClusterGroupAdapter
 
     categories = PolicyCategoryAdapter(db, CATEGORY_ID)
-    result["groups"] = PolicyGroupSyncService(briefs, links, PolicyClusterGroupAdapter(db), categories).run()
+    if gov_clusters:
+        # Gov documents become their own clusters in the pipeline's `gov`
+        # stage (pipeline/gov/worker.py); the older per-document cluster
+        # groups would duplicate them, so this cycle skips them.
+        result["groups"] = "skipped: gov clusters run in the pipeline"
+    else:
+        result["groups"] = PolicyGroupSyncService(briefs, links, PolicyClusterGroupAdapter(db), categories).run()
     result["classified"] = PolicyClusterClassifier(
         ClusterReadRepository(db), links, briefs, categories, PolicyStateRepository(db)
     ).run()
@@ -42,7 +48,7 @@ def run_once(db) -> dict:
 
 
 def _link_until_caught_up(linker: PolicyLinkService, max_batches: int = 40) -> dict:
-    total = {"scanned": 0, "linked": 0, "resolved": 0}
+    total = {"scanned": 0, "linked": 0, "resolved": 0, "backfilled": 0}
     for _ in range(max_batches):
         result = linker.run()
         for key in total:

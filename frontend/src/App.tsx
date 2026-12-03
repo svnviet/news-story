@@ -2,8 +2,10 @@ import { Route, Routes } from 'react-router-dom'
 import Dashboard from './pages/Dashboard'
 import ClusterDetail from './pages/ClusterDetail'
 import ClusterCategoryPage from './pages/ClusterCategoryPage'
+import FootballClusters from './pages/FootballClusters'
 import ClusterGroups from './pages/ClusterGroups'
 import ClusterGroupDetail from './pages/ClusterGroupDetail'
+import RecapGroupDetail from './pages/RecapGroupDetail'
 import LayerDetail from './pages/LayerDetail'
 import GenerationHistoryPage from './pages/GenerationHistoryPage'
 import VideoGenerationDetail from './pages/VideoGenerationDetail'
@@ -29,9 +31,11 @@ export default function App() {
       <Route path="/auto-publish/schedules/new" element={<AutoPublishScheduleCreate />} />
       <Route path="/auto-publish/schedules/:scheduleId" element={<AutoPublishScheduleDetail />} />
       <Route path="/jobs" element={<JobsList />} />
+      <Route path="/football" element={<FootballClusters />} />
       <Route path="/cluster-categories/:categoryId" element={<ClusterCategoryPage />} />
       <Route path="/cluster-groups" element={<ClusterGroups />} />
       <Route path="/cluster-groups/:groupId" element={<ClusterGroupDetail />} />
+      <Route path="/recap-groups/:groupId" element={<RecapGroupDetail />} />
       <Route path="/jobs/:queue/:jobId" element={<JobDetail />} />
       <Route path="/google-trends/review" element={<GoogleTrendsReview />} />
       <Route path="/clusters/:clusterId" element={<ClusterDetail />} />

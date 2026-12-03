@@ -41,6 +41,12 @@ class Config:
     # STORY_API_TOKEN empty means no auth check -- fine for local dev, must
     # be set before this crosses onto a shared/production host.
     STORY_API_TOKEN = os.environ.get("STORY_API_TOKEN", default="")
+    # The /news-story/ dashboard no longer carries the token: nginx's
+    # /story-api/ location stamps X-Story-Ui-Proxy: 1 on every request it
+    # forwards, and with this flag on such requests skip the token check
+    # (see api/auth.py). Anyone who can reach /story-api/ through nginx is
+    # then trusted, so protect that path at nginx/Cloudflare level.
+    STORY_API_TRUST_UI_PROXY = os.environ.get("STORY_API_TRUST_UI_PROXY", default="false").strip().lower() in ("1", "true", "yes")
     # Comma-separated origins allowed to call this FastAPI service directly
     # from a browser (story-intelligence-ui). "*" (default) is fine while
     # STORY_API_TOKEN is unset; tighten this once it's set, since CORS is
@@ -51,6 +57,11 @@ class Config:
     # APIs -- fine for local dev, must be locked down before this crosses
     # onto a shared/production host.
     VIMO_AI_URL = os.environ.get("VIMO_AI_URL", default="http://127.0.0.1:8000")
+    # news-nlp-sports (football clusters/stories), see clients/sports_client.py.
+    SPORTS_API_URL = os.environ.get("SPORTS_API_URL", default="https://football.vimob.sbs")
+    SPORTS_API_KEY = os.environ.get("NEWS_NLP_SPORTS_API_KEY", default="")
+    # Sent as X-API-Key to vimo-ai (staging requires it; empty = no header).
+    ORCHESTRATOR_SERVICE_API_KEY = os.environ.get("ORCHESTRATOR_SERVICE_API_KEY", default="")
     # Kill switch for fact_condenser's same-metric-at-several-dates merge
     # (timeline dedupe stays on); set to "0" to send every metric fact as-is.
     CONDENSE_STORY_PLAN_METRICS = (
@@ -185,6 +196,45 @@ class Config:
     GROUP_PROPOSAL_INTERVAL_SECONDS = int(
         os.environ.get("GROUP_PROPOSAL_INTERVAL_SECONDS", default="1800")
     )
+    # Weekly recap groups (services/recap_group_service.py): a "weekly_recap"
+    # cluster group that is ordered here and handed to vimo-ai, which builds
+    # the video itself from the scripts and TTS it already holds. This service
+    # never renders. The loop only CREATES the draft group, on RECAP_WEEKLY_WEEKDAY
+    # (0 = Monday) at/after RECAP_WEEKLY_HOUR (Asia/Ho_Chi_Minh) for the week just
+    # ended; RECAP_AUTO_SEND=true additionally sends it to vimo-ai (off by default:
+    # a person reviews the draft first).
+    # Inbound webhooks (api/routes_webhooks.py). A source answers 503 until its
+    # secret is set. The sender signs `t=<unix>,v1=<hmac>` in X-Webhook-Signature.
+    WEBHOOK_VIMO_SECRET = os.environ.get("WEBHOOK_VIMO_SECRET", default="")
+    WEBHOOK_MAX_SKEW_SECONDS = int(os.environ.get("WEBHOOK_MAX_SKEW_SECONDS", default="300"))
+    RECAP_WEEKLY_ENABLED = os.environ.get(
+        "RECAP_WEEKLY_ENABLED", "true"
+    ).strip().lower() in {"1", "true", "yes"}
+    RECAP_WEEKLY_WEEKDAY = int(os.environ.get("RECAP_WEEKLY_WEEKDAY", default="0"))
+    RECAP_WEEKLY_HOUR = int(os.environ.get("RECAP_WEEKLY_HOUR", default="6"))
+    RECAP_WEEKLY_CHECK_INTERVAL_SECONDS = int(
+        os.environ.get("RECAP_WEEKLY_CHECK_INTERVAL_SECONDS", default="900")
+    )
+    RECAP_AUTO_SEND = os.environ.get(
+        "RECAP_AUTO_SEND", "false"
+    ).strip().lower() in {"1", "true", "yes"}
+    RECAP_MAX_ITEMS = int(os.environ.get("RECAP_MAX_ITEMS", default="15"))
+    RECAP_MAX_PER_CHAPTER = int(os.environ.get("RECAP_MAX_PER_CHAPTER", default="5"))
+    RECAP_MAX_MINUTES = int(os.environ.get("RECAP_MAX_MINUTES", default="60"))
+    # Trailing sentences vimo-ai drops from each source's last scene (the closing
+    # "Quý vị đánh giá thế nào…" question). 0 until vimo-ai ships sentence timings.
+    RECAP_DROP_TRAILING_SENTENCES = int(
+        os.environ.get("RECAP_DROP_TRAILING_SENTENCES", default="0")
+    )
+    RECAP_OUTPUT_WIDTH = int(os.environ.get("RECAP_OUTPUT_WIDTH", default="1920"))
+    RECAP_OUTPUT_HEIGHT = int(os.environ.get("RECAP_OUTPUT_HEIGHT", default="1080"))
+    # Comma-separated. Crime/court stories that name individuals are kept out
+    # of the automatic pick by default; a person can still add them by hand.
+    RECAP_EXCLUDE_CATEGORIES = os.environ.get("RECAP_EXCLUDE_CATEGORIES", default="")
+    RECAP_EXCLUDE_KEYWORDS = os.environ.get(
+        "RECAP_EXCLUDE_KEYWORDS",
+        default="bắt,khởi tố,truy nã,tạm giữ,sát hại,giết,ma túy,lừa đảo,xét xử,tử vong,tù,bị cáo,bị can",
+    )
     # policy/ cycle (new government documents -> briefs, article links,
     # per-document cluster groups, "Chính sách" cluster classification).
     POLICY_WORKER_ENABLED = os.environ.get(
@@ -193,6 +243,11 @@ class Config:
     POLICY_WORKER_INTERVAL_SECONDS = int(
         os.environ.get("POLICY_WORKER_INTERVAL_SECONDS", default="3600")
     )
+    # Gov documents as their own "Chính sách" clusters (policy/gov_clusters.py),
+    # with news attached, replacing the per-document cluster groups. Off until enabled.
+    POLICY_GOV_CLUSTERS_ENABLED = os.environ.get(
+        "POLICY_GOV_CLUSTERS_ENABLED", "false"
+    ).strip().lower() in {"1", "true", "yes"}
     GOOGLE_TRENDS_ENABLED = os.environ.get(
         "GOOGLE_TRENDS_ENABLED", "true"
     ).strip().lower() in {"1", "true", "yes"}

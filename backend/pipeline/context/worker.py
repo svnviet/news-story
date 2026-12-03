@@ -32,6 +32,17 @@ class ContextWorker(MongoJobWorker):
                 items = self.memberships.list_for_cluster(
                     job["cluster_id"], include_items=True
                 )
+                # Members whose facts verification switched off stay in the
+                # cluster but write nothing into its fact sheet.
+                disabled = {
+                    str(item_id)
+                    for item_id in (cluster.get("clustering") or {}).get(
+                        "fact_disabled_source_item_ids"
+                    )
+                    or []
+                }
+                if disabled:
+                    items = [item for item in items if str(item["_id"]) not in disabled]
                 for item in items:
                     item["snapshot_text"] = self.snapshots.clean_text(
                         self.snapshots.get(item)

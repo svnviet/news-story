@@ -93,73 +93,34 @@ class DashboardService:
         if added_from or added_to:
             added_start_utc, added_end_utc = _resolve_date_range(added_from, added_to)
             query["last_added_at"] = {"$gte": added_start_utc, "$lte": added_end_utc}
-        clusters = self.pipeline.clusters.list(
-            query, limit=500, sort=[("trend.score", -1), ("last_activity_at", -1)]
+        # The 500-cluster fetch, its script-status join and the total count
+        # are the expensive part (~2s cold on a wide window) and depend only
+        # on the filters, not the page, so they're cached briefly; paging and
+        # filter-tweaks that keep the same query then reuse them. Only the
+        # current page gets the per-row display joins below.
+        base_key = (
+            "list", status, trend_level, category, min_articles,
+            date_from, date_to, added_from, added_to,
         )
-        cluster_map = {cluster["cluster_id"]: cluster for cluster in clusters}
-        for membership in self.db.cluster_memberships.find(
-            {"cluster_id": {"$in": list(cluster_map)}, "active": True},
-            {"cluster_id": 1, "source_id": 1},
-        ):
-            cluster = cluster_map.get(membership["cluster_id"])
-            if cluster is not None and membership.get("source_id"):
-                cluster.setdefault("source_ids", [])
-                if membership["source_id"] not in cluster["source_ids"]:
-                    cluster["source_ids"].append(membership["source_id"])
-        latest_facts = {}
-        for fact_sheet in self.db.fact_sheets.find(
-            {"cluster_id": {"$in": list(cluster_map)}, "status": {"$ne": "superseded"}},
-            {"cluster_id": 1, "revision": 1, "status": 1},
-        ).sort([("cluster_id", 1), ("revision", -1)]):
-            latest_facts.setdefault(fact_sheet["cluster_id"], fact_sheet)
-        plans_by_fact_sheet = {
-            plan["fact_sheet_id"]: plan
-            for plan in self.db.script_plans.find(
-                {
-                    "fact_sheet_id": {
-                        "$in": [sheet["_id"] for sheet in latest_facts.values()]
-                    }
-                },
-                {"fact_sheet_id": 1, "fact_sheet_revision": 1, "status": 1},
+
+        def load_base():
+            fetched = self.pipeline.clusters.list(
+                query, limit=500, sort=[("trend.score", -1), ("last_activity_at", -1)]
             )
-        }
-        video_jobs_by_cluster = {
-            job["cluster_id"]: job
-            for job in self.db.cluster_video_jobs.find(
-                {"cluster_id": {"$in": list(cluster_map)}},
-                {"cluster_id": 1, "status": 1, "completed_at": 1, "published_at": 1},
+            statuses = self._script_statuses([c["cluster_id"] for c in fetched])
+            return (
+                fetched,
+                statuses,
+                self.db.story_clusters.count_documents(query),
             )
-        }
-        cluster_category_ids = ClusterCategoryMapRepository(
-            self.db
-        ).category_ids_by_cluster(list(cluster_map))
+
+        fetched, script_status_by_cluster, real_total = self._cache.get_or_compute(
+            base_key, load_base
+        )
+        # Shallow copies: the cached docs must not pick up per-request fields.
+        clusters = [dict(cluster) for cluster in fetched]
         for cluster in clusters:
-            cluster["cluster_category_ids"] = sorted(
-                cluster_category_ids.get(cluster["cluster_id"], [])
-            )
-            cluster["source_ids"] = sorted(cluster.get("source_ids", []))
-            fact_sheet = latest_facts.get(cluster["cluster_id"])
-            plan = plans_by_fact_sheet.get(fact_sheet["_id"]) if fact_sheet else None
-            cluster["script_status"] = (
-                plan.get("status")
-                if plan
-                else (
-                    "INSUFFICIENT"
-                    if fact_sheet and fact_sheet.get("status") == "insufficient_data"
-                    else "not_generated"
-                )
-            )
-            # For the list view: has a video been generated yet (completed_at
-            # set once VIDEO_READY -- "created"), and has it gone out on
-            # YouTube yet (published_at, set only on PUBLISHED)?
-            video_job = video_jobs_by_cluster.get(cluster["cluster_id"])
-            cluster["video_status"] = video_job.get("status") if video_job else None
-            cluster["video_created_at"] = (
-                video_job.get("completed_at") if video_job else None
-            )
-            cluster["youtube_published_at"] = (
-                video_job.get("published_at") if video_job else None
-            )
+            cluster["script_status"] = script_status_by_cluster[cluster["cluster_id"]]
         script_counts = {
             value: sum(cluster["script_status"] == value for cluster in clusters)
             for value in (
@@ -194,12 +155,13 @@ class DashboardService:
             # alone was 10,103). Pages beyond the top 500 (by trend score)
             # are still unreachable until the fetch/pagination itself is
             # redesigned off the 500 cap -- this only fixes the count.
-            total_clusters = self.db.story_clusters.count_documents(query)
+            total_clusters = real_total
         total_pages = max(1, -(-total_clusters // DASHBOARD_PAGE_SIZE))
         page = min(page, total_pages)
         clusters = clusters[
             (page - 1) * DASHBOARD_PAGE_SIZE : page * DASHBOARD_PAGE_SIZE
         ]
+        self._attach_display_fields(clusters)
         # Scope shared by every tile below: category + date range, the two
         # filters that aren't themselves a tile's own breakdown dimension.
         # status/trend_level/script_status stay out of this scope -- ANDing
@@ -285,6 +247,82 @@ class DashboardService:
             "total_pages": total_pages,
             "total_clusters": total_clusters,
         }
+
+    def _script_statuses(self, cluster_ids):
+        """cluster_id -> "READY_FOR_WRITER"/"NEEDS_REVIEW"/... from each
+        cluster's latest fact sheet and its script plan."""
+        latest_facts = {}
+        for fact_sheet in self.db.fact_sheets.find(
+            {"cluster_id": {"$in": cluster_ids}, "status": {"$ne": "superseded"}},
+            {"cluster_id": 1, "revision": 1, "status": 1},
+        ).sort([("cluster_id", 1), ("revision", -1)]):
+            latest_facts.setdefault(fact_sheet["cluster_id"], fact_sheet)
+        plans_by_fact_sheet = {
+            plan["fact_sheet_id"]: plan
+            for plan in self.db.script_plans.find(
+                {
+                    "fact_sheet_id": {
+                        "$in": [sheet["_id"] for sheet in latest_facts.values()]
+                    }
+                },
+                {"fact_sheet_id": 1, "fact_sheet_revision": 1, "status": 1},
+            )
+        }
+        statuses = {}
+        for cluster_id in cluster_ids:
+            fact_sheet = latest_facts.get(cluster_id)
+            plan = plans_by_fact_sheet.get(fact_sheet["_id"]) if fact_sheet else None
+            statuses[cluster_id] = (
+                plan.get("status")
+                if plan
+                else (
+                    "INSUFFICIENT"
+                    if fact_sheet and fact_sheet.get("status") == "insufficient_data"
+                    else "not_generated"
+                )
+            )
+        return statuses
+
+    def _attach_display_fields(self, clusters):
+        """Per-row joins (sources, categories, video job) -- run on the
+        current page only, not the whole 500-cluster pool."""
+        cluster_ids = [cluster["cluster_id"] for cluster in clusters]
+        cluster_map = {cluster["cluster_id"]: cluster for cluster in clusters}
+        for membership in self.db.cluster_memberships.find(
+            {"cluster_id": {"$in": cluster_ids}, "active": True},
+            {"cluster_id": 1, "source_id": 1},
+        ):
+            cluster = cluster_map.get(membership["cluster_id"])
+            if cluster is not None and membership.get("source_id"):
+                cluster.setdefault("source_ids", [])
+                if membership["source_id"] not in cluster["source_ids"]:
+                    cluster["source_ids"].append(membership["source_id"])
+        video_jobs_by_cluster = {
+            job["cluster_id"]: job
+            for job in self.db.cluster_video_jobs.find(
+                {"cluster_id": {"$in": cluster_ids}},
+                {"cluster_id": 1, "status": 1, "completed_at": 1, "published_at": 1},
+            )
+        }
+        cluster_category_ids = ClusterCategoryMapRepository(
+            self.db
+        ).category_ids_by_cluster(cluster_ids)
+        for cluster in clusters:
+            cluster["cluster_category_ids"] = sorted(
+                cluster_category_ids.get(cluster["cluster_id"], [])
+            )
+            cluster["source_ids"] = sorted(cluster.get("source_ids", []))
+            # For the list view: has a video been generated yet (completed_at
+            # set once VIDEO_READY -- "created"), and has it gone out on
+            # YouTube yet (published_at, set only on PUBLISHED)?
+            video_job = video_jobs_by_cluster.get(cluster["cluster_id"])
+            cluster["video_status"] = video_job.get("status") if video_job else None
+            cluster["video_created_at"] = (
+                video_job.get("completed_at") if video_job else None
+            )
+            cluster["youtube_published_at"] = (
+                video_job.get("published_at") if video_job else None
+            )
 
     def google_trends_review(self, *, review_only=False, min_abs_impact=0, limit=200):
         matches = list(

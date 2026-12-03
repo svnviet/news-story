@@ -107,9 +107,13 @@ def test_evaluate_cluster_flags_unsupported_once_ramp_exceeds_a_borderline_score
 
     result = service.evaluate_cluster("cluster-1")
 
-    assert result["review_required"] is True
+    # diagnostics still say what is weak ...
     assert "UNSUPPORTED_CLUSTER_MEMBERS" in result["reason_codes"]
     assert len(result["unsupported_source_item_ids"]) == member_count
+    # ... but nothing is blocked: members are switched off for facts instead
+    assert result["review_required"] is False
+    assert len(result["fact_disabled_source_item_ids"]) == member_count
+    assert result["fact_core_ok"] is False
 
 
 def test_evaluate_cluster_same_borderline_score_passes_below_ramp_start(monkeypatch):
@@ -128,3 +132,63 @@ def test_evaluate_cluster_same_borderline_score_passes_below_ramp_start(monkeypa
 
     assert result["review_required"] is False
     assert result["unsupported_source_item_ids"] == []
+
+
+def _scores_by_pair(table, default):
+    """calculate() stub: score by the two titles' item numbers (order-free)."""
+
+    def calculate(left, right):
+        key = frozenset((left.title_raw, right.title_raw))
+        return _fixed_result(table.get(key, default))
+
+    return calculate
+
+
+def test_one_straggler_loses_its_facts_but_the_cluster_is_not_blocked(monkeypatch):
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    service = _service(db)
+    count = CLUSTER_SIZE_RAMP_START_COUNT + 2
+    _seed_cluster_with_members(db, service, count)
+    last = f"Bài viết số {count - 1}"
+    table = {frozenset((f"Bài viết số {i}", last)): 0.55 for i in range(count - 1)}
+    monkeypatch.setattr(service.similarity, "calculate", _scores_by_pair(table, 0.85))
+
+    result = service.evaluate_cluster("cluster-1")
+
+    assert result["review_required"] is False
+    assert result["fact_disabled_source_item_ids"] == [f"item-{count - 1}"]
+    assert result["fact_core_ok"] is True
+
+
+def test_the_raised_fact_bar_switches_off_a_member_the_merge_bar_would_keep(monkeypatch):
+    """0.58 clears the merge bar of an 8-member cluster (0.56) but not the fact
+    bar (0.61): the member stays supported yet writes no facts."""
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    service = _service(db)
+    count = CLUSTER_SIZE_RAMP_START_COUNT + 2
+    _seed_cluster_with_members(db, service, count)
+    last = f"Bài viết số {count - 1}"
+    table = {frozenset((f"Bài viết số {i}", last)): 0.58 for i in range(count - 1)}
+    monkeypatch.setattr(service.similarity, "calculate", _scores_by_pair(table, 0.85))
+
+    result = service.evaluate_cluster("cluster-1")
+
+    assert result["unsupported_source_item_ids"] == []
+    assert result["fact_disabled_source_item_ids"] == [f"item-{count - 1}"]
+
+
+def test_the_raised_bar_never_empties_a_cluster_the_merge_bar_keeps():
+    # eight members all at 0.58: above the 0.56 merge bar, below the 0.61 fact bar
+    best = {f"m{i}": 0.58 for i in range(8)}
+    disabled, bar, core_ok = ClusterService.select_fact_members(best, 8, 0.56)
+    assert disabled == [] and bar == 0.56 and core_ok is True
+
+
+def test_a_small_cluster_needs_two_members_that_support_each_other():
+    disabled, _, core_ok = ClusterService.select_fact_members({"a": 0.1, "b": 0.9, "c": 0.9}, 3, 0.52)
+    assert disabled == ["a"] and core_ok is True
+    _, _, core_ok = ClusterService.select_fact_members({"a": 0.1, "b": 0.2, "c": 0.3}, 3, 0.52)
+    assert core_ok is False
+    assert ClusterService.select_fact_members({"only": 0.0}, 1, 0.52)[2] is True

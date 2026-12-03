@@ -8,6 +8,7 @@ from .cluster_group_repository import ClusterGroupRepository
 from .cluster_publication_repository import ClusterPublicationRepository
 from .cluster_repository import ClusterRepository
 from .clustering_feedback_repository import ClusteringFeedbackRepository
+from .curated_story_repository import CuratedStoryRepository
 from .fact_selection_repository import ClusterTemplateFactSelectionRepository
 from .fact_sheet_repository import FactSheetRepository
 from .google_trend_match_repository import GoogleTrendMatchRepository
@@ -17,6 +18,7 @@ from .image_repository import ClusterImageRepository
 from .image_selection_repository import ClusterImageSelectionRepository
 from .script_image_mapping_repository import ScriptImageMappingRepository
 from .membership_repository import MembershipRepository
+from .recap_group_repository import RecapGroupRepository
 from .script_plan_repository import ScriptPlanRepository
 from .shortlink_repository import ShortlinkRepository
 from .source_item_repository import SourceItemRepository
@@ -28,6 +30,7 @@ def ensure_indexes(db):
     for repository in (
         ClusterRepository(db),
         ClusterGroupRepository(db),
+        RecapGroupRepository(db),
         ClusterPublicationRepository(db),
         MembershipRepository(db),
         FactSheetRepository(db),
@@ -47,6 +50,7 @@ def ensure_indexes(db):
         SourceItemRepository(db),
         ClusterCategoryRepository(db),
         ClusterCategoryMapRepository(db),
+        CuratedStoryRepository(db),
     ):
         repository.ensure_indexes()
     db.story_runs.create_index(
@@ -63,6 +67,8 @@ def ensure_indexes(db):
     db.verification_jobs.create_index(
         [("status", 1), ("priority", -1), ("queued_at", 1)]
     )
+    db.gov_cluster_jobs.create_index("document_number", unique=True)
+    db.gov_cluster_jobs.create_index([("status", 1), ("priority", -1), ("queued_at", 1)])
     db.context_jobs.create_index("cluster_id", unique=True)
     db.context_jobs.create_index([("status", 1), ("priority", -1), ("queued_at", 1)])
     db.script_jobs.create_index(

@@ -540,6 +540,21 @@ class VideoJobRepository:
             cluster_id, {"error_message": error_message}, status="UPLOAD_FAILED"
         )
 
+    def list_published_between(self, start, end):
+        """Videos uploaded to YouTube in [start, end) (naive UTC datetimes, as
+        stored) that still have a Vimo project to build on -- the raw material
+        of a weekly recap."""
+        return list(
+            self.collection.find(
+                {
+                    "upload_status": "PUBLISHED",
+                    "video_status": "READY",
+                    "vimo_project_id": {"$nin": [None, ""]},
+                    "published_at": {"$gte": start, "$lt": end},
+                }
+            ).sort("published_at", 1)
+        )
+
     def ensure_indexes(self):
         self.collection.create_index("cluster_id", unique=True)
         self.stories.create_index("story_generation_id", unique=True)

@@ -2,7 +2,7 @@
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, model_validator
 
 
 class StrictDto(BaseModel):
@@ -42,6 +42,11 @@ class StoryPlan(StrictDto):
     # Ordered by priority, highest first; the order is the priority.
     facts: list[StoryFact] = Field(min_length=1)
     image_sources: list[ImageSource] = Field(default_factory=list)
+
+    @field_serializer("target_duration_seconds")
+    def _duration_as_int(self, value: float) -> int:
+        # Staging vimo-ai validates this as an integer and rejects "46.0".
+        return int(round(value))
 
     @model_validator(mode="before")
     @classmethod
@@ -385,3 +390,85 @@ class RetryStageResponse(StrictDto):
 class CancelVideoProjectResponse(StrictDto):
     video_project_id: str
     status: Literal["CANCELLED"]
+
+
+# --- compositions (docs/vimo-recap-composition-api-spec.md, section 3) ---
+# Vimo builds a NEW video from the scripts and TTS audio it already holds for
+# the source projects. This service only sends identifiers (project id,
+# script version, audio track) and the order -- never script text or audio.
+# The contract is a draft until vimo-ai ships it, so responses ignore unknown
+# fields instead of failing on them.
+class LenientDto(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+
+class CompositionCard(StrictDto):
+    type: Literal["card"] = "card"
+    style: Literal["title", "chapter", "outro"]
+    lines: list[str] = Field(min_length=1, max_length=3)
+    duration_ms: int = Field(ge=1000, le=10000)
+
+    @model_validator(mode="after")
+    def validate_line_length(self):
+        if any(not line.strip() or len(line) > 80 for line in self.lines):
+            raise ValueError("card lines must be non-empty and at most 80 characters")
+        return self
+
+
+class CompositionProjectScenes(StrictDto):
+    type: Literal["project_scenes"] = "project_scenes"
+    video_project_id: str = Field(min_length=1)
+    script_version: int = Field(gt=0)
+    audio_track_id: str = Field(min_length=1)
+    audio_version: int | None = Field(default=None, gt=0)
+    expected_content_hash: str | None = None
+    scene_ids: list[str] | None = None
+    drop_trailing_sentences: int = Field(default=0, ge=0, le=3)
+
+
+class CompositionAudioOptions(StrictDto):
+    fade_in_ms: int = Field(default=50, ge=0, le=2000)
+    fade_out_ms: int = Field(default=200, ge=0, le=2000)
+    normalize_loudness_lufs: float | None = None
+
+
+class CreateCompositionRequest(StrictDto):
+    title: str = Field(min_length=1, max_length=160)
+    language: Literal["vi-VN"] = "vi-VN"
+    output: Resolution
+    audio: CompositionAudioOptions = Field(default_factory=CompositionAudioOptions)
+    items: list[CompositionCard | CompositionProjectScenes] = Field(
+        min_length=1, max_length=80
+    )
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class CreateCompositionResponse(LenientDto):
+    composition_id: str
+    status: str
+
+
+class CompositionStatus(LenientDto):
+    composition_id: str
+    status: str
+    current_stage: str | None = None
+    failure_code: str | None = None
+    failure_message: str | None = None
+    failed_stage: str | None = None
+    failed_service: str | None = None  # vimo-ai | news-video-render | news-animation
+    warnings: list[dict[str, Any]] | None = None
+    progress: dict[str, Any] | None = None
+    metadata: dict[str, Any] | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+    completed_at: str | None = None
+
+
+class CompositionOutput(LenientDto):
+    durationMs: int | None = None
+    width: int | None = None
+    height: int | None = None
+    fps: float | None = None
+    fileSize: str | int | None = None
+    contentHash: str | None = None
+    items: list[dict[str, Any]] | None = None

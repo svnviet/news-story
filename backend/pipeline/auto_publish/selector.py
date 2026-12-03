@@ -95,6 +95,9 @@ def find_eligible_cluster(
     query = {
         "status": {"$in": ["developing", "active"]},
         "clustering.review_required": {"$ne": True},
+        # verification found fewer than FACT_CORE_MIN_MEMBERS members that may
+        # contribute facts (e.g. a roundup of unrelated articles)
+        "clustering.fact_core_ok": {"$ne": False},
         "article_count": {"$gte": min_articles},
         # Already folded into a cluster group (pipeline/grouping/) for a
         # long-form video -- its own facts already went into that group's
@@ -123,7 +126,7 @@ def find_eligible_cluster(
     # image-poor recurring content like lottery results/horoscopes -- so
     # the slot came back with no eligible cluster despite one existing).
     candidates = list(
-        db.story_clusters.find(query, {"cluster_id": 1, "is_group": 1, "member_cluster_ids": 1, "canonical_title": 1, "keywords": 1})
+        db.story_clusters.find(query, {"cluster_id": 1, "is_group": 1, "member_cluster_ids": 1, "canonical_title": 1, "keywords": 1, "origin": 1})
         .sort([("trend.score", -1), ("last_activity_at", -1)])
         .limit(100)
     )
@@ -157,6 +160,11 @@ def find_eligible_cluster(
         # that keeps producing new single-article clusters gets a video each.
         if any(same_story(candidate, done, generic) for done in recent_videos):
             continue
+        # A gov-document cluster is rooted in the document, which has no
+        # pictures: the video service (vimo-ai) finds them from the script, so
+        # the image bar does not apply. Its member RSS images are a bonus.
+        if candidate.get("origin") == "gov":
+            return cluster_id
         # A materialized group owns no images itself: its pictures live on
         # its member clusters (same rule as VideoPublishService's image pool).
         image_owners = (

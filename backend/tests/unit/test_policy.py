@@ -233,3 +233,89 @@ def test_mapping_keeps_member_clusters_after_they_are_folded_into_a_group():
                                   "folded_into_group_id": "group_x"})
     db.cluster_memberships.insert_one({"source_item_id": "a1", "cluster_id": "c1", "active": True})
     assert run_once(db)["mapping"]["rows"] == 1
+
+
+def test_short_refs_need_a_kind_word_and_no_year():
+    from policy.references import extract_short_refs
+
+    refs = extract_short_refs("Theo Thông tư 53 và Nghị định số 12, còn Thông tư 20/2021/TT-BYT thì khác, 53 tuổi.")
+    assert {(r.kind, r.number) for r in refs} == {("Thông tư", "53"), ("Nghị định", "12")}
+
+
+def _doc(db, item_id, number, title, issued):
+    db.gov_items.insert_one({
+        "_id": item_id, "item_type": "document", "document_number": number, "title": title,
+        "first_seen_at": now(), "issue_date": issued,
+        "extraction": {"has_text": True, "issuing_body": "NHNN", "beneficiaries_text": "Ngân hàng"},
+    })
+    db.gov_item_snapshots.insert_one({"item_id": item_id, "extracted_text": "Mức phạt 50.000.000 đồng."})
+
+
+def _article(db, item_id, title, summary, published, first_seen):
+    db.source_items.insert_one({
+        "_id": item_id, "source_item_key": "k-" + item_id, "source_id": "vtv", "first_seen_at": first_seen,
+        "published_at": published, "title_raw": title, "summary_raw": summary, "canonical_url": "http://x/" + item_id,
+    })
+    db.source_snapshots.insert_one({"source_item_id": "k-" + item_id, "title": title, "text_content": "Nội dung bài."})
+
+
+def test_news_published_before_the_document_was_tracked_is_linked_by_backfill():
+    db = mongomock.MongoClient().db
+    issued = now() - timedelta(days=3)
+    _doc(db, "g0", "20/2026/NĐ-CP", "Quy định chính sách trợ giúp xã hội", issued)
+    run_once(db)  # moves the incremental checkpoint to "now"
+
+    # The document arrives late; the newspaper wrote about it a week earlier,
+    # and the article was collected before the checkpoint.
+    _doc(db, "g1", "53/2026/TT-NHNN", "Quy định về an toàn trí tuệ nhân tạo trong ngành Ngân hàng", issued)
+    _article(db, "a9", "Ngân hàng phải giám sát AI", "Thông tư 53 của Ngân hàng Nhà nước có hiệu lực",
+             now() - timedelta(days=10), now() - timedelta(days=10))
+    result = run_once(db)
+    assert result["links"]["backfilled"] == 1
+    link = db.cluster_policy_links.find_one({"document_number": "53/2026/TT-NHNN"})
+    assert link["confidence"] == 0.8 and "Thông tư 53" in link["evidence"]
+    assert db.policy_briefs.find_one({"document_number": "53/2026/TT-NHNN"})["link_backfilled_at"]
+
+    run_once(db)  # backfill runs once per document
+    assert db.cluster_policy_links.count_documents({"document_number": "53/2026/TT-NHNN"}) == 1
+
+
+def test_short_ref_is_ignored_when_ambiguous_or_far_from_the_issue_date():
+    db = mongomock.MongoClient().db
+    issued = now() - timedelta(days=3)
+    _doc(db, "g1", "53/2026/TT-NHNN", "Quy định về an toàn trí tuệ nhân tạo trong ngành Ngân hàng", issued)
+    _doc(db, "g2", "53/2026/TT-BTC", "Quy định chính sách thuế cho người nộp thuế", issued)
+    _article(db, "a1", "x", "Thông tư 53 mới", now(), now())  # two Thông tư 53: ambiguous
+    _doc(db, "g3", "12/2026/NĐ-CP", "Quy định chính sách trợ giúp xã hội", issued - timedelta(days=200))
+    _article(db, "a2", "y", "Nghị định 12 đã có hiệu lực", now(), now())  # issued far from the article
+    run_once(db)
+    assert db.cluster_policy_links.count_documents({}) == 0
+
+
+def test_short_ref_to_another_issuers_circular_is_not_linked():
+    db = mongomock.MongoClient().db
+    issued = now() - timedelta(days=3)
+    _doc(db, "g1", "53/2026/TT-NHNN", "Quy định về an toàn trí tuệ nhân tạo trong ngành Ngân hàng", issued)
+    # Another ministry's "Thông tư 53": same number, nothing in common with the document's subject.
+    _article(db, "a1", "Bộ Y tế ban hành Thông tư 53 về khám bệnh", "Thông tư 53 quy định khám chữa bệnh", now(), now())
+    run_once(db)
+    assert db.cluster_policy_links.count_documents({}) == 0
+
+
+def test_intake_reaches_older_documents_after_a_bulk_crawl():
+    from policy.repositories import GovItemRepository, PolicyBriefRepository
+    from policy.services import PolicyIntakeService
+
+    db = mongomock.MongoClient().db
+    for i in range(6):  # newest first_seen_at = highest i
+        db.gov_items.insert_one({
+            "_id": f"g{i}", "item_type": "document", "document_number": f"{i + 1}/2026/NĐ-CP",
+            "title": "Điều lệ Ban đại diện cha mẹ học sinh", "first_seen_at": now() - timedelta(hours=10 - i),
+            "extraction": {},
+        })
+    briefs = PolicyBriefRepository(db)
+    service = PolicyIntakeService(GovItemRepository(db), briefs)
+    service.run(limit=2)
+    service.run(limit=2)
+    service.run(limit=2)
+    assert db.policy_briefs.count_documents({}) == 6  # the oldest two are not starved by the settled newest

@@ -13,7 +13,7 @@ def _pipeline(**service_overrides):
     ensure_indexes(db)
     news_collection_client = Mock()
     news_collection_client.landing_url.side_effect = (
-        lambda key: f"https://tin360.test/news/{key}"
+        lambda key, slug=None: f"https://tin360.test/news/{slug or key}"
     )
     shortlink_service = Mock()
     pipeline = StoryApiServices(

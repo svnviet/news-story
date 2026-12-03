@@ -256,6 +256,14 @@ export default function ClusterDetail() {
                 <a href={item.canonical_url} target="_blank" rel="noopener noreferrer" className="font-medium hover:text-red-600">
                   {item.title_raw}
                 </a>
+                {item.source_item_id && (verification.fact_disabled_source_item_ids ?? []).includes(String(item.source_item_id)) && (
+                  <span
+                    className="ml-2 rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-700"
+                    title="Bài vẫn thuộc cluster nhưng không đóng góp fact (điểm khớp với các bài khác thấp hơn ngưỡng fact)"
+                  >
+                    Tắt fact
+                  </span>
+                )}
                 <p className="mt-1 text-xs text-gray-500">
                   {item.source_id} · {item.published_at ? new Date(item.published_at).toLocaleString('vi-VN') : '—'}
                 </p>

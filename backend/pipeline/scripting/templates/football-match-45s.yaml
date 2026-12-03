@@ -1,0 +1,61 @@
+template_id: football-match-45s
+name: "Bóng đá quốc tế: kết quả trận 40-50 giây"
+format: youtube_short
+# 40-50s short, hard length contract like short-news-45s (`enforce: true`).
+# Football clusters arrive with a Vietnamese fact sheet whose facts were
+# translated from foreign-language press (docs/global-football-clusters-spec.md);
+# the fact sheet's event.category_id is deliberately not "the-thao" so the
+# generic the-thao overlay does not overwrite the instructions below.
+# Format rules: docs/football-news-script-format.md.
+duration:
+  mode: content_adaptive
+  preferred_seconds: 45
+  min_seconds: 40
+  max_seconds: 50
+  enforce: true
+article_type: breaking_news
+sections:
+  hook:
+    required: true
+    max_items: 1
+    instruction: >
+      Mở bằng kết quả hoặc khoảnh khắc quyết định, tối đa khoảng 10 từ, đúng tỷ số và tên đội. Không chào hỏi, không giới thiệu kênh. Ví dụ dạng: "Monza đè bẹp Fiorentina ba không."
+  main_event:
+    required: true
+    max_items: 1
+    instruction: >
+      Nêu trận đấu, tỷ số cuối cùng, giải đấu và vòng đấu trong một câu, tối đa khoảng 22 từ.
+      Tên cầu thủ, HLV giữ đúng chính tả gốc; tên CLB theo cách gọi quen thuộc
+      của người Việt (Man City, Bayern Munich, Real Madrid). Đọc số gọn: tỷ số
+      "ba không", phí "bảy mươi triệu euro". Không dịch sát câu của báo nước
+      ngoài, viết lại bằng lời mới và giữ đúng sự kiện, con số, tên.
+  key_details:
+    required: true
+    max_items: 4
+    instruction: >
+      Kể theo trình tự bàn thắng và khoảnh khắc quyết định: ai ghi bàn, phút nào, tình huống nào (phạt đền, kiến tạo). Mỗi câu tối đa khoảng 18 từ, mỗi câu một thông tin mới. Ở giữa danh sách đặt một chi tiết gợi mở về điều đáng chú ý ngay sau đó. Chỉ dùng số liệu có trong các sự kiện đã cho.
+  explanation:
+    required: false
+    max_items: 3
+    instruction: >
+      Nêu ý nghĩa của kết quả: vị trí trên bảng xếp hạng, khoảng cách với nhóm xuống hạng hay nhóm dự cúp, chuỗi trận. Giữ đúng người phát biểu khi trích lời HLV hoặc cầu thủ.
+  timeline:
+    required: false
+    max_items: 3
+    instruction: >
+      Chỉ dùng khi có ít nhất hai mốc rõ ràng trong trận.
+  conflicting_information:
+    required: false
+    max_items: 1
+    instruction: >
+      Nếu các nguồn nêu tỷ số, phút ghi bàn hoặc người ghi bàn khác nhau thì nói rõ có số liệu chưa thống nhất, không tự chọn.
+  unknown:
+    required: false
+    max_items: 2
+    instruction: >
+      Nêu rõ điều chưa xác nhận, ví dụ án phạt hay chấn thương sau trận chưa có thông báo chính thức.
+  closing:
+    required: false
+    max_items: 1
+    instruction: >
+      Một câu ngắn, tối đa khoảng 15 từ, chỉ kết bằng trận kế tiếp cụ thể hoặc điều chưa rõ. Không dùng câu chung chung.

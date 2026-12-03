@@ -7,6 +7,7 @@ from urllib.parse import urlencode
 from clients import (
     GoogleTrendsClient,
     NewsCollectionClient,
+    SportsClient,
     ThumbnailClient,
     VimoClient,
     YouTubeIntegrationClient,
@@ -21,18 +22,25 @@ from pipeline.scripting.script_planner import ScriptPlanner
 from repositories import (
     ClusterGroupRepository,
     ClusteringFeedbackRepository,
+    ClusterPublicationRepository,
     ClusterRepository,
+    CuratedStoryRepository,
     FactSheetRepository,
     GoogleTrendRepository,
     MembershipRepository,
+    RecapGroupRepository,
     ScriptPlanRepository,
     SourceItemRepository,
     StoryStructurePreviewRepository,
     VideoJobRepository,
 )
 from services.cluster_grouping_service import ClusterGroupingService
+from services.curation_service import CurationService
 from services.google_trends_service import GoogleTrendsService
 from services.pipeline_job_submitter import PipelineJobSubmitter
+from services.recap_group_service import RecapGroupService
+from services.recap_selector import RecapSelector
+from services.recap_workflow_tracer import RecapWorkflowTracer
 from services.shortlink_service import ShortlinkService
 from services.story_structure_preview_service import StoryStructurePreviewService
 from settings import Config
@@ -50,6 +58,7 @@ class StoryApiServices:
         youtube_client=None,
         thumbnail_client=None,
         news_collection_client=None,
+        sports_client=None,
         shortlink_service=None,
     ):
         self.db = db
@@ -65,6 +74,12 @@ class StoryApiServices:
         )
         self.facts = facts_service or FactSheetService(FactSheetRepository(db))
         self.cluster_groups = ClusterGroupRepository(db)
+        self.curation = CurationService(
+            self.clusters,
+            FactSheetRepository(db),
+            ClusterPublicationRepository(db),
+            CuratedStoryRepository(db),
+        )
         group_materializer = GroupMaterializer(self.clusters, FactSheetRepository(db))
         self.cluster_grouping = ClusterGroupingService(
             self.clusters,
@@ -98,6 +113,28 @@ class StoryApiServices:
         self.vimo_client = vimo_client or VimoClient(
             config.VIMO_AI_URL, poll_timeout_seconds=config.VIMO_POLL_TIMEOUT_SECONDS
         )
+        self.recap_groups = RecapGroupService(
+            RecapGroupRepository(db),
+            self.clusters,
+            self.video_jobs,
+            self.vimo_client,
+            RecapSelector(
+                self.clusters,
+                self.video_jobs,
+                max_items=config.RECAP_MAX_ITEMS,
+                max_per_chapter=config.RECAP_MAX_PER_CHAPTER,
+                max_minutes=config.RECAP_MAX_MINUTES,
+                exclude_categories=config.RECAP_EXCLUDE_CATEGORIES.split(","),
+                exclude_keywords=config.RECAP_EXCLUDE_KEYWORDS.split(","),
+            ),
+            output={
+                "width": config.RECAP_OUTPUT_WIDTH,
+                "height": config.RECAP_OUTPUT_HEIGHT,
+                "fps": 30,
+            },
+            drop_trailing_sentences=config.RECAP_DROP_TRAILING_SENTENCES,
+            tracer=RecapWorkflowTracer(),
+        )
         self.script_planner = ScriptPlanner(
             repository=self.script_plans, vimo_client=self.vimo_client
         )
@@ -115,6 +152,9 @@ class StoryApiServices:
         )
         self.news_collection_client = news_collection_client or NewsCollectionClient(
             config.NEWS_COLLECTION_URL
+        )
+        self.sports_client = sports_client or SportsClient(
+            config.SPORTS_API_URL, config.SPORTS_API_KEY
         )
         self.shortlink_service = shortlink_service or ShortlinkService(db)
         self.google_trends = GoogleTrendsService(
@@ -147,7 +187,12 @@ class StoryApiServices:
             return None
         newest_member = max(dated_members, key=lambda m: m["published_at"])
         source_item_key = newest_member["source_item_key"]
-        return self.news_collection_client.landing_url(source_item_key), source_item_key
+        return (
+            self.news_collection_client.landing_url(
+                source_item_key, newest_member.get("news_slug")
+            ),
+            source_item_key,
+        )
 
     def build_youtube_cta_link(self, cluster_id):
         """Short URL for the 'read more on Tin360' line in a published
@@ -164,7 +209,7 @@ class StoryApiServices:
             {
                 "utm_source": "youtube",
                 "utm_medium": "shorts",
-                "utm_content": source_item_key,
+                "utm_content": landing_url.rsplit("/", 1)[-1],
             }
         )
         long_url = f"{landing_url}?{query}"

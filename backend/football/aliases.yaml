@@ -1,0 +1,144 @@
+# Football entity seed (docs/global-football-clusters-spec.md, section 5.1).
+# key -> display name, aliases (any language, matched accent-insensitively on
+# word boundaries, longest first) and `weak` aliases: words that are also
+# common words or ambiguous. A weak alias only counts when it is capitalised
+# in the text and carries half the weight of a strong one.
+# Vietnamese nicknames (Pháo thủ, Quỷ đỏ, ...) let the same table match the
+# Vietnamese sports RSS clusters that get attached to a football cluster.
+# Reviewed by a person; the auto-discovered candidates are only a queue.
+teams:
+  # Premier League
+  arsenal: {name: Arsenal, aliases: [Arsenal, Gunners, Pháo thủ]}
+  aston-villa: {name: Aston Villa, aliases: [Aston Villa]}
+  bournemouth: {name: Bournemouth, aliases: [Bournemouth]}
+  brentford: {name: Brentford, aliases: [Brentford]}
+  brighton: {name: Brighton, aliases: [Brighton, Brighton & Hove Albion]}
+  burnley: {name: Burnley, aliases: [Burnley]}
+  chelsea: {name: Chelsea, aliases: [Chelsea, Blues]}
+  crystal-palace: {name: Crystal Palace, aliases: [Crystal Palace]}
+  everton: {name: Everton, aliases: [Everton]}
+  fulham: {name: Fulham, aliases: [Fulham]}
+  leeds: {name: Leeds, aliases: [Leeds United, Leeds]}
+  liverpool: {name: Liverpool, aliases: [Liverpool, Reds]}
+  man-city: {name: Man City, aliases: [Manchester City, Man City, Manchester Citizens, Man xanh]}
+  man-utd: {name: Man Utd, aliases: [Manchester United, Man Utd, Man United, Manchester Utd, Red Devils, Quỷ đỏ], weak: [United, MU]}
+  newcastle: {name: Newcastle, aliases: [Newcastle United, Newcastle]}
+  nottingham-forest: {name: Nottingham Forest, aliases: [Nottingham Forest, Nott'm Forest]}
+  sunderland: {name: Sunderland, aliases: [Sunderland]}
+  tottenham: {name: Tottenham, aliases: [Tottenham Hotspur, Tottenham, Spurs, Gà trống]}
+  west-ham: {name: West Ham, aliases: [West Ham United, West Ham]}
+  wolves: {name: Wolves, aliases: [Wolverhampton Wanderers, Wolverhampton, Wolves]}
+  # La Liga
+  real-madrid: {name: Real Madrid, aliases: [Real Madrid, Real Madrid CF, Merengues, Kền kền trắng], weak: [Madrid]}
+  barcelona: {name: Barcelona, aliases: [FC Barcelona, Barcelona, Barca, Barça, Blaugrana]}
+  atletico: {name: Atlético Madrid, aliases: [Atletico Madrid, Atlético de Madrid, Atletico de Madrid, Atletico, Atleti, Colchoneros, Atletico Madrid]}
+  sevilla: {name: Sevilla, aliases: [Sevilla, Siviglia, Séville, Sevilha]}
+  betis: {name: Real Betis, aliases: [Real Betis, Betis]}
+  real-sociedad: {name: Real Sociedad, aliases: [Real Sociedad]}
+  villarreal: {name: Villarreal, aliases: [Villarreal]}
+  athletic: {name: Athletic Club, aliases: [Athletic Club, Athletic Bilbao, Athletic de Bilbao]}
+  valencia: {name: Valencia, aliases: [Valencia, Valence]}
+  getafe: {name: Getafe, aliases: [Getafe]}
+  celta: {name: Celta Vigo, aliases: [Celta de Vigo, Celta Vigo, Celta]}
+  osasuna: {name: Osasuna, aliases: [Osasuna]}
+  girona: {name: Girona, aliases: [Girona, Gérone]}
+  mallorca: {name: Mallorca, aliases: [Mallorca, Majorque]}
+  rayo: {name: Rayo Vallecano, aliases: [Rayo Vallecano, Rayo]}
+  espanyol: {name: Espanyol, aliases: [Espanyol]}
+  alaves: {name: Alavés, aliases: [Deportivo Alaves, Alaves]}
+  elche: {name: Elche, aliases: [Elche]}
+  levante: {name: Levante, aliases: [Levante]}
+  oviedo: {name: Real Oviedo, aliases: [Real Oviedo, Oviedo]}
+  # Serie A
+  inter: {name: Inter, aliases: [Inter Milan, Internazionale, FC Internazionale, Inter, Nerazzurri]}
+  milan: {name: Milan, aliases: [AC Milan, Milan, Rossoneri]}
+  juventus: {name: Juventus, aliases: [Juventus, Juve, Bianconeri, Lão bà]}
+  napoli: {name: Napoli, aliases: [Napoli, Naples, Nápoles, Neapel]}
+  roma: {name: Roma, aliases: [AS Roma, Roma, Giallorossi]}
+  lazio: {name: Lazio, aliases: [Lazio, SS Lazio]}
+  atalanta: {name: Atalanta, aliases: [Atalanta]}
+  fiorentina: {name: Fiorentina, aliases: [Fiorentina, Viola]}
+  bologna: {name: Bologna, aliases: [Bologna]}
+  torino: {name: Torino, aliases: [Torino, Toro]}
+  udinese: {name: Udinese, aliases: [Udinese]}
+  genoa: {name: Genoa, aliases: [Genoa]}
+  cagliari: {name: Cagliari, aliases: [Cagliari]}
+  lecce: {name: Lecce, aliases: [Lecce]}
+  verona: {name: Hellas Verona, aliases: [Hellas Verona, Verona]}
+  parma: {name: Parma, aliases: [Parma]}
+  sassuolo: {name: Sassuolo, aliases: [Sassuolo]}
+  cremonese: {name: Cremonese, aliases: [Cremonese]}
+  pisa: {name: Pisa, aliases: [Pisa]}
+  monza: {name: Monza, aliases: [Monza, AC Monza]}
+  como: {name: Como, aliases: [], weak: [Como]}
+  # Bundesliga
+  bayern: {name: Bayern Munich, aliases: [Bayern Munich, Bayern München, Bayern Munchen, Bayern, Baviera, Bavière, Bayern de Munique, Bayern Monaco, Hùm xám]}
+  dortmund: {name: Dortmund, aliases: [Borussia Dortmund, Dortmund, BVB]}
+  leverkusen: {name: Leverkusen, aliases: [Bayer Leverkusen, Leverkusen]}
+  leipzig: {name: RB Leipzig, aliases: [RB Leipzig, Leipzig, Lipsia]}
+  frankfurt: {name: Eintracht Frankfurt, aliases: [Eintracht Frankfurt, Eintracht, Frankfurt]}
+  stuttgart: {name: Stuttgart, aliases: [VfB Stuttgart, Stuttgart]}
+  wolfsburg: {name: Wolfsburg, aliases: [VfL Wolfsburg, Wolfsburg]}
+  gladbach: {name: Gladbach, aliases: [Borussia Monchengladbach, Borussia Mönchengladbach, Monchengladbach, Mönchengladbach, Gladbach]}
+  freiburg: {name: Freiburg, aliases: [SC Freiburg, Freiburg]}
+  union-berlin: {name: Union Berlin, aliases: [Union Berlin]}
+  hoffenheim: {name: Hoffenheim, aliases: [TSG Hoffenheim, Hoffenheim]}
+  werder: {name: Werder Bremen, aliases: [Werder Bremen, Werder Brême, Werder]}
+  mainz: {name: Mainz, aliases: [Mainz 05, Mainz, Maguncia]}
+  augsburg: {name: Augsburg, aliases: [FC Augsburg, Augsburg]}
+  koln: {name: Köln, aliases: [1. FC Köln, FC Köln, Köln, Koln, Colonia, Cologne]}
+  hamburg: {name: Hamburg, aliases: [Hamburger SV, Hamburg, HSV]}
+  heidenheim: {name: Heidenheim, aliases: [Heidenheim]}
+  st-pauli: {name: St. Pauli, aliases: [FC St. Pauli, St. Pauli, St Pauli]}
+  # Ligue 1
+  psg: {name: PSG, aliases: [Paris Saint-Germain, Paris Saint Germain, Paris SG, PSG]}
+  marseille: {name: Marseille, aliases: [Olympique de Marseille, Olympique Marseille, Marseille, Marsella, Marsiglia]}
+  lyon: {name: Lyon, aliases: [Olympique Lyonnais, Olympique Lyon, Lyon, Lione]}
+  monaco: {name: Monaco, aliases: [AS Monaco, Monaco, Mónaco]}
+  lille: {name: Lille, aliases: [LOSC Lille, Lille, LOSC]}
+  nice: {name: Nice, aliases: [OGC Nice, Niza], weak: [Nice]}
+  lens: {name: Lens, aliases: [RC Lens], weak: [Lens]}
+  rennes: {name: Rennes, aliases: [Stade Rennais, Rennes]}
+  strasbourg: {name: Strasbourg, aliases: [RC Strasbourg, Strasbourg]}
+  nantes: {name: Nantes, aliases: [FC Nantes, Nantes]}
+  toulouse: {name: Toulouse, aliases: [Toulouse FC, Toulouse]}
+  brest: {name: Brest, aliases: [Stade Brestois], weak: [Brest]}
+  auxerre: {name: Auxerre, aliases: [AJ Auxerre, Auxerre]}
+  angers: {name: Angers, aliases: [Angers SCO, Angers]}
+  le-havre: {name: Le Havre, aliases: [Le Havre]}
+  lorient: {name: Lorient, aliases: [FC Lorient, Lorient]}
+  metz: {name: Metz, aliases: [FC Metz], weak: [Metz]}
+  paris-fc: {name: Paris FC, aliases: [Paris FC]}
+  # Others
+  benfica: {name: Benfica, aliases: [Benfica, SL Benfica]}
+  porto: {name: Porto, aliases: [FC Porto, Porto]}
+  sporting: {name: Sporting CP, aliases: [Sporting CP, Sporting Lisbon, Sporting Lisboa], weak: [Sporting]}
+  ajax: {name: Ajax, aliases: [Ajax, AFC Ajax]}
+  psv: {name: PSV, aliases: [PSV Eindhoven, PSV]}
+  feyenoord: {name: Feyenoord, aliases: [Feyenoord]}
+  # National teams
+  england: {name: England, aliases: [England, Inglaterra, Inghilterra, Angleterre, Engeland, Three Lions]}
+  spain: {name: Spain, aliases: [Spain, España, Espana, Spagna, Espagne, Spanje]}
+  france: {name: France, aliases: [France, Francia, Frankreich, Frankrijk]}
+  germany: {name: Germany, aliases: [Germany, Alemania, Germania, Allemagne, Deutschland, Duitsland]}
+  italy: {name: Italy, aliases: [Italy, Italia, Italie, Italien, Italië]}
+  portugal: {name: Portugal, aliases: [Portugal]}
+  netherlands: {name: Netherlands, aliases: [Netherlands, Países Bajos, Paesi Bassi, Pays-Bas, Niederlande, Nederland, Holland]}
+  brazil: {name: Brazil, aliases: [Brazil, Brasil, Brasile, Brésil, Brasilien, Brazilië]}
+  argentina: {name: Argentina, aliases: [Argentina, Argentine, Argentinien]}
+competitions:
+  premier-league: {name: Premier League, aliases: [Premier League, Prem]}
+  la-liga: {name: La Liga, aliases: [La Liga, LaLiga, Liga Espanola, Primera Division]}
+  serie-a: {name: Serie A, aliases: [Serie A]}
+  bundesliga: {name: Bundesliga, aliases: [Bundesliga]}
+  ligue-1: {name: Ligue 1, aliases: [Ligue 1]}
+  champions-league: {name: Champions League, aliases: [Champions League, UEFA Champions League, Liga de Campeones, Ligue des Champions, Champions]}
+  europa-league: {name: Europa League, aliases: [Europa League, Liga Europa, Ligue Europa]}
+  conference-league: {name: Conference League, aliases: [Conference League]}
+  fa-cup: {name: FA Cup, aliases: [FA Cup]}
+  copa-del-rey: {name: Copa del Rey, aliases: [Copa del Rey]}
+  coppa-italia: {name: Coppa Italia, aliases: [Coppa Italia]}
+  dfb-pokal: {name: DFB-Pokal, aliases: [DFB-Pokal, DFB Pokal]}
+  nations-league: {name: Nations League, aliases: [Nations League, Liga de Naciones, Ligue des Nations]}
+  world-cup: {name: World Cup, aliases: [World Cup, Mundial, Coppa del Mondo, Coupe du monde, Weltmeisterschaft, Copa do Mundo]}
+  eredivisie: {name: Eredivisie, aliases: [Eredivisie]}

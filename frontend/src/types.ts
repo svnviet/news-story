@@ -202,6 +202,10 @@ export interface VerificationResult {
   average_pair_similarity: number | null
   minimum_pair_similarity: number | null
   unsupported_source_item_ids: string[]
+  // Members whose facts are switched off (they stay in the cluster); see ClusterService.evaluate_cluster.
+  fact_disabled_source_item_ids?: string[]
+  fact_core_ok?: boolean
+  fact_bar?: number
   contradictions_observed?: string[]
   reason_codes: string[]
 }
@@ -562,7 +566,15 @@ export interface CategoryClusterRow {
   trend: { score?: number; level?: string }
   last_activity_at: string | null
   assigned_at: string | null
+  package: ClusterPackage
+  gov_document_numbers: string[]
+  member_count: number
 }
+
+// Where a cluster in an editorial category comes from: gov = rooted in a
+// government document (news only attached), group = older news group per
+// document, rss = one news cluster filed by topic, manual = assigned by hand.
+export type ClusterPackage = 'gov' | 'group' | 'rss' | 'football' | 'manual'
 
 export interface CategoryClustersResponse {
   category: { category_id: string; name: string }
@@ -570,6 +582,7 @@ export interface CategoryClustersResponse {
   page: number
   total_pages: number
   total: number
+  packages: Record<ClusterPackage, number>
 }
 
 export interface DashboardStats {
@@ -620,6 +633,9 @@ export interface ScheduleItemConfig {
   // every slot competing purely on trend score -- see selector.py's
   // find_eligible_cluster.
   category_id?: string | null
+  // Editorial cluster-category (e.g. "chinh-sach"): only clusters filed under
+  // it are picked. Independent of category_id; null = no restriction.
+  cluster_category_id?: string | null
 }
 
 export interface ScheduleConfig {
@@ -805,4 +821,71 @@ export interface TrafficStats {
     with_assets: { visitors: number; pages: number }
     page_only: { visitors: number; pages: number }
   }
+}
+
+// Weekly recap groups (backend services/recap_group_service.py). Kept apart
+// from ClusterGroup on purpose: a recap never merges clusters, it only orders
+// already-published videos and hands them to vimo-ai to be joined.
+export type RecapGroupStatus = 'draft' | 'sent' | 'rendering' | 'completed' | 'failed' | 'cancelled' | 'merged'
+
+export interface RecapMember {
+  cluster_id: string
+  video_project_id: string
+  chapter_id?: string | null
+  chapter_title?: string | null
+  canonical_title?: string | null
+  category_id?: string | null
+  youtube_url?: string | null
+  duration_seconds?: number | null
+  source_changed?: boolean
+  missing?: boolean
+}
+
+export interface RecapGroup {
+  group_id: string
+  group_type: 'weekly_recap'
+  status: RecapGroupStatus
+  revision: number
+  title: string
+  week?: string | null
+  period?: { from: string; to: string } | null
+  chapters: { chapter_id: string; title: string }[]
+  // `members` (titles, durations) only comes with the detail response;
+  // the list returns the bare `items` (cluster_id, video_project_id, ...).
+  members?: RecapMember[]
+  items?: { cluster_id: string }[]
+  vimo?: {
+    composition_id?: string | null
+    status?: string | null
+    sent_at?: string | null
+    completed_at?: string | null
+    failure?: { code?: string; message?: string } | null
+  } | null
+  created_by?: string
+  created_at?: string
+}
+
+// news-nlp-sports clusters, via story-api's /story-intelligence/football/*
+// (the frontend never talks to the football service itself).
+export type FootballHandoff = 'send' | 'send_with_caveats' | 'reject' | null
+
+export interface FootballClusterRow {
+  cluster_id: string
+  event_type: string
+  title: string | null
+  teams: string[]
+  event_date?: string | null
+  key: Record<string, string>
+  member_count: number
+  first_published_at: string | null
+  last_published_at: string | null
+  handoff: FootballHandoff
+}
+
+export interface FootballClustersResponse {
+  cluster_version: string | null
+  clusters: FootballClusterRow[]
+  page: number
+  total: number
+  total_pages: number
 }

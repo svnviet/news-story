@@ -32,50 +32,33 @@ class VerificationWorker(MongoJobWorker):
                 cluster_quality = self.cluster_service.evaluate_cluster(
                     job["cluster_id"]
                 )
+                # No review queue: a member without a close partner has its facts
+                # switched off (clustering.fact_disabled_source_item_ids) and the
+                # cluster carries on. Merging and membership are not touched.
                 self.clusters.update(
                     job["cluster_id"],
                     {
                         "clustering.verification": cluster_quality,
-                        "clustering.review_required": cluster_quality[
-                            "review_required"
+                        "clustering.review_required": False,
+                        "clustering.fact_disabled_source_item_ids": cluster_quality[
+                            "fact_disabled_source_item_ids"
                         ],
-                        **(
-                            {
-                                "trend_eligible": False,
-                                "trend.score": 0.0,
-                                "trend.level": "normal",
-                                "trend.suppressed_reason": "cluster_review_required",
-                            }
-                            if cluster_quality["review_required"]
-                            else {}
-                        ),
+                        "clustering.fact_core_ok": cluster_quality["fact_core_ok"],
                     },
                 )
-                if cluster_quality["review_required"]:
-                    result = {
-                        "cluster_id": job["cluster_id"],
-                        "cluster_quality": cluster_quality,
-                    }
-                    self.finish(
-                        job,
-                        "review_required",
-                        result=result,
-                        error="cluster_cohesion_review_required",
-                    )
-                    counters["review_required"] += 1
-                    continue
                 enrichment = self.cluster_service.verify_and_enrich(
                     job["cluster_id"], version=VERIFICATION_VERSION
                 )
-                enqueue_latest(
-                    self.db.context_jobs,
-                    {"cluster_id": job["cluster_id"]},
-                    {
-                        "verification_job_id": job["_id"],
-                        "verification_version": VERIFICATION_VERSION,
-                        "priority": job.get("priority", 0),
-                    },
-                )
+                if cluster_quality["fact_core_ok"]:
+                    enqueue_latest(
+                        self.db.context_jobs,
+                        {"cluster_id": job["cluster_id"]},
+                        {
+                            "verification_job_id": job["_id"],
+                            "verification_version": VERIFICATION_VERSION,
+                            "priority": job.get("priority", 0),
+                        },
+                    )
                 result = {
                     "cluster_id": job["cluster_id"],
                     "independent_source_count": enrichment[
