@@ -7,6 +7,7 @@ from urllib.parse import urlencode
 from clients import (
     GoogleTrendsClient,
     NewsCollectionClient,
+    SportsClient,
     ThumbnailClient,
     VimoClient,
     YouTubeIntegrationClient,
@@ -57,6 +58,7 @@ class StoryApiServices:
         youtube_client=None,
         thumbnail_client=None,
         news_collection_client=None,
+        sports_client=None,
         shortlink_service=None,
     ):
         self.db = db
@@ -150,6 +152,9 @@ class StoryApiServices:
         )
         self.news_collection_client = news_collection_client or NewsCollectionClient(
             config.NEWS_COLLECTION_URL
+        )
+        self.sports_client = sports_client or SportsClient(
+            config.SPORTS_API_URL, config.SPORTS_API_KEY
         )
         self.shortlink_service = shortlink_service or ShortlinkService(db)
         self.google_trends = GoogleTrendsService(

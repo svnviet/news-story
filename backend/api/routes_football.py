@@ -1,0 +1,44 @@
+import requests
+from fastapi import APIRouter, HTTPException
+from services.football_cluster_service import FootballClusterService
+
+from .responses import MongoJSONResponse
+
+
+def _upstream_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, requests.HTTPError) and exc.response is not None:
+        status = exc.response.status_code
+        # Our own auth to the sports service failing is a gateway problem,
+        # not the caller's 401.
+        return HTTPException(502 if status in (401, 403) else status, f"football service: {exc.response.text[:200]}")
+    return HTTPException(502, f"football service unreachable: {exc}")
+
+
+def create_football_router(pipeline) -> APIRouter:
+    router = APIRouter()
+    service = FootballClusterService(pipeline.sports_client)
+
+    @router.get("/story-intelligence/football/clusters")
+    def list_clusters(
+        page: int = 1,
+        event_type: str | None = None,
+        order: str = "recent",
+        min_members: int = 2,
+    ):
+        try:
+            return MongoJSONResponse(
+                service.list_clusters(
+                    page=page, event_type=event_type, order=order, min_members=min_members
+                )
+            )
+        except requests.RequestException as exc:
+            raise _upstream_error(exc) from exc
+
+    @router.get("/story-intelligence/football/clusters/{cluster_id}")
+    def get_cluster(cluster_id: str):
+        try:
+            return MongoJSONResponse(service.get_cluster(cluster_id))
+        except requests.RequestException as exc:
+            raise _upstream_error(exc) from exc
+
+    return router

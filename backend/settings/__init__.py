@@ -57,6 +57,9 @@ class Config:
     # APIs -- fine for local dev, must be locked down before this crosses
     # onto a shared/production host.
     VIMO_AI_URL = os.environ.get("VIMO_AI_URL", default="http://127.0.0.1:8000")
+    # news-nlp-sports (football clusters/stories), see clients/sports_client.py.
+    SPORTS_API_URL = os.environ.get("SPORTS_API_URL", default="https://football.vimob.sbs")
+    SPORTS_API_KEY = os.environ.get("NEWS_NLP_SPORTS_API_KEY", default="")
     # Sent as X-API-Key to vimo-ai (staging requires it; empty = no header).
     ORCHESTRATOR_SERVICE_API_KEY = os.environ.get("ORCHESTRATOR_SERVICE_API_KEY", default="")
     # Kill switch for fact_condenser's same-metric-at-several-dates merge

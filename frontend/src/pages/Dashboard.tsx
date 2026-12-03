@@ -9,9 +9,9 @@ import { usePersistedFilters } from '../hooks/usePersistedFilters'
 // Editorial cluster-categories (cluster_categories, seeded by the backend).
 // Both are filled by their own pipelines (policy worker + gov clusters, the
 // football stage), never by hand, so the dashboard only links to their pages.
-const CATEGORY_LINKS = [
+const CATEGORY_LINKS: { id: string; name: string; to?: string }[] = [
   { id: 'chinh-sach', name: 'Chính sách' },
-  { id: 'football', name: 'Bóng đá' },
+  { id: 'football', name: 'Bóng đá', to: '/football' },
 ]
 
 const TREND_TONE: Record<string, 'gray' | 'blue' | 'amber' | 'red'> = {
@@ -193,7 +193,7 @@ export default function Dashboard() {
           <Link to="/jobs" className="text-sm text-blue-600 hover:underline">Hàng đợi xử lý →</Link>
           <Link to="/cluster-groups" className="text-sm text-blue-600 hover:underline">Cluster Groups →</Link>
           {CATEGORY_LINKS.map((item) => (
-            <Link key={item.id} to={`/cluster-categories/${item.id}`} className="text-sm text-blue-600 hover:underline">Cluster {item.name} →</Link>
+            <Link key={item.id} to={item.to ?? `/cluster-categories/${item.id}`} className="text-sm text-blue-600 hover:underline">Cluster {item.name} →</Link>
           ))}
           <Link to="/auto-publish" className="text-sm text-blue-600 hover:underline">Tự động đăng video →</Link>
           <Link to="/system-stats" className="text-sm text-blue-600 hover:underline">Thống kê hệ thống →</Link>

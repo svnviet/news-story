@@ -633,6 +633,9 @@ export interface ScheduleItemConfig {
   // every slot competing purely on trend score -- see selector.py's
   // find_eligible_cluster.
   category_id?: string | null
+  // Editorial cluster-category (e.g. "chinh-sach"): only clusters filed under
+  // it are picked. Independent of category_id; null = no restriction.
+  cluster_category_id?: string | null
 }
 
 export interface ScheduleConfig {
@@ -860,4 +863,29 @@ export interface RecapGroup {
   } | null
   created_by?: string
   created_at?: string
+}
+
+// news-nlp-sports clusters, via story-api's /story-intelligence/football/*
+// (the frontend never talks to the football service itself).
+export type FootballHandoff = 'send' | 'send_with_caveats' | 'reject' | null
+
+export interface FootballClusterRow {
+  cluster_id: string
+  event_type: string
+  title: string | null
+  teams: string[]
+  event_date?: string | null
+  key: Record<string, string>
+  member_count: number
+  first_published_at: string | null
+  last_published_at: string | null
+  handoff: FootballHandoff
+}
+
+export interface FootballClustersResponse {
+  cluster_version: string | null
+  clusters: FootballClusterRow[]
+  page: number
+  total: number
+  total_pages: number
 }
