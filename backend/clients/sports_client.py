@@ -41,6 +41,7 @@ class SportsClient:
         *,
         validity: Validity | None = None,
         handoff: Handoff | None = None,
+        team_id: str | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> dict:
@@ -51,7 +52,11 @@ class SportsClient:
             "GET",
             "/stories",
             params=_clean(
-                validity=validity, handoff=handoff, limit=limit, offset=offset
+                validity=validity,
+                handoff=handoff,
+                team_id=team_id,
+                limit=limit,
+                offset=offset,
             ),
         )
 
@@ -105,6 +110,38 @@ class SportsClient:
     def get_cluster(self, cluster_id: str) -> dict:
         """Cluster with ``members``, ``story_plan`` and ``factsheet``."""
         return self.http.request_json("GET", f"/clusters/{cluster_id}")
+
+    # -- teams (latest cluster version) ------------------------------------
+
+    def list_teams(self, *, limit: int = 200, offset: int = 0) -> dict:
+        """``items``: team_id, cluster_count, by_event_type, last_published_at."""
+        return self.http.request_json(
+            "GET", "/teams", params=_clean(limit=limit, offset=offset)
+        )
+
+    def team_clusters(
+        self,
+        team_id: str,
+        *,
+        event_type: str | None = None,
+        role: str | None = None,
+        order: str = "recent",
+        limit: int = 20,
+        offset: int = 0,
+    ) -> dict:
+        """Clusters a team takes part in; each item carries its ``roles``
+        (participant, club, origin, destination)."""
+        return self.http.request_json(
+            "GET",
+            f"/teams/{team_id}/clusters",
+            params=_clean(
+                event_type=event_type,
+                role=role,
+                order=order,
+                limit=limit,
+                offset=offset,
+            ),
+        )
 
     # -- pipeline (read-only) ----------------------------------------------
 
