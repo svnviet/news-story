@@ -880,6 +880,7 @@ export interface FootballClusterRow {
   first_published_at: string | null
   last_published_at: string | null
   handoff: FootballHandoff
+  roles?: string[]
 }
 
 export interface FootballClustersResponse {
@@ -907,4 +908,18 @@ export interface FootballStoriesResponse {
   page: number
   total: number
   total_pages: number
+}
+
+export interface FootballTeam {
+  team_id: string
+  name: string
+  cluster_count: number
+  by_event_type: Record<string, number>
+  last_published_at: string | null
+}
+
+export interface FootballTeamsResponse {
+  cluster_version: string | null
+  teams: FootballTeam[]
+  total: number
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ApiError, listFootballClusters, listFootballStories } from '../api'
-import type { FootballClustersResponse, FootballHandoff, FootballStoriesResponse } from '../types'
+import { ApiError, listFootballClusters, listFootballStories, listFootballTeams } from '../api'
+import type { FootballClustersResponse, FootballHandoff, FootballStoriesResponse, FootballTeam } from '../types'
 import StatusBadge from '../components/StatusBadge'
 
 const EVENT_TYPES: { id: string; label: string }[] = [
@@ -28,6 +28,46 @@ function formatDateTime(value?: string | null): string {
   })
 }
 
+const ROLES: { id: string; label: string }[] = [
+  { id: '', label: 'Mọi vai trò' },
+  { id: 'participant', label: 'Đội thi đấu' },
+  { id: 'club', label: 'CLB' },
+  { id: 'origin', label: 'CLB cũ' },
+  { id: 'destination', label: 'CLB mới' },
+]
+
+const ROLE_LABEL: Record<string, string> = Object.fromEntries(ROLES.filter((r) => r.id).map((r) => [r.id, r.label]))
+
+// Teams of the latest cluster version, loaded once for the team dropdown.
+function useTeams(): FootballTeam[] {
+  const [teams, setTeams] = useState<FootballTeam[]>([])
+  useEffect(() => {
+    let cancelled = false
+    listFootballTeams()
+      .then((data) => { if (!cancelled) setTeams(data.teams) })
+      .catch(() => { /* the dropdown just stays empty; the list still works */ })
+    return () => { cancelled = true }
+  }, [])
+  return teams
+}
+
+function TeamSelect({ teams, value, onChange }: { teams: FootballTeam[]; value: string; onChange: (id: string) => void }) {
+  return (
+    <select
+      aria-label="Đội bóng"
+      className="rounded border border-gray-300 px-2 py-1 text-xs text-gray-700"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      <option value="">Tất cả đội</option>
+      {value && !teams.some((t) => t.team_id === value) && <option value={value}>{value.replace('team:', '')}</option>}
+      {teams.map((team) => (
+        <option key={team.team_id} value={team.team_id}>{team.name} ({team.cluster_count})</option>
+      ))}
+    </select>
+  )
+}
+
 function handoffBadge(handoff: FootballHandoff) {
   const info = handoff ? HANDOFF_LABEL[handoff] : null
   return <StatusBadge label={info?.label ?? 'Chưa đánh giá'} tone={info?.tone ?? 'gray'} />
@@ -45,12 +85,15 @@ function ClustersView() {
   const page = Number(searchParams.get('page') ?? '1')
   const eventType = searchParams.get('event_type') ?? ''
   const order = searchParams.get('order') ?? 'recent'
+  const teamId = searchParams.get('team_id') ?? ''
+  const role = searchParams.get('role') ?? ''
+  const teams = useTeams()
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
 
   useEffect(() => {
     let cancelled = false
     setState({ kind: 'loading' })
-    listFootballClusters(page, eventType || undefined, order)
+    listFootballClusters(page, eventType || undefined, order, teamId || undefined, role || undefined)
       .then((data) => {
         if (!cancelled) setState({ kind: 'ready', data })
       })
@@ -60,7 +103,7 @@ function ClustersView() {
     return () => {
       cancelled = true
     }
-  }, [page, eventType, order])
+  }, [page, eventType, order, teamId, role])
 
   function update(changes: Record<string, string>) {
     const next = new URLSearchParams(searchParams)
@@ -96,6 +139,17 @@ function ClustersView() {
             {item.label}
           </button>
         ))}
+        <TeamSelect teams={teams} value={teamId} onChange={(id) => update({ team_id: id, role: '' })} />
+        {teamId && ROLES.map((item) => (
+          <button
+            key={item.id || 'any'}
+            type="button"
+            className={`rounded-full border px-3 py-1 text-xs ${role === item.id ? 'border-red-600 bg-red-600 text-white' : 'border-gray-300 text-gray-600 hover:bg-gray-50'}`}
+            onClick={() => update({ role: item.id })}
+          >
+            {item.label}
+          </button>
+        ))}
         <select
           aria-label="Sắp xếp"
           className="ml-auto rounded border border-gray-300 px-2 py-1 text-xs text-gray-700"
@@ -122,6 +176,7 @@ function ClustersView() {
                   <th scope="col" className="px-3 py-2 text-left font-semibold text-gray-500">Tiêu đề</th>
                   <th scope="col" className="px-3 py-2 text-left font-semibold text-gray-500">Ngày</th>
                   <th scope="col" className="px-3 py-2 text-left font-semibold text-gray-500">Đánh giá</th>
+                  {teamId && <th scope="col" className="px-3 py-2 text-left font-semibold text-gray-500">Vai trò</th>}
                   <th scope="col" className="px-3 py-2 text-right font-semibold text-gray-500">Bài</th>
                   <th scope="col" className="px-3 py-2 text-left font-semibold text-gray-500">Bài đầu</th>
                   <th scope="col" className="px-3 py-2 text-left font-semibold text-gray-500">Bài cuối</th>
@@ -134,10 +189,13 @@ function ClustersView() {
                       {EVENT_TYPES.find((item) => item.id === cluster.event_type)?.label ?? cluster.event_type}
                     </td>
                     <td className="max-w-md px-3 py-2 font-medium text-gray-900">
-                      {cluster.title || (cluster.teams.length > 0 ? cluster.teams.join(' vs ') : Object.values(cluster.key).join(' · ')) || cluster.cluster_id}
+                      <Link to={`/football/clusters/${cluster.cluster_id}`} className="hover:text-red-600 hover:underline">
+                        {cluster.title || (cluster.teams.length > 0 ? cluster.teams.join(' vs ') : Object.values(cluster.key).join(' · ')) || cluster.cluster_id}
+                      </Link>
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-gray-500">{cluster.event_date ?? '—'}</td>
                     <td className="whitespace-nowrap px-3 py-2">{handoffBadge(cluster.handoff)}</td>
+                    {teamId && <td className="whitespace-nowrap px-3 py-2 text-gray-600">{(cluster.roles ?? []).map((r) => ROLE_LABEL[r] ?? r).join(', ') || '—'}</td>}
                     <td className="whitespace-nowrap px-3 py-2 text-right text-gray-700">{cluster.member_count}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-gray-500">{formatDateTime(cluster.first_published_at)}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-gray-500">{formatDateTime(cluster.last_published_at)}</td>
@@ -181,12 +239,14 @@ function StoriesView() {
   const [searchParams, setSearchParams] = useSearchParams()
   const page = Number(searchParams.get('page') ?? '1')
   const validity = searchParams.get('validity') ?? ''
+  const teamId = searchParams.get('team_id') ?? ''
+  const teams = useTeams()
   const [state, setState] = useState<StoriesState>({ kind: 'loading' })
 
   useEffect(() => {
     let cancelled = false
     setState({ kind: 'loading' })
-    listFootballStories(page, validity || undefined)
+    listFootballStories(page, validity || undefined, teamId || undefined)
       .then((data) => {
         if (!cancelled) setState({ kind: 'ready', data })
       })
@@ -196,7 +256,7 @@ function StoriesView() {
     return () => {
       cancelled = true
     }
-  }, [page, validity])
+  }, [page, validity, teamId])
 
   function change(changes: Record<string, string>) {
     const next = new URLSearchParams(searchParams)
@@ -223,6 +283,7 @@ function StoriesView() {
             {item.label}
           </button>
         ))}
+        <TeamSelect teams={teams} value={teamId} onChange={(id) => change({ team_id: id, page: '' })} />
       </div>
       {state.kind === 'loading' && <p className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">Đang tải…</p>}
       {state.kind === 'error' && (
@@ -248,7 +309,9 @@ function StoriesView() {
                     <td className="whitespace-nowrap px-3 py-2 text-gray-700">
                       {EVENT_TYPES.find((item) => item.id === story.event_type)?.label ?? story.event_type}
                     </td>
-                    <td className="max-w-md px-3 py-2 font-medium text-gray-900">{story.summary || story.cluster_id}</td>
+                    <td className="max-w-md px-3 py-2 font-medium text-gray-900">
+                      <Link to={`/football/stories/${story.cluster_id}`} className="hover:text-red-600 hover:underline">{story.summary || story.cluster_id}</Link>
+                    </td>
                     <td className="whitespace-nowrap px-3 py-2">{handoffBadge(story.handoff)}</td>
                     <td className="whitespace-nowrap px-3 py-2">
                       <StatusBadge label={story.validity === 'valid' ? 'Còn hiệu lực' : story.validity === 'expired' ? 'Hết hạn' : 'Chưa rõ'} tone={story.validity === 'valid' ? 'green' : story.validity === 'expired' ? 'red' : 'gray'} />
@@ -287,7 +350,10 @@ export default function FootballClusters() {
     <main className="mx-auto max-w-[1600px] px-4 py-6">
       <div className="mb-4">
         <Link to="/" className="text-sm text-gray-500 hover:text-red-600">← Quay lại dashboard</Link>
-        <h1 className="mt-2 text-2xl font-bold text-gray-900">Bóng đá</h1>
+        <div className="mt-2 flex items-baseline gap-4">
+          <h1 className="text-2xl font-bold text-gray-900">Bóng đá</h1>
+          <Link to="/football/guide" className="text-sm text-red-600 hover:underline">Giải thích các trạng thái</Link>
+        </div>
       </div>
       <div className="mb-4 flex gap-2 border-b border-gray-200">
         {([['clusters', 'Cluster'], ['stories', 'Story']] as const).map(([id, label]) => (

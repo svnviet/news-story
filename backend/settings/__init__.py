@@ -60,6 +60,13 @@ class Config:
     # news-nlp-sports (football clusters/stories), see clients/sports_client.py.
     SPORTS_API_URL = os.environ.get("SPORTS_API_URL", default="https://football.vimob.sbs")
     SPORTS_API_KEY = os.environ.get("NEWS_NLP_SPORTS_API_KEY", default="")
+    # Teams offered in the football page's team search (comma-separated team
+    # ids; empty = every team). Only Man Utd for now.
+    FOOTBALL_VISIBLE_TEAMS = [
+        t.strip()
+        for t in os.environ.get("FOOTBALL_VISIBLE_TEAMS", default="team:man_utd").split(",")
+        if t.strip()
+    ]
     # Sent as X-API-Key to vimo-ai (staging requires it; empty = no header).
     ORCHESTRATOR_SERVICE_API_KEY = os.environ.get("ORCHESTRATOR_SERVICE_API_KEY", default="")
     # Kill switch for fact_condenser's same-metric-at-several-dates merge

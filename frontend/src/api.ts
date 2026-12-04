@@ -1,4 +1,4 @@
-import type { AutoPublishSlot, AvailableTemplate, CategoryClustersResponse, ClusterCategory, ClusterDetail, ClusterGroup, DashboardResponse, FootballClustersResponse, FootballStoriesResponse, GeneratedVideoScript, GoogleTrendReviewResponse, ImageCandidatesResponse, ImageSearchResponse, ImageSelection, Job, JobListResponse, JobQueue, RecapGroup, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, StoryStructurePreview, SystemStats, TrafficStats, VerificationResult, VideoJob, YoutubeChannel } from './types'
+import type { AutoPublishSlot, AvailableTemplate, CategoryClustersResponse, ClusterCategory, ClusterDetail, ClusterGroup, DashboardResponse, FootballClustersResponse, FootballStoriesResponse, FootballTeamsResponse, GeneratedVideoScript, GoogleTrendReviewResponse, ImageCandidatesResponse, ImageSearchResponse, ImageSelection, Job, JobListResponse, JobQueue, RecapGroup, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, StoryStructurePreview, SystemStats, TrafficStats, VerificationResult, VideoJob, YoutubeChannel } from './types'
 
 // Calls story_intelligence's FastAPI service (CORS enabled server-side in
 // story_intelligence/api/app.py). See .env.example. window.__ENV__ (public/
@@ -114,16 +114,31 @@ export function listCategoryClusters(categoryId: string, page = 1, pkg?: string)
   return request(`/story-intelligence/cluster-categories/${encodeURIComponent(categoryId)}/clusters?page=${page}${scope}`)
 }
 
-export function listFootballClusters(page = 1, eventType?: string, order = 'recent'): Promise<FootballClustersResponse> {
+export function listFootballClusters(page = 1, eventType?: string, order = 'recent', teamId?: string, role?: string): Promise<FootballClustersResponse> {
   const params = new URLSearchParams({ page: String(page), order })
   if (eventType) params.set('event_type', eventType)
+  if (teamId) params.set('team_id', teamId)
+  if (teamId && role) params.set('role', role)
   return request(`/story-intelligence/football/clusters?${params.toString()}`)
 }
 
-export function listFootballStories(page = 1, validity?: string): Promise<FootballStoriesResponse> {
+export function listFootballStories(page = 1, validity?: string, teamId?: string): Promise<FootballStoriesResponse> {
   const params = new URLSearchParams({ page: String(page) })
   if (validity) params.set('validity', validity)
+  if (teamId) params.set('team_id', teamId)
   return request(`/story-intelligence/football/stories?${params.toString()}`)
+}
+
+export function listFootballTeams(): Promise<FootballTeamsResponse> {
+  return request('/story-intelligence/football/teams')
+}
+
+export function getFootballCluster(clusterId: string): Promise<Record<string, any>> {
+  return request(`/story-intelligence/football/clusters/${encodeURIComponent(clusterId)}`)
+}
+
+export function getFootballStory(clusterId: string): Promise<Record<string, any>> {
+  return request(`/story-intelligence/football/stories/${encodeURIComponent(clusterId)}`)
 }
 
 export function assignClusterCategory(clusterId: string, categoryId: string): Promise<unknown> {
