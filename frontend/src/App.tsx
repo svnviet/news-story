@@ -3,6 +3,8 @@ import Dashboard from './pages/Dashboard'
 import ClusterDetail from './pages/ClusterDetail'
 import ClusterCategoryPage from './pages/ClusterCategoryPage'
 import FootballClusters from './pages/FootballClusters'
+import FootballDetail from './pages/FootballDetail'
+import FootballGuide from './pages/FootballGuide'
 import ClusterGroups from './pages/ClusterGroups'
 import ClusterGroupDetail from './pages/ClusterGroupDetail'
 import RecapGroupDetail from './pages/RecapGroupDetail'
@@ -32,6 +34,8 @@ export default function App() {
       <Route path="/auto-publish/schedules/:scheduleId" element={<AutoPublishScheduleDetail />} />
       <Route path="/jobs" element={<JobsList />} />
       <Route path="/football" element={<FootballClusters />} />
+      <Route path="/football/guide" element={<FootballGuide />} />
+      <Route path="/football/:kind/:clusterId" element={<FootballDetail />} />
       <Route path="/cluster-categories/:categoryId" element={<ClusterCategoryPage />} />
       <Route path="/cluster-groups" element={<ClusterGroups />} />
       <Route path="/cluster-groups/:groupId" element={<ClusterGroupDetail />} />
