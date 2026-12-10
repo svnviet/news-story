@@ -104,14 +104,24 @@ def video_title_for(cluster: dict, job: dict) -> str:
     return (title or "Untitled")[:100]
 
 
-# Fixed channel branding -- same block on every video, not derived from any
-# per-cluster data. Keep in sync with the real channel handle if it ever
-# changes; nothing reads this from config today.
-_CHANNEL_BLURB = (
-    "📺 Tin360 — kênh cập nhật, tổng hợp tin tức thời sự, chính sách, pháp "
-    "luật, kinh tế – xã hội tại Việt Nam.\n"
-    "👉 Đăng ký Tin360 để không bỏ lỡ tin mới: https://www.youtube.com/@tin-360-pr"
-)
+# Channel branding block -- not derived from any per-cluster data. The
+# subscribe link follows the channel the video is uploaded to (a "@handle"
+# destination); anything else falls back to the main channel's link.
+DEFAULT_CHANNEL_HANDLE = "@tin-360-pr"
+
+
+def channel_blurb(channel_id: str | None = None) -> str:
+    handle = (channel_id or "").strip()
+    if not handle.startswith("@") or len(handle) < 2 or re.search(r"[\s/]", handle):
+        handle = DEFAULT_CHANNEL_HANDLE
+    return (
+        "📺 Tin360 — kênh cập nhật, tổng hợp tin tức thời sự, chính sách, pháp "
+        "luật, kinh tế – xã hội tại Việt Nam.\n"
+        f"👉 Đăng ký Tin360 để không bỏ lỡ tin mới: https://www.youtube.com/{handle}"
+    )
+
+
+_CHANNEL_BLURB = channel_blurb()
 
 # Deliberately does not claim a specific image source (stock library vs.
 # source-article photo) -- vimo-ai's IMAGE_ACQUISITION mixes both depending
@@ -415,8 +425,10 @@ def build_youtube_metadata(
     article_keywords: list[str] | None = None,
     trend_keywords: list[str] | None = None,
     entities: dict | None = None,
+    channel_id: str | None = None,
 ) -> tuple[str, list[str]]:
-    """Description and tags for a cluster's YouTube upload.
+    """Description and tags for a cluster's YouTube upload. channel_id (the
+    destination "@handle") picks the subscribe link in the channel blurb.
 
     Description, in order: the video's topic line (vimo-ai's video_title, or
     the first scene's headline) as the opening line -- the search-relevant
@@ -499,7 +511,7 @@ def build_youtube_metadata(
             f"Đọc chi tiết trên Tin360: {cta_link}" if cta_link else None,
             hashtags,
             timestamps if with_timestamps else None,
-            _CHANNEL_BLURB,
+            channel_blurb(channel_id),
             _DISCLAIMER,
         ]
         return "\n\n".join(block for block in blocks if block)

@@ -157,6 +157,26 @@ def test_score_cluster_combines_citation_keywords_and_title_overlap():
     assert any("overlaps" in r for r in reasons)
 
 
+def test_score_cluster_penalises_crime_headlines_but_not_cited_ones():
+    from policy.classifier import THRESHOLD, score_cluster, tokens
+
+    briefs = [tokens("Quy định về tín dụng ngân hàng đối với người dân")]
+    title = "Cựu cán bộ ngân hàng bị truy tố vì vi phạm tín dụng"
+    plain, _ = score_cluster("Ngân hàng siết tín dụng đối với người dân", [], [], briefs)
+    crime, reasons = score_cluster(title, [], [], briefs)
+    cited, _ = score_cluster(title, [], ["335/2026/NĐ-CP"], briefs)
+    assert plain >= THRESHOLD > crime
+    assert any("crime" in r for r in reasons)
+    assert cited >= THRESHOLD  # a tracked-document citation still wins
+
+
+def test_score_cluster_keywords_match_whole_words_only():
+    from policy.classifier import _has_phrase
+
+    assert _has_phrase("tăng giá đất nền", "giá đất")
+    assert not _has_phrase("giá đấtx nền", "giá đất")
+
+
 def test_classifier_assigns_cited_and_topical_clusters_once_and_skips_assigned():
     import datetime as dt
 

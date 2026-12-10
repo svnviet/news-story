@@ -333,6 +333,33 @@ def test_cluster_category_restricts_to_clusters_filed_under_it():
     assert again == "policy-a"
 
 
+def test_cluster_category_ranks_gov_documents_above_higher_trend_clusters():
+    db = _db()
+    _cluster(db, "trending-rss", trend_score=90.0)
+    _images(db, "trending-rss", 5)
+    # A gov-document cluster has trend score 0 and no images of its own.
+    _cluster(db, "gov-doc", trend_score=0.0)
+    db.story_clusters.update_one({"cluster_id": "gov-doc"}, {"$set": {"origin": "gov"}})
+    for cid in ("trending-rss", "gov-doc"):
+        db.cluster_category_map.insert_one({"cluster_id": cid, "category_id": "chinh-sach"})
+
+    picked = find_eligible_cluster(
+        db, min_articles=4, min_images=4, excluded_cluster_ids=set(), cluster_category_id="chinh-sach"
+    )
+    assert picked == "gov-doc"
+
+    # Without a cluster category, trend still decides.
+    db.cluster_category_map.delete_many({})
+    assert find_eligible_cluster(db, min_articles=4, min_images=4, excluded_cluster_ids=set()) == "trending-rss"
+
+    # The gov cluster used up, the trending cluster is still reachable.
+    for cid in ("trending-rss", "gov-doc"):
+        db.cluster_category_map.insert_one({"cluster_id": cid, "category_id": "chinh-sach"})
+    assert find_eligible_cluster(
+        db, min_articles=4, min_images=4, excluded_cluster_ids={"gov-doc"}, cluster_category_id="chinh-sach"
+    ) == "trending-rss"
+
+
 def test_cluster_category_with_nothing_filed_picks_nothing():
     db = _db()
     _cluster(db, "hot-news")

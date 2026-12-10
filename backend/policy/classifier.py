@@ -31,7 +31,20 @@ MIN_CONFIDENCE = 0.9
 SCAN_LIMIT = 5000
 CHECKPOINT = "classify_checkpoint"
 
+# Crime / accident / disaster headlines mention money and banks without being
+# policy. Only applied when no tracked document is cited (a citation wins).
+CRIME_CUES = (
+    "bắt giữ", "bắt giam", "bắt tạm giam", "khởi tố", "truy tố", "xét xử", "lừa đảo", "chiếm đoạt",
+    "tai nạn", "hỏa hoạn", "cháy", "tử vong", "án mạng", "ma túy", "cướp", "trộm",
+)
+CRIME_PENALTY = 0.4
+
 _WORD = re.compile(r"\w+", re.UNICODE)
+
+
+def _has_phrase(text: str, phrase: str) -> bool:
+    """Whole-word match: "giá đất" must not hit inside a longer word."""
+    return re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", text) is not None
 _STOP = frozenset("của và các cho với trong được những một này khi từ theo về có là đã sẽ không".split())
 
 
@@ -52,7 +65,7 @@ def score_cluster(title: str, keywords: list[str], cited: list[str], brief_token
         score += CITED_SCORE
         reasons.append("cites " + ", ".join(cited[:3]))
     text = f"{title} {' '.join(keywords or [])}".lower()
-    hits = sorted({kw for group in TOPIC_KEYWORDS.values() for kw in group if kw in text})
+    hits = sorted({kw for group in TOPIC_KEYWORDS.values() for kw in group if _has_phrase(text, kw)})
     if hits:
         score += min(KEYWORD_CAP, KEYWORD_STEP * len(hits))
         reasons.append("keywords: " + ", ".join(hits[:4]))
@@ -61,7 +74,11 @@ def score_cluster(title: str, keywords: list[str], cited: list[str], brief_token
     if overlap > 0:
         score += min(OVERLAP_CAP, OVERLAP_WEIGHT * overlap)
         reasons.append(f"overlaps a document title ({overlap:.2f})")
-    return round(score, 3), reasons
+    crime = [cue for cue in CRIME_CUES if _has_phrase(title.lower(), cue)]
+    if crime and not cited:
+        score -= CRIME_PENALTY
+        reasons.append("crime/accident cue: " + ", ".join(crime[:2]))
+    return round(max(score, 0.0), 3), reasons
 
 
 class PolicyClusterClassifier:

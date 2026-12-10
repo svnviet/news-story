@@ -91,7 +91,9 @@ def find_eligible_cluster(
     independent of the automatic category_id above and may hold the
     synthetic cluster of a materialized policy group.
     Omit it (as before) for a slot that should still pick from any
-    category. Ranked by trend score, freshest first within that scope."""
+    category. Ranked by trend score, freshest first within that scope --
+    except under cluster_category_id, where gov-document clusters come first
+    (freshest first) and trend only orders the remaining clusters."""
     query = {
         "status": {"$in": ["developing", "active"]},
         "clustering.review_required": {"$ne": True},
@@ -125,11 +127,21 @@ def find_eligible_cluster(
     # score among 76 same-window candidates -- mostly high-trend but
     # image-poor recurring content like lottery results/horoscopes -- so
     # the slot came back with no eligible cluster despite one existing).
-    candidates = list(
-        db.story_clusters.find(query, {"cluster_id": 1, "is_group": 1, "member_cluster_ids": 1, "canonical_title": 1, "keywords": 1, "origin": 1})
-        .sort([("trend.score", -1), ("last_activity_at", -1)])
-        .limit(100)
-    )
+    projection = {"cluster_id": 1, "is_group": 1, "member_cluster_ids": 1, "canonical_title": 1, "keywords": 1, "origin": 1}
+    by_trend = [("trend.score", -1), ("last_activity_at", -1)]
+    if cluster_category_id:
+        # An editorial category outranks trend: a cluster rooted in a tracked
+        # government document (origin "gov", trend score always 0) is the real
+        # subject of the category, so it is considered first, freshest document
+        # first. Trend only orders the rest. Without this split, 100 trending
+        # news clusters filled the candidate window and no document was ever
+        # picked.
+        gov = list(db.story_clusters.find({**query, "origin": "gov"}, projection).sort(
+            [("last_activity_at", -1), ("trend.score", -1)]).limit(100))
+        rest = list(db.story_clusters.find({**query, "origin": {"$ne": "gov"}}, projection).sort(by_trend).limit(100))
+        candidates = (gov + rest)[:100]
+    else:
+        candidates = list(db.story_clusters.find(query, projection).sort(by_trend).limit(100))
     if not candidates:
         return None
 
