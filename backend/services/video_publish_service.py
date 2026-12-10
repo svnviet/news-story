@@ -1138,6 +1138,7 @@ class VideoPublishService:
             article_keywords=cluster.get("keywords") or [],
             trend_keywords=cluster.get("trend_keywords") or [],
             entities=cluster.get("entities"),
+            channel_id=channel_id,
         )
         headline, description, tags = apply_seo_overrides(
             headline, description, tags, job.get("seo_overrides")

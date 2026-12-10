@@ -564,3 +564,14 @@ def test_entity_names_with_a_glued_extra_word_or_cut_abbreviation_are_dropped():
     )
 
     assert tags == ["Bệnh viện Bạch Mai", "Hà Nội"]
+
+
+def test_channel_blurb_links_the_destination_channel_handle():
+    from pipeline.video.youtube_metadata import DEFAULT_CHANNEL_HANDLE, build_youtube_metadata, channel_blurb
+
+    assert "youtube.com/@tin360-chinh-sach" in channel_blurb("@tin360-chinh-sach")
+    for fallback in (None, "", "tintuc247p", "@", "@a b"):
+        assert f"youtube.com/{DEFAULT_CHANNEL_HANDLE}" in channel_blurb(fallback)
+    description, _ = build_youtube_metadata({"script_snapshot": {"scenes": []}}, channel_id="@tin360-chinh-sach")
+    assert "youtube.com/@tin360-chinh-sach" in description
+    assert "@tin-360-pr" not in description
