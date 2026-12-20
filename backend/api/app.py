@@ -17,6 +17,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from svn_obskit.middleware.fastapi import ObservabilityMiddleware
 from repositories.video_job_repository import VideoJobRepository
+from services import otel_logs
 from services.observability import telemetry
 from services.video_workflow_tracer import VideoWorkflowTracer
 from services.auto_publish_worker_loop import run_auto_publish_worker_forever
@@ -64,6 +65,9 @@ async def lifespan(app: FastAPI):
     # Before any telemetry.worker(): the SDK only heartbeats workers created
     # after initialize(). No-op until OBSKIT_PLATFORM_URL/OBSKIT_API_KEY are set.
     telemetry.initialize()
+    # After initialize(): the SDK reconfigures root logging there. Inert
+    # without OTEL_EXPORTER_OTLP_ENDPOINT.
+    otlp_logs = otel_logs.setup()
     VideoJobRepository.add_listener(VideoWorkflowTracer().on_event)
     # A job left GENERATING/UPLOADING when this process last exited has no
     # poller left watching it -- the in-process background thread that
@@ -166,6 +170,11 @@ async def lifespan(app: FastAPI):
     yield
     VideoJobRepository.clear_listeners()
     telemetry.shutdown()  # intentional stop, not a crash
+    if otlp_logs is not None:
+        try:
+            otlp_logs.shutdown()  # flush the last batch
+        except Exception:
+            pass
     task.cancel()
     if policy_task:
         policy_task.cancel()
