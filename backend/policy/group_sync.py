@@ -13,6 +13,7 @@ steps can tell the two apart.
 
 from typing import Protocol
 
+from policy.references import FOCUSED_COVERAGE
 from policy.repositories import PolicyBriefRepository, PolicyLinkRepository
 
 ASSIGNED_BY = "policy-group"
@@ -56,7 +57,10 @@ class PolicyGroupSyncService:
         counters = {"created": 0, "grown": 0, "materialized": 0, "waiting": 0}
         for brief in self.briefs.tracked(statuses=("facts_ready", "awaiting_text")):
             number = brief["document_number"]
-            cluster_ids = self.groups.eligible_cluster_ids(self.links.cluster_ids(number, MIN_CONFIDENCE))
+            # Only clusters about the document itself; a story that merely
+            # names it in passing would drag the video off topic.
+            focused = self.links.focused_cluster_ids(number, brief.get("title") or "", MIN_CONFIDENCE, FOCUSED_COVERAGE)
+            cluster_ids = self.groups.eligible_cluster_ids(focused)
             group = self.groups.find_policy_group(number)
             if group is None:
                 if len(cluster_ids) < MIN_CLUSTERS:

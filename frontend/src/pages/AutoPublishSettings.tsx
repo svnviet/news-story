@@ -54,12 +54,15 @@ function ScheduleRow({
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        {schedule.items.length === 0 ? (
+        {schedule.source === 'football' ? (
+          <span className="rounded-full bg-green-700 px-2 py-0.5 text-xs font-semibold text-white">⚽ Bóng đá · giờ do news-nlp-sports hẹn</span>
+        ) : schedule.items.length === 0 ? (
           <span className="text-xs italic text-gray-400">chưa có item</span>
         ) : (
           schedule.items.map((item, index) => (
             <span key={item.schedule_item_id ?? index} className="rounded-full bg-gray-900 px-2 py-0.5 text-xs font-semibold text-white">
               <span className="font-mono">{item.time}</span> · {templateName(templates, item.template_id)} · ≥{item.min_articles}/{item.min_images}
+              {item.cluster_category_id ? <> · <span className="text-amber-300">{item.cluster_category_id}</span></> : null}
             </span>
           ))
         )}

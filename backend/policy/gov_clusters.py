@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from typing import Protocol
 
 from policy.gov_clustering import group_documents
+from policy.fact_relevance import is_policy_fact
 from policy.gov_facts import extract_facts
 from policy.relevance import classify_topic
 
@@ -35,9 +36,12 @@ SOURCE_ID = "vanban_chinhphu"
 CITATION_CONFIDENCE = 0.8  # exact citations (0.95) and unique "Thông tư N" matches by date (0.8)
 WINDOW_DAYS = 30
 MAX_DOCUMENTS = 1000
-MAX_FACTS = 40
-# The gov document is the root of the cluster; news only adds context to it.
-MAX_NEWS_FACTS = 10
+# The gov document is the root of the cluster; the related news adds facts that
+# are tagged "policy" (about it, policy/fact_relevance.py) or "context" (examples,
+# effects). No cap on how many.
+# A cluster needs this many facts beyond the issuer/status header to be
+# worth a video; below it the cluster is kept but not offered to auto-publish.
+MIN_VIDEO_FACTS = 3
 MAX_TITLE = 300
 _HEADER_PREDICATES = {"co_quan_ban_hanh", "trang_thai_hieu_luc"}
 _NEAR_DUPLICATE = 0.65
@@ -189,6 +193,16 @@ class GovClusterService:
             return {"status": "updated" if existing else "created", "rss": len(rss), "facts": len(facts)}
 
         cluster = self._cluster(cluster_id, members, rss, group, existing[0] if existing else None)
+        # readiness counts what is about the document; context alone cannot carry a video
+        substantive = [
+            f for f in facts if f.get("predicate") not in _HEADER_PREDICATES and f.get("relevance") != "context"
+        ]
+        cluster["video_ready"] = len(substantive) >= MIN_VIDEO_FACTS
+        cluster["video_blocker"] = (
+            None
+            if cluster["video_ready"]
+            else f"Mới có {len(substantive)} fact về nội dung (cần ≥ {MIN_VIDEO_FACTS}): văn bản chưa có nội dung và tin báo chưa nói đúng chủ đề"
+        )
         sheet = self._sheet(cluster, members, rss, facts, content_hash, latest)
         self.store.save(cluster, sheet, is_new=not existing)
         for duplicate in existing[1:]:  # two earlier clusters turned out to be one: keep the oldest
@@ -208,10 +222,16 @@ class GovClusterService:
             for status, key in (("confirmed", "confirmed_facts"), ("single_source", "single_source_facts"))
             for fact in pair["sheet"].get(key, [])
         ]
-        news.sort(key=lambda f: -float((f.get("priority") or {}).get("score", 0.0)))
-        news = news[:MAX_NEWS_FACTS]
+        documents = [{"document_number": d.get("document_number"), "title": d.get("title")} for d in members]
+        # Nothing from the related news is dropped: cases, effects and reactions
+        # are what explains and analyses a policy. They are told apart instead:
+        # "policy" = about the document itself (rules, amounts, effect),
+        # "context" = illustration. Policy facts first, then context.
+        for fact in news:
+            fact["relevance"] = "policy" if is_policy_fact(fact.get("sentence", ""), documents) else "context"
+        news.sort(key=lambda f: (f["relevance"] != "policy", -float((f.get("priority") or {}).get("score", 0.0))))
         # Gov facts first: they win a near-duplicate against the news retelling of the same sentence.
-        merged = _dedupe(gov + news)[:MAX_FACTS]
+        merged = _dedupe(gov + news)
         confirmed = [f for f in merged if f["status"] == "confirmed"]
         single = [f for f in merged if f["status"] != "confirmed"]
         ordered = confirmed + single

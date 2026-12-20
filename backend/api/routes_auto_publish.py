@@ -8,6 +8,7 @@ every slot competing purely on trend score."""
 
 import asyncio
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 import yaml
 from bson import ObjectId
@@ -77,6 +78,10 @@ class ScheduleRequest(BaseModel):
     platform: str = "youtube"
     # The channel belongs to the schedule, never to an individual item.
     channel_id: str | None = None
+    # "news": clusters picked and rendered at each item's clock time.
+    # "football": videos finished by news-nlp-sports, uploaded at the time
+    # that service sets per video (publish_at); no items.
+    source: Literal["news", "football"] = "news"
     items: list[ScheduleItemRequest] = Field(default_factory=list)
 
     def validate_items(
@@ -89,12 +94,19 @@ class ScheduleRequest(BaseModel):
         self.platform = self.platform.strip().lower()
         if not self.platform:
             raise HTTPException(422, "Upload platform is required")
+        if self.source == "football":
+            if self.items:
+                raise HTTPException(
+                    422, "A football schedule has no items: its upload times come from news-nlp-sports"
+                )
+            if self.platform != "youtube" or not self.channel_id:
+                raise HTTPException(422, "A football schedule needs a YouTube channel")
         if schedules and self.channel_id:
-            owner = schedules.channel_owner(self.channel_id)
+            owner = schedules.channel_owner(self.channel_id, self.source)
             if owner and owner != schedule_id:
                 raise HTTPException(
                     422,
-                    f"Channel {self.channel_id!r} already belongs to schedule {owner!r}",
+                    f"Channel {self.channel_id!r} already has a {self.source} schedule {owner!r}",
                 )
         seen = set()
         for item in self.items:

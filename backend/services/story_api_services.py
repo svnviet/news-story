@@ -18,8 +18,15 @@ from pipeline.grouping.cluster_matcher import ClusterGroupMatcher
 from pipeline.grouping.followup_matcher import FollowupMatcher
 from pipeline.grouping.group_materializer import GroupMaterializer
 from pipeline.grouping.topic_matcher import TopicMatcher
+from pipeline.legal_case.case_registry import CaseRegistry
+from pipeline.legal_case.dossier_builder import CaseDossierBuilder
+from pipeline.legal_case.related_finder import LegalCaseRelatedFinder
+from pipeline.legal_case.worker import LegalCaseDossierWorker
 from pipeline.scripting.script_planner import ScriptPlanner
 from repositories import (
+    CaseDossierRepository,
+    CaseLinkRepository,
+    CaseRepository,
     ClusterGroupRepository,
     ClusteringFeedbackRepository,
     ClusterPublicationRepository,
@@ -34,6 +41,7 @@ from repositories import (
     StoryStructurePreviewRepository,
     VideoJobRepository,
 )
+from services.case_dossier_service import CaseDossierService
 from services.cluster_grouping_service import ClusterGroupingService
 from services.curation_service import CurationService
 from services.google_trends_service import GoogleTrendsService
@@ -104,6 +112,30 @@ class StoryApiServices:
         # Flags a cluster as a possible resurfacing of an older, closed
         # cluster -- signal only, see pipeline/grouping/followup_matcher.py.
         self.followup_matcher = FollowupMatcher(self.clusters)
+        # Legal-category case dossiers -- see pipeline/legal_case/. Built on
+        # GroupProposalWorker's own tick (legal_case_worker) and on demand
+        # by the API (case_dossiers).
+        case_dossier_repository = CaseDossierRepository(db)
+        self.case_links = CaseLinkRepository(db)
+        case_registry = CaseRegistry(
+            CaseRepository(db), self.case_links, self.clusters, self.memberships
+        )
+        case_dossier_builder = CaseDossierBuilder(
+            LegalCaseRelatedFinder(self.clusters),
+            FactSheetRepository(db),
+            self.clusters,
+            case_registry,
+        )
+        self.legal_case_worker = LegalCaseDossierWorker(
+            self.clusters, case_dossier_repository, case_dossier_builder
+        )
+        self.case_dossiers = CaseDossierService(
+            self.clusters,
+            case_dossier_repository,
+            case_dossier_builder,
+            CaseRepository(db),
+            self.case_links,
+        )
         self.jobs = PipelineJobSubmitter(db)
         self.pipeline_worker_wakeup = asyncio.Event()
         self.auto_publish_wakeup = asyncio.Event()

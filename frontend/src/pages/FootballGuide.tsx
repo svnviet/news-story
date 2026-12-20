@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import StatusBadge from '../components/StatusBadge'
-import { CAVEATS, CONFIDENCE, EVENT_TYPES, FACT_STATUS, HANDOFF, MEMBER_STAGE, TEAM_ROLES, VALIDITY } from '../footballGlossary'
+import { CAVEATS, CONFIDENCE, CONTENT_STATUS, EVENT_TYPES, FACT_STATUS, HANDOFF, MEMBER_STAGE, TEAM_ROLES, VALIDITY } from '../footballGlossary'
 import type { GlossaryEntry } from '../footballGlossary'
 
 function Table({ title, intro, rows }: { title: string; intro?: string; rows: GlossaryEntry[] }) {
@@ -65,6 +65,7 @@ export default function FootballGuide() {
         </table>
       </section>
 
+      <Table title="Trạng thái video của cluster" intro="Mỗi cluster có thể có nhiều video theo mạch trận: trước trận, trong trận, sau trận." rows={CONTENT_STATUS} />
       <Table title="Trạng thái fact (trong factsheet)" rows={FACT_STATUS} />
       <Table title="Độ tin cậy của fact" rows={CONFIDENCE} />
       <Table title="Giai đoạn của bài trong cluster" rows={MEMBER_STAGE} />

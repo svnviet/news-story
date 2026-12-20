@@ -10,8 +10,12 @@ gate, `tools/article_cli.py` and the pages. The single source of truth (do not c
 
 - `C:\opt\news-collection\.claude\skills\write-cluster-article\SKILL.md` - the workflow
 - `C:\opt\news-collection\.claude\skills\vietnamese-news-writer\SKILL.md` - the prose style it relies on
+- `C:\opt\news-collection\.claude\skills\tin360-news-pipeline\SKILL.md` - what to work on next and the end-to-end order
+  (pick -> write -> QA -> draft -> publish -> verify noindex gone -> link in)
+- `C:\opt\news-collection\.claude\skills\cluster-article-qa\SKILL.md` - the independent QA review (run by a fresh subagent,
+  once per article; the workflow's section 4b says when)
 
-Read both files now and follow them. Run every command from `C:\opt\news-collection` (its `.venv`, its `.env`).
+Read the first two files now and follow them; the QA skill is for the reviewer subagent. Run every command from `C:\opt\news-collection` (its `.venv`, its `.env`).
 
 What stays in news-story: the data the workflow reads (clusters, fact sheets, published videos in the shared MongoDB, story-api
 `/story-intelligence/clusters/<id>/video/...`) and the link builder `backend/clients/news_collection_client.py`.

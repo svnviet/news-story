@@ -4,7 +4,11 @@ from datetime import datetime
 
 from domain.source_item import SourceItem
 from pipeline.preprocessing.title_matcher import normalize_title_for_match
-from settings.config import SimilarityWeights
+from settings.config import (
+    ANCHOR_TITLE_THRESHOLD,
+    EMBEDDING_SIMILARITY_THRESHOLD,
+    SimilarityWeights,
+)
 from sklearn.feature_extraction.text import HashingVectorizer, TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
@@ -17,6 +21,25 @@ GENERIC_TOPIC_BIGRAMS = {
     "tiêu biểu",
     "thông tin",
 }
+
+DATE_TOKEN = re.compile(r"^\d{1,2}/\d{1,2}(?:/\d{2,4})?$")
+YEAR_TOKEN = re.compile(r"^(?:19|20)\d{2}$")
+
+
+def numeric_anchors(tokens) -> set[str]:
+    """Specific numbers (amounts, counts, ids) usable as same-event evidence.
+
+    Bare dates, years and one/two digit numbers recur across unrelated stories
+    and are excluded."""
+    return {
+        token
+        for token in tokens
+        if any(ch.isdigit() for ch in token)
+        and sum(ch.isdigit() for ch in token) >= 3
+        and not DATE_TOKEN.match(token)
+        and not YEAR_TOKEN.match(token)
+    }
+
 
 SPORTS_MATCHUP_PREFIX = re.compile(
     r"^(?:nhan dinh(?: bong da)?|soi keo|du doan|truc tiep|lich thi dau|ket qua)\s+"
@@ -53,8 +76,18 @@ def jaccard(left, right) -> float:
 
 
 class SimilarityCalculator:
-    def __init__(self, related_categories: dict[str, set[str]] | None = None):
+    def __init__(
+        self,
+        related_categories: dict[str, set[str]] | None = None,
+        semantic=None,
+    ):
         self.related_categories = related_categories or {}
+        # Optional embedding provider (pipeline/clustering/semantic.py).
+        if semantic is None:
+            from .semantic import get_default_provider
+
+            semantic = get_default_provider()
+        self.semantic = semantic
 
     def calculate(self, left: SourceItem, right: SourceItem) -> SimilarityResult:
         left_text = normalize_title_for_match(left.title_raw)
@@ -216,8 +249,30 @@ class SimilarityCalculator:
             reason_codes.append("CLOSE_PUBLICATION_TIME")
         if category_score == 1.0:
             reason_codes.append("SAME_CATEGORY")
+        # A shared specific number or named person is rare evidence of the same
+        # event, so it lowers the title bar (paraphrased headlines keep them).
+        shared_anchors = sorted(
+            numeric_anchors(left_token_sequence)
+            & numeric_anchors(right_token_sequence)
+        )
+        if not shared_anchors and shared_person:
+            shared_anchors = ["person"]
+        if shared_anchors:
+            reason_codes.append("SHARED_RARE_ANCHOR")
+        embedding_score = None
+        if self.semantic is not None and title_score >= 0.25:
+            embedding_score = self.semantic.similarity(left_text, right_text)
+            if embedding_score >= EMBEDDING_SIMILARITY_THRESHOLD:
+                reason_codes.append("HIGH_EMBEDDING_SIMILARITY")
         strong_semantic_evidence = (
-            title_score >= 0.55 or content_score >= 0.72 or context_score >= 0.65
+            title_score >= 0.55
+            or (bool(shared_anchors) and title_score >= ANCHOR_TITLE_THRESHOLD)
+            or content_score >= 0.72
+            or context_score >= 0.65
+            or (
+                embedding_score is not None
+                and embedding_score >= EMBEDDING_SIMILARITY_THRESHOLD
+            )
         )
         event_anchor = (
             subject_score > 0 or bool(shared_topic_bigrams) or content_score >= 0.80

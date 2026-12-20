@@ -6,8 +6,9 @@ FILE_PATH = "/story-intelligence/clusters/c1/video/file"
 
 
 class _Request:
-    def __init__(self, method="GET", path="/story-intelligence/clusters"):
+    def __init__(self, method="GET", path="/story-intelligence/clusters", headers=None):
         self.method = method
+        self.headers = headers or {}
 
         class _Url:
             pass
@@ -28,6 +29,32 @@ def test_wrong_or_missing_token_is_rejected_when_configured(monkeypatch):
             auth.verify_token(_Request(), sent)
         assert exc.value.status_code == 401
     auth.verify_token(_Request(), "s3cret")
+
+
+UI = {"x-story-ui-proxy": "1"}
+
+
+def test_ui_proxy_requests_skip_the_token_when_trusted(monkeypatch):
+    monkeypatch.setattr(auth.config, "STORY_API_TOKEN", "s3cret")
+    monkeypatch.setattr(auth.config, "STORY_API_TRUST_UI_PROXY", True)
+    auth.verify_token(_Request("POST", headers=UI), "")
+    auth.verify_token(_Request("GET", headers=UI), "")
+
+
+@pytest.mark.parametrize(
+    "trusted, headers",
+    [
+        (False, UI),  # flag off
+        (True, {}),  # no header (direct local caller)
+        (True, {"x-story-ui-proxy": "yes"}),  # wrong value
+    ],
+)
+def test_ui_proxy_bypass_needs_flag_and_header(monkeypatch, trusted, headers):
+    monkeypatch.setattr(auth.config, "STORY_API_TOKEN", "s3cret")
+    monkeypatch.setattr(auth.config, "STORY_API_TRUST_UI_PROXY", trusted)
+    with pytest.raises(HTTPException) as exc:
+        auth.verify_token(_Request("POST", headers=headers), "")
+    assert exc.value.status_code == 401
 
 
 def test_only_get_video_file_is_reachable_without_the_token(monkeypatch):

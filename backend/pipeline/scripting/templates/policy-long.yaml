@@ -1,0 +1,128 @@
+template_id: policy-long
+name: Chính sách - dài (không giới hạn fact)
+format: youtube_long
+# Landscape 1080p, same as long-news -- a real long-form YouTube upload.
+resolution:
+  width: 1920
+  height: 1080
+# content_adaptive + no practical ceiling: duration is driven entirely by
+# how much the cluster's fact sheet actually supports (see max_items below),
+# not trimmed to any fixed runtime. preferred_seconds is informational only
+# (ScriptPlanner.build's recommended_seconds is purely advisory -- see its
+# own comment), min_seconds kept modest so a thinner cluster doesn't get
+# rejected by VideoPublishService.build_preview's content-sufficiency gate.
+duration:
+  mode: content_adaptive
+  preferred_seconds: 600
+  min_seconds: 180
+  max_seconds: 1800
+  # Scoped override of Config.SCRIPT_DURATION_COMPRESSION_FACTOR (default
+  # 1.3) -- see script_planner.py::build's own comment on duration.
+  # compression_factor. Confirmed 2026-10-20 against a real dense cluster
+  # (ffbc9f67-..., facts_word_count=9548): 1.3 computed recommended_seconds
+  # =1537s, but vimo-ai's writer only narrates ~35-40% of raw fact word count
+  # (docs/vimo-ai-integration-notes.md's achievable_word_count=
+  # facts_word_count*0.4), i.e. a content-only correction of ~2.6 (1/0.4).
+  # Was backed off to 1.8 while editorial_profile.target_wpm was still
+  # hard-capped by vimo-ai at 180, well under the real measured TTS pace
+  # (~269-288 WPM) -- the writer under-filled target_duration_seconds by
+  # ~0.65-0.67x on top of the content condensing, so 1.8 pre-compensated by
+  # requesting a correspondingly larger target_duration_seconds. vimo-ai has
+  # since raised that ceiling (TARGET_WPM is now 300, inside their stated
+  # real pace), which removes the pacing-shortfall component -- back to 2.6,
+  # the pure content-condensing correction. Re-tune from real extended-news
+  # renders (requested target_duration_seconds vs GET :id/output's real
+  # durationMs) once a few land at the new TARGET_WPM.
+  compression_factor: 2.6
+# Proposed to vimo-ai, not yet confirmed -- see
+# docs/vimo-ai-integration-notes.md and clients/dto/vimo.py's
+# EditorialProfile.article_type. Same tier as qna-news (both are real
+# deep-dive long-form, unlike long-news' 3-5 minute standard report) --
+# this is purely a voice/pace signal, not a structural one, so sharing it
+# with qna-news here doesn't imply sharing its Q&A content-sufficiency
+# gate.
+article_type: in_depth_feature
+# Same Q&A structuring as qna-news.yaml (script_planner.py::_build_qa_blocks)
+# -- a real narrative arc (what happened / why / timeline / who's
+# responsible / what's next / what's still unclear) instead of flat
+# key_details -> explanation -> timeline sections, which is what actually
+# sustains a 10+ minute single-cluster video instead of padding. No
+# content_sufficiency block set here, unlike qna-news -- deliberately: this
+# template exists precisely so a single rich cluster can reach long-form
+# without qna-news's require_multiple_related_events gate (merged cluster
+# group only). duration.mode=content_adaptive above already lets a thinner
+# cluster land on a shorter runtime instead of being rejected outright.
+# Every on-topic fact reaches the script: no per-section max_items and no
+# main_event relevance gate (see ScriptPlanner.build). hook/main_event/closing
+# stay at one item by design. Used for the chinh-sach category: a policy merged from many clusters.
+unbounded_facts: true
+qa_blocks: true
+sections:
+  hook:
+    required: true
+    max_items: 1
+    instruction: >
+      Nêu ngay diễn biến mới hoặc đáng chú ý nhất trong một câu, tối đa
+      khoảng 8-10 từ (khoảng 3 giây khi đọc). Không dùng khung mở đầu
+      chung chung kiểu "đang được nhiều báo đài quan tâm". Tuyệt đối
+      không mở đầu bằng lời chào, giới thiệu kênh hay dẫn nhập -- vào
+      thẳng chi tiết kịch tính nhất hoặc một câu hỏi gây tò mò ngay
+      trong 3 giây đầu.
+  main_event:
+    required: true
+    max_items: 1
+    instruction: >
+      Làm rõ chủ thể và sự kiện chính trong một câu, tối đa khoảng 20 từ,
+      đi thẳng vào sự kiện. Giữ nguyên modality (đề xuất/đã duyệt/đang điều
+      tra...). Không dùng câu đệm hoặc chuyển ý chậm.
+  key_details:
+    # "No cap" per this comment, but max_items=60 was a real cap in practice
+    # -- confirmed 2026-10-20: a 325-fact cluster (ffbc9f67-...) excluded 86
+    # real facts as max_items_exceeded, capping its achievable real spoken
+    # content at ~9 real minutes even after fixing target_wpm's separate
+    # calibration bug (see TARGET_WPM's comment in pipeline/video/story_plan.py)
+    # -- well short of this template's actual purpose (10+ minute video from
+    # a single dense cluster). 500 is a high-enough ceiling that no cluster
+    # observed so far comes close to hitting it, while still bounding
+    # unbounded growth.
+    required: true
+    instruction: >
+      Trình bày đầy đủ các chi tiết quan trọng theo đúng trình tự diễn
+      biến, giúp người xem hiểu trọn vẹn sự kiện. Tránh lặp lại main event
+      hoặc lặp ý giữa các chi tiết với nhau. Mỗi câu tối đa khoảng 18-20
+      từ, mang thông tin mới. Đây là video chuyên sâu -- rải rác xen kẽ
+      các chi tiết mang tính gợi mở, hé lộ sẽ có thông tin đáng chú ý hơn
+      ngay sau, để giữ người xem theo dõi suốt video dài.
+  explanation:
+    required: false
+    instruction: >
+      Trình bày đầy đủ lý do, mục đích, bối cảnh, tác động và các luồng ý
+      kiến liên quan nếu có -- video chuyên sâu nên đi sâu hơn long-news,
+      mỗi câu tối đa khoảng 20 từ, giữ nguyên attribution cho từng nhận
+      định/phát biểu. Đây là phần giải đáp cho câu hỏi/sự tò mò đặt ra ở
+      hook -- trả lời rõ ràng, không bỏ lửng, và không gộp các ý kiến
+      khác nhau thành một quan điểm chung.
+  timeline:
+    required: false
+    instruction: >
+      Chỉ sử dụng khi có ít nhất hai mốc rõ ràng -- video chuyên sâu có
+      thể trình bày đầy đủ toàn bộ diễn tiến theo thời gian thay vì chỉ
+      1-2 mốc chính.
+  conflicting_information:
+    required: false
+    instruction: >
+      Nêu rõ toàn bộ nội dung chưa thống nhất giữa các nguồn, không tự
+      chọn một phía. Nêu quan điểm của từng nguồn/chuyên gia nếu cần làm
+      rõ khác biệt -- video chuyên sâu không cần gộp các ý kiến trái
+      chiều lại với nhau.
+  unknown:
+    required: false
+    instruction: >
+      Nêu rõ đây là thông tin chưa được xác nhận, không suy diễn xa hơn.
+  closing:
+    required: false
+    max_items: 1
+    instruction: >
+      Một câu ngắn, tối đa khoảng 15 từ. Chỉ kết thúc bằng uncertainty hoặc
+      next development cụ thể -- không dùng câu chung chung kiểu "sẽ tiếp
+      tục cập nhật".

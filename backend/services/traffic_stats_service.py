@@ -18,13 +18,18 @@ verifies Googlebot/Bingbot by reverse DNS, so a fake Googlebot is its own
 class instead of inflating Google's crawl numbers.
 """
 
+import threading
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
+
+from repositories.traffic_stats_snapshot_repository import TrafficStatsSnapshotRepository
 
 from .ttl_cache import TTLCache
 
 VN_TZ = timezone(timedelta(hours=7))
 MAX_DAYS = 90
+ALL_TIME = 0  # snapshot(days=0): the whole recorded history
+TODAY = 1  # live, never stored
 
 # Minimum signs that a JavaScript-running browser is being used by a person.
 HUMAN_MIN_ACTIVE_SECONDS = 3
@@ -49,13 +54,46 @@ def classify_visitor(row: dict) -> str:
 
 
 class TrafficStatsService:
-    def __init__(self, db):
+    def __init__(self, db, snapshots=None):
         self.db = db
+        self.snapshots = snapshots or TrafficStatsSnapshotRepository(db)
         self._cache = TTLCache(ttl_seconds=60)
+        self._compute_lock = threading.Lock()
 
     def snapshot(self, days: int = 7) -> dict:
-        days = max(1, min(int(days), MAX_DAYS))
-        return self._cache.get_or_compute(f"snapshot:{days}", lambda: self._compute(days))
+        """``days`` 0 means everything recorded so far (from the first day with
+        data); otherwise the last ``days`` days, capped at MAX_DAYS."""
+        days = ALL_TIME if int(days) <= 0 else min(int(days), MAX_DAYS)
+        if days == TODAY:
+            # "Today" is only meaningful live, so it is never stored.
+            return self._cache.get_or_compute(f"snapshot:{days}", lambda: self._compute(days))
+        return self._cache.get_or_compute(f"snapshot:{days}", lambda: self._daily(days))
+
+    def _daily(self, days: int) -> dict:
+        """The stored result for this window and VN day; computed (and stored)
+        only the first time it is asked for that day. Figures therefore stand
+        as of that moment, not minute by minute."""
+        day = datetime.now(VN_TZ).date().isoformat()
+        stored = self.snapshots.get(days, day)
+        if stored is not None:
+            return stored
+        with self._compute_lock:  # concurrent first requests compute once
+            stored = self.snapshots.get(days, day)
+            if stored is not None:
+                return stored
+            result = self._compute(days)
+            result["snapshot_day"] = day
+            self.snapshots.save(days, day, result)
+            return result
+
+    def _first_day(self) -> str | None:
+        """Earliest day with any recorded traffic (events or hits)."""
+        days = []
+        for collection in (self.db.traffic_events, self.db.traffic_hits):
+            row = next(iter(collection.find({}, {"day": 1}).sort("day", 1).limit(1)), None)
+            if row and row.get("day"):
+                days.append(row["day"])
+        return min(days) if days else None
 
     # -- raw reads ---------------------------------------------------------
 
@@ -162,6 +200,11 @@ class TrafficStatsService:
 
     def _compute(self, days: int) -> dict:
         today = datetime.now(VN_TZ).date()
+        all_time = days == ALL_TIME
+        if all_time:
+            first = self._first_day()
+            days = (today - datetime.fromisoformat(first).date()).days + 1 if first else 1
+            days = max(1, days)
         day_keys = [(today - timedelta(days=i)).isoformat() for i in range(days - 1, -1, -1)]
         since_day = day_keys[0]
 
@@ -220,6 +263,7 @@ class TrafficStatsService:
         return {
             "generated_at": datetime.now(timezone.utc).isoformat(),
             "days": days,
+            "all_time": all_time,
             "visitors": {
                 "human": sum(1 for c in klass.values() if c == "human"),
                 "unengaged": sum(1 for c in klass.values() if c == "unengaged"),

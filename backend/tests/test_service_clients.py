@@ -783,3 +783,31 @@ def test_youtube_set_thumbnail_omits_url_when_not_given():
     )
     client.set_thumbnail("868", "https://x/i")
     assert http.call[2]["json"]["thumbnail_url"] == "https://x/i"
+
+
+def _publish_job_metadata(**kwargs):
+    http = Mock(spec=HttpServiceClient)
+    http.request_optional_json.side_effect = [None, None, None, None]
+    http.request_json.side_effect = [
+        {"id": "job-1"},
+        {"validation_result": {"passed": True}},
+    ]
+    client = YouTubeIntegrationClient("https://youtube.test", http=http)
+    client.publish(
+        "cluster-1", "p1", "Tiêu đề", "https://s/file", "sum", 1024, 15.0,
+        channel_id="channel-1", **kwargs,
+    )
+    return http.request_json.call_args_list[0].kwargs["json"]["metadata"]
+
+
+def test_youtube_client_publish_sends_language_and_made_for_kids():
+    metadata = _publish_job_metadata(language="vi", made_for_kids=False, category_id="17")
+    assert metadata["default_language"] == "vi"
+    assert metadata["made_for_kids"] is False
+    assert metadata["category_id"] == "17"
+
+
+def test_youtube_client_publish_omits_language_and_made_for_kids_when_unknown():
+    metadata = _publish_job_metadata()
+    assert "default_language" not in metadata and "made_for_kids" not in metadata
+    assert metadata["category_id"] == "22"

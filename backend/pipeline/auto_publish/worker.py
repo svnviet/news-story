@@ -115,6 +115,8 @@ class AutoPublishWorker:
         for schedule in self.schedules.list():
             if not schedule.get("enabled"):
                 continue
+            if schedule.get("source") == "football":
+                continue  # uploaded by pipeline/football_publish, at sports' times
             for item in schedule.get("items", []):
                 if not item.get("enabled"):
                     continue

@@ -106,6 +106,9 @@ def find_eligible_cluster(
         # merged fact sheet, so auto-publishing it standalone too would
         # duplicate the same content across two videos.
         "folded_into_group_id": {"$exists": False},
+        # A gov cluster without enough on-topic facts (policy/gov_clusters.py)
+        # is kept but not offered; every other cluster has no such flag.
+        "video_ready": {"$ne": False},
     }
     if category_id:
         query["category_id"] = category_id

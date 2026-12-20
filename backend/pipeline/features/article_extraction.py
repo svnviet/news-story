@@ -55,6 +55,7 @@ ACTION_MAP = {
     "bán": ("sell", "market_activity"),
     "mua": ("buy", "market_activity"),
 }
+ARTICLE_EXTRACTION_TTL_DAYS = 30
 GENERIC_KEYWORDS = {
     "thông tin",
     "sản phẩm",
@@ -81,6 +82,13 @@ class ArticleExtractionService:
         self.collection.create_index("products.normalized")
         self.collection.create_index("events.event_type")
         self.collection.create_index("keywords.normalized")
+        # extractions are only read back to skip re-extracting the same item, so old
+        # ones can expire: Mongo drops rows once created_at is older than the TTL.
+        self.collection.create_index(
+            "created_at",
+            expireAfterSeconds=ARTICLE_EXTRACTION_TTL_DAYS * 86400,
+            name="created_at_ttl",
+        )
         self.normalizer = VietnameseNormalizer()
         self.geo_resolver = GeoResolver(db)
         self.keyword_extractor = keyword_extractor or VietnameseKeywordExtractor(

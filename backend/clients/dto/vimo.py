@@ -27,9 +27,27 @@ class StoryFact(StrictDto):
     certainty: Literal["confirmed", "probable", "uncertain"]
 
 
+class ImageItem(StrictDto):
+    url: str
+    # The publisher's own caption, cleaned: lets the video service match the
+    # picture to a scene (and print it under the picture) without a vision model.
+    caption: str | None = Field(default=None, max_length=200)
+    credit: str | None = Field(default=None, max_length=80)  # "Công an cung cấp"
+
+
 class ImageSource(StrictDto):
     source_id: str
     image_urls: list[str]
+    # Optional, additive. `images` has the same order and length as
+    # `image_urls` (thumbnail_image_id is `<source_id>:<index>` into both).
+    article_title: str | None = Field(default=None, max_length=300)
+    images: list[ImageItem] | None = None
+
+    @model_validator(mode="after")
+    def validate_images_match_urls(self):
+        if self.images is not None and [i.url for i in self.images] != self.image_urls:
+            raise ValueError("image_sources[].images must match image_urls (order, length)")
+        return self
 
 
 class StoryPlan(StrictDto):

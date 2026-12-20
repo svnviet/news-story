@@ -90,6 +90,7 @@ class GroupProposalWorker:
         video_jobs,
         followup_matcher=None,
         topic_grouping=None,
+        legal_case_worker=None,
     ):
         self.grouping = grouping
         self.clusters = clusters
@@ -100,6 +101,10 @@ class GroupProposalWorker:
         # skipped (see run()).
         self.followup_matcher = followup_matcher
         self.topic_grouping = topic_grouping
+        # Optional like the two above; runs as the tick's last job (see
+        # pipeline/legal_case/worker.py) so case dossiers refresh on the
+        # same schedule that gathers clusters.
+        self.legal_case_worker = legal_case_worker
 
     def run(self) -> dict:
         counters = {
@@ -111,6 +116,7 @@ class GroupProposalWorker:
             "dissolved": 0,
             "flagged_followups": 0,
             "topic_proposed": 0,
+            "legal_dossiers_built": 0,
             "errors": 0,
         }
         self._propose_new_groups(counters)
@@ -120,7 +126,19 @@ class GroupProposalWorker:
             self._flag_followups(counters)
         if self.topic_grouping:
             self._propose_topic_groups(counters)
+        if self.legal_case_worker:
+            self._build_legal_dossiers(counters)
         return counters
+
+    def _build_legal_dossiers(self, counters):
+        try:
+            result = self.legal_case_worker.run()
+        except Exception:
+            counters["errors"] += 1
+            log.warning("group_proposal_worker: legal dossier job failed", exc_info=True)
+            return
+        counters["legal_dossiers_built"] += result["built"]
+        counters["errors"] += result["errors"]
 
     def _propose_new_groups(self, counters):
         seeds = self.clusters.list(

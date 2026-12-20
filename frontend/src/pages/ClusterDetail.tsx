@@ -267,6 +267,14 @@ export default function ClusterDetail() {
                 <p className="mt-1 text-xs text-gray-500">
                   {item.source_id} · {item.published_at ? new Date(item.published_at).toLocaleString('vi-VN') : '—'}
                 </p>
+                {item.via_cluster_id && (
+                  <p className="mt-0.5 text-xs text-gray-400">
+                    Từ cụm tin:{' '}
+                    <Link to={`/clusters/${encodeURIComponent(item.via_cluster_id)}`} className="hover:underline">
+                      {item.via_cluster_title || item.via_cluster_id}
+                    </Link>
+                  </p>
+                )}
               </div>
               <div className="text-xs text-gray-500 md:text-right">
                 <div>Similarity {formatScore(item.similarity_score)}</div>

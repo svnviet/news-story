@@ -2,7 +2,6 @@
 
 interface ImportMetaEnv {
   readonly VITE_STORY_API_URL: string
-  readonly VITE_STORY_API_TOKEN: string
 }
 
 interface ImportMeta {
@@ -14,7 +13,6 @@ interface ImportMeta {
 interface Window {
   __ENV__?: {
     STORY_API_URL?: string
-    STORY_API_TOKEN?: string
     // Public path this app is mounted under behind a reverse proxy, e.g.
     // "/news-story" when served at http://host/news-story/ instead of the
     // origin root. Empty/unset means "served at the root" (dev default).

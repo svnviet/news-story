@@ -1,4 +1,4 @@
-import type { AutoPublishSlot, AvailableTemplate, CategoryClustersResponse, ClusterCategory, ClusterDetail, ClusterGroup, DashboardResponse, FootballClustersResponse, FootballStoriesResponse, FootballTeamsResponse, GeneratedVideoScript, GoogleTrendReviewResponse, ImageCandidatesResponse, ImageSearchResponse, ImageSelection, Job, JobListResponse, JobQueue, RecapGroup, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, StoryStructurePreview, SystemStats, TrafficStats, VerificationResult, VideoJob, YoutubeChannel } from './types'
+import type { AutoPublishSlot, AvailableTemplate, CategoryClustersResponse, ClusterCategory, ClusterDetail, ClusterGroup, DashboardResponse, FootballClustersResponse, FootballStoriesResponse, FootballTeamsResponse, FootballVideosResponse, GeneratedVideoScript, GoogleTrendReviewResponse, ImageCandidatesResponse, ImageSearchResponse, ImageSelection, Job, JobListResponse, JobQueue, RecapGroup, ScheduleConfig, ScheduleInput, ScriptPlan, SourceItemSearchResult, StoryStructurePreview, SystemStats, TrafficStats, VerificationResult, VideoJob, YoutubeChannel } from './types'
 
 // Calls story_intelligence's FastAPI service (CORS enabled server-side in
 // story_intelligence/api/app.py). See .env.example. window.__ENV__ (public/
@@ -9,7 +9,9 @@ import type { AutoPublishSlot, AvailableTemplate, CategoryClustersResponse, Clus
 // story-api internally, so the browser never needs a direct route to it.
 const configuredUrl = window.__ENV__?.STORY_API_URL
 const BASE_URL = (configuredUrl !== undefined ? configuredUrl : (import.meta.env.VITE_STORY_API_URL || 'http://127.0.0.1:8002')).replace(/\/$/, '')
-const TOKEN = window.__ENV__?.STORY_API_TOKEN || import.meta.env.VITE_STORY_API_TOKEN || ''
+// No API token in the browser: anything shipped to it is public. The proxy in
+// front of story-api marks dashboard requests instead (nginx /story-api/ sets
+// X-Story-Ui-Proxy; backend api/auth.py, STORY_API_TRUST_UI_PROXY).
 
 export class ApiError extends Error {
   status: number
@@ -52,7 +54,6 @@ function unwrap(value: unknown): unknown {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = { 'content-type': 'application/json' }
-  if (TOKEN) headers['X-Story-Api-Token'] = TOKEN
   let response: Response
   try {
     response = await fetch(`${BASE_URL}${path}`, { ...init, headers: { ...headers, ...(init?.headers as Record<string, string> | undefined) } })
@@ -129,8 +130,24 @@ export function listFootballStories(page = 1, validity?: string, teamId?: string
   return request(`/story-intelligence/football/stories?${params.toString()}`)
 }
 
+export function listFootballVideos(page = 1, status?: string): Promise<FootballVideosResponse> {
+  const params = new URLSearchParams({ page: String(page) })
+  if (status) params.set('status', status)
+  return request(`/story-intelligence/football/videos?${params.toString()}`)
+}
+
 export function listFootballTeams(): Promise<FootballTeamsResponse> {
   return request('/story-intelligence/football/teams')
+}
+
+export function listFootballClusterVideos(clusterId: string): Promise<{ total: number; items: Record<string, any>[] }> {
+  return request(`/story-intelligence/football/clusters/${encodeURIComponent(clusterId)}/videos`)
+}
+
+// Plain URL for a <video> src (the route is token-free, see backend api/auth.py);
+// `filePath` is the `video.file_path` story-api returned for the item.
+export function getFootballVideoFileUrl(filePath: string): string {
+  return `${BASE_URL}${filePath}`
 }
 
 export function getFootballCluster(clusterId: string): Promise<Record<string, any>> {
@@ -156,6 +173,7 @@ export function getSystemStats(): Promise<SystemStats> {
 }
 
 // Traffic Stats page -- see services/traffic_stats_service.py.
+// days = 0 asks for all recorded history.
 export function getTrafficStats(days = 7): Promise<TrafficStats> {
   return request(`/story-intelligence/traffic-stats?days=${days}`)
 }
@@ -241,10 +259,8 @@ export function renderAssembleFromSavedImageSelections(clusterId: string): Promi
   return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/render-assemble`, { method: 'POST' })
 }
 
-// Plain URL, not a request() call -- this is a <video> src, which can't
-// carry the STORY_API_TOKEN header request() attaches. Fine as long as
-// that token stays unset (see settings/__init__.py's docstring); once it's
-// set this route needs a token-in-query fallback on the backend.
+// Plain URL, not a request() call -- this is a <video> src. GET .../video/file
+// needs no token on the backend (api/auth.py), so it plays either way.
 export function getVideoFileUrl(clusterId: string, options: { download?: boolean } = {}): string {
   const qs = options.download ? '?download=1' : ''
   return `${BASE_URL}/story-intelligence/clusters/${encodeURIComponent(clusterId)}/video/file${qs}`

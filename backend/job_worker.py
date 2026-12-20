@@ -15,17 +15,20 @@ class MongoJobWorker:
         self.max_attempts = max_attempts
         self.lease_minutes = lease_minutes
 
-    def claim(self):
+    def claim(self, extra_filter=None):
         now = datetime.now(timezone.utc)
         stale = now - timedelta(minutes=self.lease_minutes)
+        query = {
+            "attempts": {"$lt": self.max_attempts},
+            "$or": [
+                {"status": {"$in": ["pending", "failed"]}},
+                {"status": "processing", "started_at": {"$lt": stale}},
+            ],
+        }
+        if extra_filter:
+            query = {"$and": [query, extra_filter]}
         return self.jobs.find_one_and_update(
-            {
-                "attempts": {"$lt": self.max_attempts},
-                "$or": [
-                    {"status": {"$in": ["pending", "failed"]}},
-                    {"status": "processing", "started_at": {"$lt": stale}},
-                ],
-            },
+            query,
             {
                 "$set": {"status": "processing", "started_at": now, "updated_at": now},
                 "$inc": {"attempts": 1},

@@ -1,5 +1,8 @@
 import requests
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import StreamingResponse
+from pipeline.football_publish import FootballPublishWorker, PublishNowRefused
+from repositories import AutoPublishScheduleRepository, FootballVideoPublicationRepository
 from services.football_cluster_service import FootballClusterService
 from settings import Config
 
@@ -18,8 +21,20 @@ def _upstream_error(exc: Exception) -> HTTPException:
 def create_football_router(pipeline) -> APIRouter:
     router = APIRouter()
     service = FootballClusterService(
-        pipeline.sports_client, visible_teams=Config.FOOTBALL_VISIBLE_TEAMS
+        pipeline.sports_client,
+        visible_teams=Config.FOOTBALL_VISIBLE_TEAMS,
+        publications=FootballVideoPublicationRepository(pipeline.db),
+        schedules=AutoPublishScheduleRepository(pipeline.db),
     )
+
+    @router.get("/story-intelligence/football/videos")
+    def list_videos(page: int = 1, status: str | None = None):
+        """All finished videos with their YouTube state and (expected) upload
+        time -- the football page's "Video" tab."""
+        try:
+            return MongoJSONResponse(service.list_all_videos(page=page, status=status))
+        except requests.RequestException as exc:
+            raise _upstream_error(exc) from exc
 
     @router.get("/story-intelligence/football/clusters")
     def list_clusters(
@@ -73,6 +88,67 @@ def create_football_router(pipeline) -> APIRouter:
             return MongoJSONResponse(service.get_story(cluster_id))
         except requests.RequestException as exc:
             raise _upstream_error(exc) from exc
+
+    @router.get("/story-intelligence/football/clusters/{cluster_id}/videos")
+    def cluster_videos(cluster_id: str):
+        try:
+            return MongoJSONResponse(service.cluster_videos(cluster_id))
+        except requests.RequestException as exc:
+            raise _upstream_error(exc) from exc
+
+    @router.get("/story-intelligence/football/content-items/{item_id}")
+    def content_item(item_id: str):
+        try:
+            return MongoJSONResponse(service.content_item(item_id))
+        except requests.RequestException as exc:
+            raise _upstream_error(exc) from exc
+
+    @router.post("/story-intelligence/football/videos/{video_project_id}/publish-now")
+    def publish_video_now(video_project_id: str):
+        """Uploads a finished video to the football schedule's channel ahead
+        of its publish_at time (public on YouTube as soon as it is processed)."""
+        worker = FootballPublishWorker(
+            pipeline.sports_client,
+            pipeline.youtube_client,
+            pipeline.db,
+            public_url=Config.STORY_API_PUBLIC_URL,
+        )
+        try:
+            return MongoJSONResponse(worker.publish_now(video_project_id))
+        except PublishNowRefused as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except requests.RequestException as exc:
+            raise _upstream_error(exc) from exc
+
+    @router.get("/story-intelligence/football/videos/{video_project_id}/file")
+    def video_file(video_project_id: str, request: Request):
+        """MP4 relayed from the sports service, so a caller (yb-integration)
+        needs no key for it. Public like the cluster video file: see
+        api/auth.py."""
+        try:
+            upstream = service.open_video_file(
+                video_project_id, request.headers.get("range")
+            )
+        except requests.RequestException as exc:
+            raise _upstream_error(exc) from exc
+
+        def chunks():
+            try:
+                yield from upstream.iter_content(chunk_size=1024 * 256)
+            finally:
+                upstream.close()
+
+        forwarded = {
+            key: value
+            for key, value in upstream.headers.items()
+            if key.casefold() in {"content-length", "content-range", "accept-ranges"}
+        }
+        return StreamingResponse(
+            chunks(),
+            status_code=upstream.status_code,
+            media_type="video/mp4",
+            headers=forwarded,
+        )
 
     @router.get("/story-intelligence/football/clusters/{cluster_id}")
     def get_cluster(cluster_id: str):

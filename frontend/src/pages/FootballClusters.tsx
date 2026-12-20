@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ApiError, listFootballClusters, listFootballStories, listFootballTeams } from '../api'
-import type { FootballClustersResponse, FootballHandoff, FootballStoriesResponse, FootballTeam } from '../types'
+import { ApiError, listFootballClusters, listFootballStories, listFootballTeams, listFootballVideos } from '../api'
+import type { FootballClustersResponse, FootballHandoff, FootballStoriesResponse, FootballTeam, FootballUploadStatus, FootballVideoRow, FootballVideosResponse } from '../types'
 import StatusBadge from '../components/StatusBadge'
 
 const EVENT_TYPES: { id: string; label: string }[] = [
@@ -341,11 +341,183 @@ function StoriesView() {
   )
 }
 
-// Football page from news-nlp-sports via story-api: tabs for every cluster and
-// every released story.
+
+const UPLOAD_STATUS: Record<FootballUploadStatus, { label: string; tone: 'green' | 'amber' | 'red' | 'gray' }> = {
+  uploaded: { label: 'Đã upload', tone: 'green' },
+  uploading: { label: 'Đang upload', tone: 'amber' },
+  failed: { label: 'Upload lỗi', tone: 'red' },
+  due: { label: 'Đến hạn, chờ đăng', tone: 'amber' },
+  scheduled: { label: 'Dự kiến', tone: 'gray' },
+  expired: { label: 'Quá hạn, không đăng', tone: 'red' },
+}
+
+const UPLOAD_FILTERS: { id: string; label: string }[] = [
+  { id: '', label: 'Tất cả' },
+  ...(Object.entries(UPLOAD_STATUS) as [FootballUploadStatus, { label: string }][]).map(([id, v]) => ({ id, label: v.label })),
+]
+
+function formatFullDateTime(value?: string | null): string {
+  if (!value) return '—'
+  const date = new Date(/(Z|[+-]\d\d:?\d\d)$/.test(value) ? value : `${value}Z`)
+  return date.toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
+// Minutes between the scheduled time and the real upload (uploaded videos
+// only): + is late, - is early.
+function uploadDelay(video: FootballVideoRow) {
+  if (video.upload_status !== 'uploaded' || !video.publish_at || !video.expected_upload_at) return <span className="text-gray-400">—</span>
+  const at = (value: string) => new Date(/(Z|[+-]\d\d:?\d\d)$/.test(value) ? value : `${value}Z`).getTime()
+  const minutes = Math.round((at(video.expected_upload_at) - at(video.publish_at)) / 60000)
+  const abs = Math.abs(minutes)
+  const text = abs >= 60 ? `${Math.floor(abs / 60)}h${String(abs % 60).padStart(2, '0')}` : `${abs} phút`
+  if (abs < 2) return <span className="text-green-700">đúng hẹn</span>
+  return minutes > 0
+    ? <span className="text-amber-700">trễ {text}</span>
+    : <span className="text-red-600">sớm {text}</span>
+}
+
+type VideosState =
+  | { kind: 'loading' }
+  | { kind: 'error'; message: string }
+  | { kind: 'ready'; data: FootballVideosResponse }
+
+// Every finished video with its YouTube state and the time it goes out
+// (or went out): uploaded, uploading, failed, due, scheduled, expired.
+function VideosView() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const page = Number(searchParams.get('page') ?? '1')
+  const status = searchParams.get('status') ?? ''
+  const [state, setState] = useState<VideosState>({ kind: 'loading' })
+
+  useEffect(() => {
+    let cancelled = false
+    setState({ kind: 'loading' })
+    listFootballVideos(page, status || undefined)
+      .then((data) => {
+        if (!cancelled) setState({ kind: 'ready', data })
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setState({ kind: 'error', message: err instanceof ApiError ? err.message : 'Không tải được video bóng đá.' })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [page, status])
+
+  function change(changes: Record<string, string>) {
+    const next = new URLSearchParams(searchParams)
+    next.set('view', 'videos')
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
+    setSearchParams(next)
+  }
+
+  return (
+    <>
+      <p className="mb-3 text-sm text-gray-500">
+        Video bóng đá đã dựng xong và thời điểm upload lên YouTube.
+        {state.kind === 'ready' && state.data.channel_id ? ` Kênh: ${state.data.channel_id}.` : ''}
+        {state.kind === 'ready' && state.data.next_upload_at ? ` Video tiếp theo đến giờ: ${formatFullDateTime(state.data.next_upload_at)}.` : ''}
+      </p>
+      {state.kind === 'ready' && !state.data.upload_enabled && (
+        <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          Chưa có lịch auto-publish "football" nào đang bật, nên chưa video nào được tự upload dù đã đến giờ.
+        </p>
+      )}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        {UPLOAD_FILTERS.map((item) => {
+          const count = state.kind === 'ready' && item.id ? state.data.counts[item.id as FootballUploadStatus] : undefined
+          return (
+            <button
+              key={item.id || 'all'}
+              type="button"
+              className={`rounded-full border px-3 py-1 text-xs ${status === item.id ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 text-gray-600 hover:bg-gray-50'}`}
+              onClick={() => change({ status: item.id, page: '' })}
+            >
+              {item.label}{count ? ` (${count})` : ''}
+            </button>
+          )
+        })}
+      </div>
+      {state.kind === 'loading' && <p className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">Đang tải…</p>}
+      {state.kind === 'error' && (
+        <p className="rounded-xl border border-red-200 bg-red-50 p-8 text-center text-sm text-red-700">{state.message}</p>
+      )}
+      {state.kind === 'ready' && (
+        <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[900px] border-collapse text-sm">
+              <thead className="border-b border-gray-100 bg-gray-50">
+                <tr>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold text-gray-500">Video</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold text-gray-500">Loại</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold text-gray-500">Giờ đá</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold text-gray-500">Trạng thái</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold text-gray-500">Hẹn đăng</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold text-gray-500">Upload lúc</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold text-gray-500">Lệch so với hẹn</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold text-gray-500">Hạn đăng</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold text-gray-500">Dựng xong</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {state.data.videos.map((video) => {
+                  const info = UPLOAD_STATUS[video.upload_status]
+                  return (
+                    <tr key={video.video_project_id} className="align-top">
+                      <td className="max-w-md px-3 py-2 font-medium text-gray-900">
+                        {video.cluster_id ? (
+                          <Link to={`/football/clusters/${video.cluster_id}`} className="hover:text-red-600 hover:underline">{video.title || video.match || video.video_project_id}</Link>
+                        ) : (video.title || video.video_project_id)}
+                        {video.match && video.title !== video.match && <div className="text-xs font-normal text-gray-500">{video.match}</div>}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2 text-gray-600">{video.content_type ?? '—'}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-gray-600">{formatFullDateTime(video.kickoff_utc)}</td>
+                      <td className="px-3 py-2">
+                        <StatusBadge label={info.label} tone={info.tone} />
+                        {video.youtube_url && (
+                          <a href={video.youtube_url} target="_blank" rel="noreferrer" className="ml-2 text-xs text-red-600 hover:underline">YouTube</a>
+                        )}
+                        {video.last_error && <div className="mt-1 max-w-xs truncate text-xs text-red-600" title={video.last_error}>{video.last_error}</div>}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2 text-gray-600">{formatFullDateTime(video.publish_at)}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-gray-700">
+                        {video.upload_status === 'expired' ? '—' : formatFullDateTime(video.expected_upload_at)}
+                        {video.upload_status === 'scheduled' && <span className="ml-1 text-xs text-gray-400">(dự kiến)</span>}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2">{uploadDelay(video)}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-gray-500">{formatFullDateTime(video.publish_expires_at)}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-gray-500">{formatFullDateTime(video.completed_at)}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+            {state.data.videos.length === 0 && <p className="px-4 py-12 text-center text-sm text-gray-400">Chưa có video nào.</p>}
+          </div>
+          {state.data.total_pages > 1 && (
+            <div className="flex items-center justify-between border-t border-gray-100 px-4 py-3 text-sm text-gray-600">
+              <span>{state.data.total} video · trang {state.data.page}/{state.data.total_pages}</span>
+              <div className="flex gap-2">
+                <button type="button" disabled={state.data.page <= 1} className="rounded border border-gray-300 px-3 py-1 disabled:opacity-40" onClick={() => change({ page: String(state.data.page - 1) })}>Trước</button>
+                <button type="button" disabled={state.data.page >= state.data.total_pages} className="rounded border border-gray-300 px-3 py-1 disabled:opacity-40" onClick={() => change({ page: String(state.data.page + 1) })}>Sau</button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+    </>
+  )
+}
+
+// Football page from news-nlp-sports via story-api: tabs for every cluster,
+// every released story and every finished video.
 export default function FootballClusters() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const view = searchParams.get('view') === 'stories' ? 'stories' : 'clusters'
+  const requested = searchParams.get('view')
+  const view = requested === 'stories' || requested === 'videos' ? requested : 'clusters'
   return (
     <main className="mx-auto max-w-[1600px] px-4 py-6">
       <div className="mb-4">
@@ -356,18 +528,18 @@ export default function FootballClusters() {
         </div>
       </div>
       <div className="mb-4 flex gap-2 border-b border-gray-200">
-        {([['clusters', 'Cluster'], ['stories', 'Story']] as const).map(([id, label]) => (
+        {([['clusters', 'Cluster'], ['stories', 'Story'], ['videos', 'Video']] as const).map(([id, label]) => (
           <button
             key={id}
             type="button"
             className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${view === id ? 'border-red-600 text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-800'}`}
-            onClick={() => setSearchParams(id === 'stories' ? { view: 'stories' } : {})}
+            onClick={() => setSearchParams(id === 'clusters' ? {} : { view: id })}
           >
             {label}
           </button>
         ))}
       </div>
-      {view === 'stories' ? <StoriesView key="stories" /> : <ClustersView key="clusters" />}
+      {view === 'stories' ? <StoriesView key="stories" /> : view === 'videos' ? <VideosView key="videos" /> : <ClustersView key="clusters" />}
     </main>
   )
 }

@@ -12,33 +12,24 @@
 # Usage:
 #   .\deploy\windows\build-frontend.ps1 -BasePath "/news-story/" -StoryApiUrl "/story-api"
 # For a root deployment (no path prefix), just omit both params.
-# -StoryApiToken defaults to the STORY_API_TOKEN environment variable (process,
-# then user scope), so a rebuild keeps the dashboard authenticated.
+#
+# The API token is never written into the build: env.js and the JS bundle are
+# public. Dashboard requests are trusted because nginx's /story-api/ location
+# sets X-Story-Ui-Proxy and backend\.env has STORY_API_TRUST_UI_PROXY=true.
 param(
     [string]$BasePath = "/",
-    [string]$StoryApiUrl = "",
-    [string]$StoryApiToken = ""
+    [string]$StoryApiUrl = ""
 )
-
-# The token the running story-api actually uses lives in backend\.env; a stale
-# STORY_API_TOKEN left in the shell/user environment once shipped a dead token
-# into dist/env.js, so that file wins over the environment variables.
-if (-not $StoryApiToken) {
-    $backendEnv = "C:\Users\Administrator\Desktop\news-story\backend\.env"
-    if (Test-Path $backendEnv) {
-        $line = Get-Content $backendEnv | Where-Object { $_ -match '^STORY_API_TOKEN=' } | Select-Object -First 1
-        if ($line) { $StoryApiToken = ($line -replace '^STORY_API_TOKEN=', '').Trim() }
-    }
-}
-if (-not $StoryApiToken) {
-    $StoryApiToken = $env:STORY_API_TOKEN
-}
-if (-not $StoryApiToken) {
-    $StoryApiToken = [Environment]::GetEnvironmentVariable("STORY_API_TOKEN", "User")
-}
 
 $FrontendDir = "C:\Users\Administrator\Desktop\news-story\frontend"
 Set-Location $FrontendDir
+
+# A VITE_STORY_API_TOKEN left in .env (or the shell) would be baked into the bundle.
+if ((Test-Path "$FrontendDir\.env") -and (Select-String -Path "$FrontendDir\.env" -Pattern '^VITE_STORY_API_TOKEN=.+' -Quiet)) {
+    Write-Error "frontend\.env still sets VITE_STORY_API_TOKEN; remove it before building."
+    exit 1
+}
+Remove-Item Env:VITE_STORY_API_TOKEN -ErrorAction SilentlyContinue
 
 $env:VITE_BASE_PATH = $BasePath
 npm run build
@@ -47,7 +38,6 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $envJs = @"
 window.__ENV__ = {
   STORY_API_URL: '$StoryApiUrl',
-  STORY_API_TOKEN: '$StoryApiToken',
   BASE_PATH: '$($BasePath.TrimEnd('/'))',
 }
 "@

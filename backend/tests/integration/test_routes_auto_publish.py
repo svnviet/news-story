@@ -177,3 +177,40 @@ def test_retry_upload_rejects_slots_that_cannot_be_retried():
         assert response.status_code == 409
     assert client.post("/story-intelligence/auto-publish/slots/000000000000000000000000/retry-upload").status_code == 404
     assert client.post("/story-intelligence/auto-publish/slots/not-an-id/retry-upload").status_code == 404
+
+
+def test_football_schedule_round_trips_and_is_found_by_the_worker_lookup():
+    client, db = _client()
+    response = client.post(
+        "/story-intelligence/auto-publish/schedules",
+        json={"enabled": True, "channel_id": "@tin360tt", "source": "football", "items": []},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["source"] == "football" and body["items"] == []
+    from repositories import AutoPublishScheduleRepository
+
+    found = AutoPublishScheduleRepository(db).football_schedule()
+    assert found["schedule_id"] == body["schedule_id"] and found["channel_id"] == "@tin360tt"
+
+
+def test_schedules_default_to_the_news_source():
+    client, _db = _client()
+    response = client.post(
+        "/story-intelligence/auto-publish/schedules",
+        json={"enabled": True, "channel_id": "@c", "items": []},
+    )
+    assert response.json()["source"] == "news"
+
+
+def test_football_schedule_rejects_items_and_needs_a_channel():
+    client, _db = _client()
+    base = {"enabled": True, "source": "football"}
+    with_items = client.post(
+        "/story-intelligence/auto-publish/schedules",
+        json={**base, "channel_id": "@c", "items": [{"time": "08:00"}]},
+    )
+    no_channel = client.post(
+        "/story-intelligence/auto-publish/schedules", json={**base, "items": []}
+    )
+    assert with_items.status_code == 422 and no_channel.status_code == 422

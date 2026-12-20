@@ -191,6 +191,24 @@ def test_cluster_detail_includes_fact_sheet_and_video_job():
     assert body["video_job"]["status"] == "DRAFT"
 
 
+def test_gov_cluster_detail_lists_the_articles_of_its_member_clusters():
+    db, pipeline, result = _seeded_pipeline()
+    client, _ = build_test_client(db, pipeline)
+    member_id = result["cluster_id"]
+    db.story_clusters.insert_one(
+        {"cluster_id": "gov-1", "canonical_title": "Văn bản", "origin": "gov", "is_group": True,
+         "member_cluster_ids": [member_id], "status": "developing", "article_count": 1}
+    )
+
+    body = client.get("/story-intelligence/clusters/gov-1/detail").json()
+
+    # the gov cluster owns no articles; they come from the member cluster and are tagged with it
+    assert body["memberships"], "member cluster articles must be listed"
+    assert all(m["via_cluster_id"] == member_id for m in body["memberships"])
+    own = client.get(f"/story-intelligence/clusters/{member_id}/detail").json()
+    assert all("via_cluster_id" not in m for m in own["memberships"])
+
+
 def test_cluster_detail_404_for_missing_cluster():
     db, pipeline, _ = _seeded_pipeline()
     client, _ = build_test_client(db, pipeline)

@@ -11,11 +11,11 @@ the matching heuristic can never accidentally change what a merge produces,
 and vice versa.
 """
 
-import re
-import unicodedata
 import uuid
 from collections import Counter
 from datetime import datetime, timezone
+
+from .matching_utils import text_tokens
 
 # Same near-duplicate heuristic as script_planner.py's _distinct_timeline
 # and fact_sheet_service.py's _build_timeline -- token-overlap on
@@ -27,13 +27,7 @@ from datetime import datetime, timezone
 _NEAR_DUPLICATE_THRESHOLD = 0.65
 
 
-def _normalized_tokens(text: str) -> set[str]:
-    normalized = "".join(
-        ch
-        for ch in unicodedata.normalize("NFD", (text or "").casefold())
-        if unicodedata.category(ch) != "Mn"
-    ).replace("đ", "d")
-    return set(re.findall(r"[a-z0-9]+", normalized))
+_normalized_tokens = text_tokens
 
 
 def _dedupe_by_sentence(items: list[dict], text_field: str) -> list[dict]:

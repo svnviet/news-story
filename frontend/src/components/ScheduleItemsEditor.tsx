@@ -1,4 +1,6 @@
-import type { AvailableTemplate, ScheduleItemConfig } from '../types'
+import { useEffect, useState } from 'react'
+import { listClusterCategories } from '../api'
+import type { AvailableTemplate, ClusterCategory, ScheduleItemConfig } from '../types'
 import { isValidTime } from '../pages/autoPublishShared'
 
 const emptyItem = (): ScheduleItemConfig => ({
@@ -8,6 +10,7 @@ const emptyItem = (): ScheduleItemConfig => ({
   min_articles: 4,
   min_images: 4,
   category_id: null,
+  cluster_category_id: null,
 })
 
 export default function ScheduleItemsEditor({
@@ -21,6 +24,11 @@ export default function ScheduleItemsEditor({
   categories: string[]
   onChange: (items: ScheduleItemConfig[]) => void
 }) {
+  const [clusterCategories, setClusterCategories] = useState<ClusterCategory[]>([])
+  useEffect(() => {
+    listClusterCategories().then(setClusterCategories).catch(() => setClusterCategories([]))
+  }, [])
+
   function update(index: number, changes: Partial<ScheduleItemConfig>) {
     onChange(items.map((item, current) => current === index ? { ...item, ...changes } : item))
   }
@@ -53,6 +61,15 @@ export default function ScheduleItemsEditor({
           >
             <option value="">Mọi category</option>
             {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+          </select>
+          <select
+            title="Cluster category -- chỉ chọn cluster đã gán vào mục biên tập này (vd Chính sách), độc lập với Category"
+            value={item.cluster_category_id ?? ''}
+            onChange={(e) => update(index, { cluster_category_id: e.target.value || null })}
+            className="min-w-[7rem] flex-1 rounded border border-gray-300 px-1.5 py-1 text-xs"
+          >
+            <option value="">Mọi cluster</option>
+            {clusterCategories.map((category) => <option key={category.category_id} value={category.category_id}>{category.name}</option>)}
           </select>
           <input
             type="number"

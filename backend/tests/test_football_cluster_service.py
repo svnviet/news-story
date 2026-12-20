@@ -79,3 +79,43 @@ def test_list_teams_only_visible_teams():
 
     out = FootballClusterService(Fake(), visible_teams=["team:man_utd"]).list_teams()
     assert [t["team_id"] for t in out["teams"]] == ["team:man_utd"] and out["total"] == 1
+
+
+def test_cluster_videos_passes_items_and_total():
+    class Fake:
+        def cluster_content_items(self, cid):
+            return {"total": 2, "items": [{"id": "a", "position": 1}, {"id": "b", "position": 2}]}
+
+    out = FootballClusterService(Fake()).cluster_videos("c1")
+    assert out["total"] == 2 and [i["id"] for i in out["items"]] == ["a", "b"]
+
+
+def test_cluster_videos_attaches_finished_video_and_publication_by_item_id():
+    class Fake:
+        def cluster_content_items(self, cid):
+            return {"total": 2, "items": [{"id": "i1"}, {"id": "i2"}]}
+
+        def list_videos(self, **kw):
+            return {"total": 1, "items": [{"video_project_id": "v1", "item_id": "i1", "completed_at": "t"}]}
+
+    class Pubs:
+        def get(self, vid):
+            return {"status": "published", "public_url": "https://youtu.be/x"}
+
+    out = FootballClusterService(Fake(), publications=Pubs()).cluster_videos("c1")
+    first, second = out["items"]
+    assert first["video"]["file_path"] == "/story-intelligence/football/videos/v1/file"
+    assert first["video"]["publication"]["youtube_url"] == "https://youtu.be/x"
+    assert "video" not in second
+
+
+def test_cluster_videos_still_lists_items_when_video_lookup_fails():
+    class Fake:
+        def cluster_content_items(self, cid):
+            return {"total": 1, "items": [{"id": "i1"}]}
+
+        def list_videos(self, **kw):
+            raise RuntimeError("sports down")
+
+    out = FootballClusterService(Fake()).cluster_videos("c1")
+    assert out["total"] == 1 and "video" not in out["items"][0]

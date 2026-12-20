@@ -22,6 +22,8 @@ const SLOT_STATUS_TONE: Record<AutoPublishSlotStatus, 'green' | 'amber' | 'red' 
 // schedule-scoped.
 const HISTORY_DAYS = 14
 
+const FOOTBALL_NOTE = 'Video bóng đá do news-nlp-sports làm xong sẽ được đăng lên kênh này vào đúng giờ dịch vụ đó hẹn cho từng video (publish_at). Không cần thêm item/giờ.'
+
 // Slots "Chạy ngay" can still pull forward -- mirrors
 // AutoPublishSlotRepository.request_run_now (today's only; the server
 // enforces that, this just hides the button where it can't apply).
@@ -135,6 +137,21 @@ export default function AutoPublishScheduleDetail() {
           </label>
 
           <label className="mt-3 block text-xs text-gray-500">
+            Nguồn video
+            <select
+              value={form.source ?? 'news'}
+              onChange={(e) => {
+                const source = e.target.value as ScheduleConfig['source']
+                setForm(source === 'football' ? { ...form, source, platform: 'youtube', items: [] } : { ...form, source })
+              }}
+              className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm"
+            >
+              <option value="news">Tin tức — tạo video theo giờ của từng item</option>
+              <option value="football">Bóng đá — đăng video của news-nlp-sports theo giờ hẹn</option>
+            </select>
+          </label>
+
+          <label className="mt-3 block text-xs text-gray-500">
             Nền tảng upload
             <select value={form.platform} onChange={(e) => setForm({ ...form, platform: e.target.value })} className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm">
               <option value="youtube">YouTube</option>
@@ -164,10 +181,14 @@ export default function AutoPublishScheduleDetail() {
             )}
           </label>
 
-          <div className="mt-4">
-            <p className="mb-2 text-xs font-semibold text-gray-700">Schedule items</p>
-            <ScheduleItemsEditor items={form.items} templates={templates} categories={categories} onChange={(items) => setForm({ ...form, items })} />
-          </div>
+          {form.source === 'football' ? (
+            <p className="mt-4 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-800">{FOOTBALL_NOTE}</p>
+          ) : (
+            <div className="mt-4">
+              <p className="mb-2 text-xs font-semibold text-gray-700">Schedule items</p>
+              <ScheduleItemsEditor items={form.items} templates={templates} categories={categories} onChange={(items) => setForm({ ...form, items })} />
+            </div>
+          )}
 
           <div className="mt-4 flex items-center gap-2">
             <button

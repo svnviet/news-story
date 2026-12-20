@@ -56,6 +56,9 @@ export interface Membership {
   published_at?: string | null
   similarity_score: number | null
   assignment_status: string
+  // Set on a gov/group cluster's articles: the member cluster they belong to.
+  via_cluster_id?: string
+  via_cluster_title?: string | null
 }
 
 export interface LegacyFact {
@@ -569,12 +572,24 @@ export interface CategoryClusterRow {
   package: ClusterPackage
   gov_document_numbers: string[]
   member_count: number
+  // The news clusters attached to a gov cluster, biggest coverage first.
+  related: RelatedCluster[]
+  // false = a gov cluster without enough on-topic facts: kept, not offered to auto-publish
+  video_ready?: boolean | null
+  video_blocker?: string | null
+}
+
+export interface RelatedCluster {
+  cluster_id: string
+  canonical_title: string | null
+  article_count: number
+  source_count: number
+  last_activity_at: string | null
 }
 
 // Where a cluster in an editorial category comes from: gov = rooted in a
-// government document (news only attached), group = older news group per
-// document, rss = one news cluster filed by topic, manual = assigned by hand.
-export type ClusterPackage = 'gov' | 'group' | 'rss' | 'football' | 'manual'
+// government document (related news attached as members).
+export type ClusterPackage = 'gov' | 'football' | 'other'
 
 export interface CategoryClustersResponse {
   category: { category_id: string; name: string }
@@ -644,6 +659,9 @@ export interface ScheduleConfig {
   platform: string
   // A channel belongs to exactly one schedule aggregate; items cannot override it.
   channel_id: string | null
+  // "news": items run at their clock times. "football": videos finished by
+  // news-nlp-sports go out at the time that service sets; no items.
+  source: 'news' | 'football'
   items: ScheduleItemConfig[]
 }
 
@@ -789,6 +807,7 @@ export interface SystemStats {
 export interface TrafficStats {
   generated_at: string
   days: number
+  all_time?: boolean
   visitors: { human: number; unengaged: number; bot: number; total: number }
   human_pageviews: number
   avg_active_seconds: number
@@ -922,4 +941,35 @@ export interface FootballTeamsResponse {
   cluster_version: string | null
   teams: FootballTeam[]
   total: number
+}
+
+export type FootballUploadStatus = 'uploaded' | 'uploading' | 'failed' | 'due' | 'scheduled' | 'expired'
+
+export interface FootballVideoRow {
+  video_project_id: string
+  cluster_id: string | null
+  content_type: string | null
+  title: string
+  match: string
+  kickoff_utc: string | null
+  completed_at: string | null
+  upload_status: FootballUploadStatus
+  publish_at: string | null
+  publish_expires_at: string | null
+  // When it goes out (scheduled / due) or when it went out (uploaded).
+  expected_upload_at: string | null
+  youtube_url: string | null
+  last_error: string | null
+  file_path: string
+}
+
+export interface FootballVideosResponse {
+  videos: FootballVideoRow[]
+  page: number
+  total: number
+  total_pages: number
+  counts: Partial<Record<FootballUploadStatus, number>>
+  next_upload_at: string | null
+  upload_enabled: boolean
+  channel_id: string | null
 }

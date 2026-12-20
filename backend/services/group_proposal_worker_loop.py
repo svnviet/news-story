@@ -20,6 +20,7 @@ async def run_group_proposal_worker_forever(pipeline, interval_seconds):
         pipeline.video_jobs,
         followup_matcher=pipeline.followup_matcher,
         topic_grouping=pipeline.topic_grouping,
+        legal_case_worker=pipeline.legal_case_worker,
     )
     while True:
         try:

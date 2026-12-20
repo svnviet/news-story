@@ -4,7 +4,7 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 from domain.source_item import SourceItem
-from pipeline.images import ClusterImageCollector
+from pipeline.images import ClusterImageCollector, ImageProbe
 from pipeline.preprocessing import VietnameseKeywordExtractor, VietnameseNormalizer
 from pipeline.trending.google_trend_matcher import GoogleTrendMatcher
 from pipeline.trending.trend_calculator import TrendCalculator
@@ -13,6 +13,8 @@ from repositories import ClusterImageRepository
 from services.content_intelligence import ContentTypeDetector, SyndicationDetector
 from services.snapshot_service import SnapshotService
 from settings.config import (
+    IMAGE_PROBE_ENABLED,
+    IMAGE_PROBE_WORKERS,
     AUTO_MERGE_THRESHOLD,
     CLUSTER_COHESION_THRESHOLD,
     CLUSTER_INACTIVITY_HOURS,
@@ -24,6 +26,7 @@ from settings.config import (
     CLUSTER_SIZE_RAMP_MAX,
     CLUSTER_SIZE_RAMP_START_COUNT,
     CLUSTER_SIZE_RAMP_STEP,
+    NEAR_DUPLICATE_TITLE,
     REVIEW_THRESHOLD,
 )
 from settings.exceptions import ClusterNotFound, SourceItemNotFound
@@ -64,7 +67,13 @@ class ClusterService:
             clusters, memberships, TrendCalculator()
         )
         self.google_trends = GoogleTrendMatcher(db)
-        self.images = images or ClusterImageCollector(db, ClusterImageRepository(db))
+        self.images = images or ClusterImageCollector(
+            db,
+            ClusterImageRepository(db),
+            probe=ImageProbe(max_workers=IMAGE_PROBE_WORKERS)
+            if IMAGE_PROBE_ENABLED
+            else None,
+        )
         # Optional: when set, manual add/remove membership actions log a
         # labeled pair per remaining cluster member to a separate ML-training
         # database (repositories/clustering_feedback_repository.py). None by
@@ -99,6 +108,9 @@ class ClusterService:
             raise SourceItemNotFound(str(source_item_id))
         item = self.enrich(raw)
 
+        # No review queue: a match short of the merge bar (or without enough
+        # evidence) simply starts its own cluster. Nothing is flagged; the
+        # rematch layer (rematch.py) can merge it later with better candidates.
         # Clustering is organic-similarity-only (title/entity/time/content,
         # see find_matching_cluster/similarity_calculator.py) -- a shared
         # trending search keyword is popularity, not evidence two articles
@@ -123,16 +135,6 @@ class ClusterService:
                 match["cluster_id"], item, match["score"], "automatic", match
             )
             action, cluster_id = "joined", match["cluster_id"]
-        elif match and match["score"] >= REVIEW_THRESHOLD:
-            cluster = self.create_cluster(item, assignment_status="review_required")
-            action, cluster_id = "review_required", cluster["cluster_id"]
-            self.clusters.update(
-                cluster_id,
-                {
-                    "clustering.review_required": True,
-                    "clustering.review_candidate": match,
-                },
-            )
         else:
             cluster = self.create_cluster(item)
             action, cluster_id = "created", cluster["cluster_id"]
@@ -149,12 +151,18 @@ class ClusterService:
             "idempotent": False,
         }
 
-    def find_matching_cluster(self, item: SourceItem, cluster_id=None):
+    def find_matching_cluster(
+        self,
+        item: SourceItem,
+        cluster_id=None,
+        exclude_cluster_ids=(),
+        include_later=False,
+    ):
         best = None
         candidates = (
             [self.clusters.get(cluster_id)]
             if cluster_id
-            else self.candidates.find(item)
+            else self.candidates.find(item, exclude_cluster_ids, include_later)
         )
         for cluster in (candidate for candidate in candidates if candidate):
             members = self.memberships.list_for_cluster(
@@ -176,6 +184,13 @@ class ClusterService:
                 )
             if not results:
                 continue
+            # Other-category clusters come from the keyword index and are only
+            # trusted for a near-identical headline (publishers label the same
+            # article with different categories).
+            if cluster.get("_cross_category") and max(
+                r["title_tfidf_similarity"] for r in results
+            ) < NEAR_DUPLICATE_TITLE:
+                continue
             scores = [result["score"] for result in results]
             representative = next(
                 (result for result in results if result["is_representative"]),
@@ -190,11 +205,19 @@ class ClusterService:
             )
             # A multi-member cluster requires support from more than one core
             # member. This prevents A~B~C chains where A and C are unrelated.
+            # Exception: one eligible near-identical headline is direct
+            # evidence on its own (the same article re-published).
+            near_duplicate = any(
+                r["title_tfidf_similarity"] >= NEAR_DUPLICATE_TITLE for r in eligible
+            )
             cohesion_passed = (
                 bool(eligible)
                 if len(results) == 1
-                else len(eligible) >= 2
-                and sum(scores) / len(scores) >= REVIEW_THRESHOLD
+                else (
+                    len(eligible) >= 2
+                    and sum(scores) / len(scores) >= REVIEW_THRESHOLD
+                )
+                or near_duplicate
             )
             candidate = {
                 "cluster_id": cluster["cluster_id"],
@@ -210,6 +233,7 @@ class ClusterService:
                     "maximum_similarity": round(max(scores), 4),
                 },
                 "member_comparisons": results,
+                "cross_category": bool(cluster.get("_cross_category")),
                 "reason_codes": sorted(
                     {code for result in eligible for code in result["reason_codes"]}
                 ),

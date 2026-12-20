@@ -438,3 +438,15 @@ def test_skips_cluster_without_a_usable_fact_core():
     _images(db, "story", 6)
     db.story_clusters.update_one({"cluster_id": "roundup"}, {"$set": {"clustering.fact_core_ok": False}})
     assert find_eligible_cluster(db, min_articles=4, min_images=4, excluded_cluster_ids=set()) == "story"
+
+
+def test_skips_a_gov_cluster_flagged_not_video_ready():
+    db = _db()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    _cluster(db, "gov-thin", article_count=6, last_activity_at=now)
+    _cluster(db, "gov-full", article_count=6, last_activity_at=now)
+    db.story_clusters.update_one({"cluster_id": "gov-thin"}, {"$set": {"origin": "gov", "video_ready": False}})
+    db.story_clusters.update_one({"cluster_id": "gov-full"}, {"$set": {"origin": "gov", "video_ready": True}})
+    assert find_eligible_cluster(db, min_articles=1, min_images=1, excluded_cluster_ids=set()) == "gov-full"
+    db.story_clusters.update_one({"cluster_id": "gov-full"}, {"$set": {"video_ready": False}})
+    assert find_eligible_cluster(db, min_articles=1, min_images=1, excluded_cluster_ids=set()) is None
