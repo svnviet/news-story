@@ -253,3 +253,13 @@ LEGAL_CASE_MIN_OVERLAP = _int_env("SI_LEGAL_CASE_MIN_OVERLAP", 4)
 LEGAL_CASE_MAX_RELATED = _int_env("SI_LEGAL_CASE_MAX_RELATED", 40)
 LEGAL_CASE_MAX_SEEDS_PER_TICK = _int_env("SI_LEGAL_CASE_MAX_SEEDS_PER_TICK", 10)
 LEGAL_CASE_REBUILD_MIN_MINUTES = _int_env("SI_LEGAL_CASE_REBUILD_MIN_MINUTES", 60)
+
+# Rule-based merge of facts that share the same time mention AND the same topic
+# (pipeline/video/fact_time_merge.py) so a scene does not repeat the date.
+# "0"/"false" turns it off.
+FACT_TIME_MERGE = os.environ.get("SI_FACT_TIME_MERGE", "1").strip().lower() not in (
+    "0",
+    "false",
+    "no",
+    "off",
+)
