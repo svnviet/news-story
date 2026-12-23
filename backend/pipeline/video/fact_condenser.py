@@ -19,7 +19,7 @@ statement of the surviving fact keeps every number it had.
 import re
 from itertools import combinations
 
-from .fact_time_merge import merge_facts_by_time
+from .fact_dedupe import drop_subsumed_facts
 
 _DATE_SUFFIX = re.compile(r"\s*\(ngày\s+([^)]+)\)\s*$")
 _TOKEN = re.compile(r"\w+", re.UNICODE)
@@ -374,19 +374,17 @@ def _subset_summing_to(parts, key, target, info):
     return None
 
 
-def condense_facts(facts, metric_grouper=deterministic_metric_groups, time_merge=None):
+def condense_facts(facts, metric_grouper=deterministic_metric_groups, subsume=True):
     """Return (facts, merged_into). ``merged_into`` maps every removed
     fact_id to the surviving fact_id that now carries it.
 
-    ``time_merge`` (default: settings FACT_TIME_MERGE) also merges facts that
-    share the same time mention and topic (fact_time_merge.py)."""
+    ``subsume`` also drops a fact that a longer fact already says in full
+    (fact_dedupe.py). It never rewrites a surviving statement."""
     facts = [dict(fact, source_ids=list(fact["source_ids"])) for fact in facts]
     merged_into = {}
     facts = _condense_timeline(facts, merged_into)
     if metric_grouper is not None and len(facts) > 1:
         facts = _apply_metric_groups(facts, metric_grouper(facts), merged_into)
-    if time_merge is None:
-        from settings.config import FACT_TIME_MERGE as time_merge
-    if time_merge and len(facts) > 1:
-        facts = merge_facts_by_time(facts, merged_into, _absorb)
+    if subsume and len(facts) > 1:
+        facts = drop_subsumed_facts(facts, merged_into, _absorb)
     return facts, merged_into
