@@ -3,13 +3,33 @@ import re
 from dataclasses import replace
 
 from domain.evidence import EntityMention, EvidenceUnit, RoleMention
-from settings.constants import PERSON_NER_BLOCKLIST, VN_STOPWORDS
+from pipeline.preprocessing.institution_names import (
+    alternatives,
+    is_institution_after_title,
+)
+from settings.constants import (
+    ADMIN_UNIT_PREFIXES,
+    PERSON_NER_BLOCKLIST,
+    PERSON_OFFICE_TITLES,
+    VN_PROVINCES,
+    VN_STOPWORDS,
+)
 
+from settings.entity_lexicon import NAME_COMPOUNDS, NOT_BODY_NAMES
+
+from .ner_evidence import (
+    is_part_of_a_name,
+    is_person_typed_as_place,
+    supports_location,
+    supports_organization,
+    supports_person,
+)
+from .phrases import PHRASE_SOURCE, PhraseProvider
 from .providers import DictionaryProvider, NerProvider, PatternProvider
 from .resolver import EntityTypeResolver
 from .semantics import EntitySemanticResolver
 
-PIPELINE_VERSION = "entity-extractor-2.9"
+PIPELINE_VERSION = "entity-extractor-3.0"
 
 # See _validate: an uncorroborated NER-only mention longer than this is almost
 # always a mistagged clause, not a real entity name, on short headline text.
@@ -31,6 +51,17 @@ _NER_LOCATION_FALSE_POSITIVE = re.compile(
 )
 
 
+_OFFICE_TITLE_START = re.compile(rf"(?:{alternatives(PERSON_OFFICE_TITLES)})(?!\w)")
+_ADMIN_UNIT_START = re.compile(rf"(?:{alternatives(ADMIN_UNIT_PREFIXES)})\s+(?=\w)")
+# "SN" (sinh năm) next to a birth year is a label, never an entity or a name part.
+_BIRTH_LABEL_ONLY = re.compile(r"\W*SN(?:\W|\d)*$")
+_BIRTH_LABEL_TAIL = re.compile(r"\W{1,5}SN$")
+_LEADING_PUNCTUATION = re.compile(r"[^\w]+")
+# UBND, NĐ-CP, ADN: an unaccented acronym, not a name. Dotted initials (N.V.T)
+# and single letters stay: that is how minors and victims are anonymised.
+_ACRONYM = re.compile(r"[A-ZĐ]{2,6}(?:-[A-ZĐ]{2,6})?$")
+
+
 class EntityPipeline:
     """EvidenceUnit -> [candidate providers] -> boundary/type resolution ->
     mention validator -> EntityMention list. This is layers A-G of the design
@@ -46,7 +77,12 @@ class EntityPipeline:
         self.providers = (
             providers
             if providers is not None
-            else [DictionaryProvider(), PatternProvider(), NerProvider()]
+            else [
+                DictionaryProvider(),
+                PatternProvider(),
+                PhraseProvider(),
+                NerProvider(),
+            ]
         )
         self.resolver = resolver or EntityTypeResolver()
         self.semantic_resolver = semantic_resolver or EntitySemanticResolver()
@@ -90,9 +126,22 @@ class EntityPipeline:
                 continue
             start, end = candidate.start, candidate.end
             if candidate.source == "ner":
+                leading = _LEADING_PUNCTUATION.match(text[start:end])
+                if leading:
+                    start += leading.end()
                 leading_connector = re.match(r"(?:và|của|về)\s+", text[start:end], re.I)
                 if leading_connector:
                     start += leading_connector.end()
+                if _BIRTH_LABEL_ONLY.match(text[start:end]):
+                    continue
+                # "Chủ tịch HĐQT", "Chánh án TAND" tagged as a place.
+                if candidate.entity_type == "LOCATION" and _OFFICE_TITLE_START.match(
+                    text[start:end]
+                ):
+                    continue
+                birth_label = _BIRTH_LABEL_TAIL.search(text[start:end])
+                if birth_label:
+                    end = start + birth_label.start()
             while end > start and (
                 text[end - 1].isspace() or re.match(r"[,.;:!?]", text[end - 1])
             ):
@@ -110,8 +159,57 @@ class EntityPipeline:
                     end = start + clause_tail.start()
             if end <= start:
                 continue
-            clean.append(replace(candidate, text=text[start:end], start=start, end=end))
+            candidate = replace(candidate, text=text[start:end], start=start, end=end)
+            # "Trường Sa", "Hội An": places, whatever the pattern "Trường ..." says.
+            if candidate.entity_type == "ORGANIZATION" and (
+                candidate.text.startswith(NOT_BODY_NAMES)
+                # "cán |bộ Công an phường": read from the middle of a word
+                or candidate.text.startswith("bộ ")
+            ):
+                continue
+            # "Mỹ Tâm", "xã Đức Minh": dropped before it can beat the full name.
+            if candidate.entity_type == "LOCATION" and is_part_of_a_name(text, start, end):
+                continue
+            if candidate.entity_type == "PERSON":
+                candidate = EntityPipeline._screen_person(text, candidate)
+                if candidate is None:
+                    continue
+            clean.append(candidate)
         return clean
+
+    @staticmethod
+    def _screen_person(text, candidate):
+        """Drop or retype a PERSON candidate that is really something else.
+        Runs before overlap resolution, so the real entity at that place
+        ("Công ty Hưng Thịnh") is no longer beaten by the false person."""
+        if candidate.source == PHRASE_SOURCE:
+            return candidate
+        if is_institution_after_title(text, candidate.start):
+            return None
+        # "Bộ trưởng Chiến tranh": the first syllable of an ordinary word.
+        if candidate.source == "person_pattern" and candidate.role_span[0] not in (
+            "Ông", "Bà", "Anh", "Chị", "Bác"
+        ):
+            following = re.match(r" ([^\W\d_]+)", text[candidate.end : candidate.end + 12])
+            last = candidate.text.split()[-1]
+            if following and following.group(1) in NAME_COMPOUNDS.get(last, "").split():
+                return None
+        if text[max(0, candidate.start - 3) : candidate.end] == "Bà Rịa":
+            return None
+        # "Phó Chủ tịch Thanh Hóa": the place governed, not the governor.
+        if (
+            candidate.source == "person_pattern"
+            and candidate.text in VN_PROVINCES
+            and candidate.text != "Hồ Chí Minh"
+        ):
+            return None
+        if candidate.source == "ner":
+            if _ADMIN_UNIT_START.match(candidate.text):
+                return replace(candidate, entity_type="LOCATION")
+            # In an all-capitals headline every word looks like an acronym.
+            if _ACRONYM.match(candidate.text) and text != text.upper():
+                return None
+        return candidate
 
     # -- layer E/F: boundary + type resolution -----------------------------
 
@@ -147,18 +245,23 @@ class EntityPipeline:
         # candidate over the same starting text) is a boundary disagreement
         # about the same entity, not two entities -- resolved by score/span
         # in the caller instead of being kept as nested.
-        if (
-            cls._contains(a, b)
-            and a["entity_type"] == "ORGANIZATION"
-            and b["entity_type"] == "LOCATION"
-        ):
-            return True
-        if (
-            cls._contains(b, a)
-            and b["entity_type"] == "ORGANIZATION"
-            and a["entity_type"] == "LOCATION"
-        ):
-            return True
+        # An office phrase ("Chủ tịch UBND TPHCM") is the same relation: a
+        # person named through the body and the place inside the phrase.
+        for outer, inner in ((a, b), (b, a)):
+            if not cls._contains(outer, inner):
+                continue
+            if (
+                outer["entity_type"] == "ORGANIZATION"
+                and inner["entity_type"] == "LOCATION"
+            ):
+                return True
+            if (
+                outer["entity_type"] == "PERSON"
+                and PHRASE_SOURCE in outer["sources"]
+                and inner["entity_type"] in ("LOCATION", "ORGANIZATION")
+                and not outer["role_span"]
+            ):
+                return True
         return False
 
     def _resolve_overlaps(self, units: list[dict]) -> list[dict]:
@@ -201,9 +304,15 @@ class EntityPipeline:
 
     @staticmethod
     def _link_nesting(units: list[dict]) -> None:
+        roles = [unit["role_span"] for unit in units if unit["role_span"]]
         for inner in units:
             if inner["entity_type"] != "LOCATION":
                 continue
+            # "Chủ tịch Hà Nội Vũ Đại Thắng": the city belongs to the title.
+            if any(start <= inner["start"] and inner["end"] <= end for _, start, end in roles):
+                inner["semantic_scope"] = "embedded_in_role"
+                inner["eligible_for_cluster_location"] = False
+                inner["eligible_for_event_location"] = False
             container = min(
                 (
                     outer
@@ -217,7 +326,11 @@ class EntityPipeline:
             )
             if container is not None:
                 inner["nested_within"] = container
-                inner["semantic_scope"] = "embedded_in_organization"
+                inner["semantic_scope"] = (
+                    "embedded_in_office"
+                    if container["entity_type"] == "PERSON"
+                    else "embedded_in_organization"
+                )
                 inner["eligible_for_cluster_location"] = False
                 inner["eligible_for_event_location"] = False
 
@@ -254,8 +367,16 @@ class EntityPipeline:
                 and text in PERSON_NER_BLOCKLIST
             ):
                 continue
-            if unit["entity_type"] == "LOCATION" and text in {"pháp", "lao"}:
+            # Gazetteer aliases match any case: "can" (bị can), "nam", "mỹ".
+            if unit["entity_type"] == "LOCATION" and text == text.lower():
                 continue
+            if (
+                unit["entity_type"] == "LOCATION"
+                and unit["sources"] == ["ner"]
+                and is_person_typed_as_place(evidence.text, unit["start"], unit["end"])
+            ):
+                unit["entity_type"] = "PERSON"
+            unit["validation_status"] = self._validation_status(evidence.text, unit)
             valid.append(unit)
         valid_spans = {(u["start"], u["end"]) for u in valid}
         for unit in valid:
@@ -270,6 +391,22 @@ class EntityPipeline:
                     unit["eligible_for_cluster_location"] = True
                     unit["eligible_for_event_location"] = True
         return valid
+
+    @staticmethod
+    def _validation_status(text: str, unit: dict) -> str:
+        """`unverified` when only the NER model proposes the mention and
+        nothing in the sentence supports it (see ner_evidence.py)."""
+        span = (text, unit["start"], unit["end"])
+        if unit["entity_type"] == "ORGANIZATION" and PHRASE_SOURCE not in unit["sources"]:
+            backed = unit["sources"] != ["ner"] and supports_organization(*span)
+            return "valid" if backed else "unverified"
+        if unit["sources"] != ["ner"]:
+            return "valid"
+        supported = {
+            "PERSON": supports_person,
+            "LOCATION": supports_location,
+        }.get(unit["entity_type"])
+        return "valid" if supported and supported(*span) else "unverified"
 
     # -- assembly -------------------------------------------------------
 
@@ -320,7 +457,7 @@ class EntityPipeline:
                     eligible_for_cluster_location=unit["eligible_for_cluster_location"],
                     eligible_for_event_location=unit["eligible_for_event_location"],
                     type_status=unit["type_status"],
-                    validation_status="valid",
+                    validation_status=unit["validation_status"],
                     entity_id=None,
                     link_status="unresolved",
                     extractor_version=PIPELINE_VERSION,

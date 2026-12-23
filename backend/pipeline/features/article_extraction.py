@@ -156,7 +156,6 @@ class ArticleExtractionService:
             "entities": entities,
             "evidence_units": [unit.model_dump() for unit in evidence_units],
             "entity_mentions": entity_mentions,
-            "entity_mentions_v2": entity_mentions,
             "products": products,
             "events": [event] if event else [],
             "main_action": event.get("action") if event else None,

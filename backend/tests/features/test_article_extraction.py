@@ -100,7 +100,7 @@ def test_extraction_includes_offset_addressable_evidence_units():
     assert result["keywords"]
 
 
-def test_extraction_includes_entity_mentions_v2_without_touching_legacy_entities():
+def test_extraction_includes_entity_mentions_without_touching_legacy_entities():
     db = mongomock.MongoClient().db
     service = ArticleExtractionService(db)
     item = {
@@ -109,8 +109,9 @@ def test_extraction_includes_entity_mentions_v2_without_touching_legacy_entities
         "summary_raw": "",
     }
     result = service.extract_item(item, persist=False)
-    assert result["entity_mentions_v2"]
-    for mention in result["entity_mentions_v2"]:
+    assert result["entity_mentions"]
+    assert "entity_mentions_v2" not in result  # was an exact copy
+    for mention in result["entity_mentions"]:
         evidence = next(
             u
             for u in result["evidence_units"]

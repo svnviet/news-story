@@ -170,6 +170,8 @@ class CurationService:
                 "event_time": f.get("event_time"),
                 "priority": (f.get("priority") or {}).get("level"),
                 "independent_source_count": f.get("independent_source_count"),
+                # Absent on sheets built before facts carried entities.
+                "entities": f.get("entities") or [],
             }
             for f in _sheet_facts(sheet)
         ]

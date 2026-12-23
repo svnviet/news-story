@@ -36,17 +36,14 @@ def test_role_is_kept_separate_from_person_name():
 
 
 def test_organization_bridges_va_connector_between_capitalized_fragments():
-    # "và" only bridges two *capitalized* org fragments -- it does not solve
-    # compound names with unlisted lowercase interior syllables (documented
-    # limitation in PatternProvider's docstring).
+    # Two bodies joined by "và" are two entities, each read in full
+    # (pipeline/entity/phrases.py); the pattern alone gave "Bộ Tài chính và Ngân".
     evidence = _evidence(
         "Bộ Tài chính và Ngân hàng Nhà nước công bố báo cáo hợp tác mới"
     )
     mentions = EntityPipeline().extract(evidence)
-    org = next((m for m in mentions if m.entity_type == "ORGANIZATION"), None)
-    assert org is not None
-    assert org.text == "Bộ Tài chính và Ngân"
-    assert "hàng" not in org.text
+    orgs = [m.text for m in mentions if m.entity_type == "ORGANIZATION"]
+    assert orgs == ["Bộ Tài chính", "Ngân hàng Nhà nước"]
 
 
 def test_government_body_boundary_keeps_lowercase_ngoai_giao_suffix():

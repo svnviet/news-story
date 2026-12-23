@@ -133,7 +133,183 @@ PERSON_NAME_TRAILING_PHRASES = (
 # alone. Only applied to NER-only candidates (candidate_sources == ["ner"]); a mention
 # corroborated by the dictionary or pattern provider is never blocked by this list. Add new
 # false positives here as they turn up.
-PERSON_NER_BLOCKLIST = ("Đoàn", "TTXVN", "Báo Nhân Dân")
+PERSON_NER_BLOCKLIST = (
+    "Đoàn",
+    "TTXVN",
+    "Báo Nhân Dân",
+    # Caption/boilerplate words and common nouns tagged PERSON on real articles.
+    "Clip",
+    "Your",
+    "Lệnh",
+    "Tòa",
+    "Tết",
+    "Tổ",
+)
+
+# Titles held *in an institution*: the capitalised word after one of these is
+# often the institution, not a person ("Giám đốc Công ty ...", "Bí thư Tỉnh ủy
+# ..."). Personal titles (Ông, Bà, Đại tá, Luật sư ...) are left out on purpose:
+# after them the next word is a name, even "Ông Công".
+PERSON_OFFICE_TITLES = (
+    "Chủ tịch",
+    "Bộ trưởng",
+    "Thứ trưởng",
+    "Giám đốc",
+    "Chủ nhiệm",
+    "Bí thư",
+    "Trưởng Ban",
+    "Chánh án",
+    "Viện trưởng",
+    "Thủ tướng",
+    "Đại sứ",
+)
+
+# First words of an institution, only consulted right after an office title.
+INSTITUTION_HEADS = (
+    "Công ty",
+    "Công an",
+    "Tổng công ty",
+    "Tổng cục",
+    "Tập đoàn",
+    "Ngân hàng",
+    "Bệnh viện",
+    "Học viện",
+    "Tỉnh ủy",
+    "Tỉnh uỷ",
+    "Thành ủy",
+    "Thành uỷ",
+    "Thành đoàn",
+    "Tỉnh đoàn",
+    "Huyện ủy",
+    "Quận ủy",
+    "Thị ủy",
+    "Đảng ủy",
+    "Đảng uỷ",
+    "Đảng bộ",
+    "Chi bộ",
+    "Chi cục",
+    "Chi nhánh",
+    "Thường trực",
+    "Hội đồng",
+    "Hiệp hội",
+    "Liên đoàn",
+    "Liên minh",
+    "Ủy ban",
+    "Uỷ ban",
+    "Trung tâm",
+    "Bảo tàng",
+    "Bảo hiểm",
+    "Nhà hát",
+    "Nhà máy",
+    "Nhà xuất bản",
+    "Vương quốc",
+    "Tòa án",
+    "Cơ quan",
+    "Câu lạc bộ",
+    "Văn phòng",
+    "Kho bạc",
+    "Quốc phòng",
+    "Quốc hội",
+    "Quốc gia",
+    "Chính phủ",
+    "Cộng hòa",
+    "Liên Hợp Quốc",
+    "Liên hợp quốc",
+    "Tổng Liên đoàn",
+    "Quân ủy",
+    "Quân uỷ",
+    "Quân khu",
+    "Tuyên giáo",
+    "Dân vận",
+    "Nội chính",
+    "Tổ chức",
+    "Duma Quốc gia",
+    "Đảng",
+    "Thương mại",
+    "Công Thương",
+    "Nội vụ",
+    "Nông nghiệp",
+    "Ngoại giao",
+    "Tài chính",
+    "Tư pháp",
+    "Xây dựng",
+    "Giáo dục",
+    "Khoa học",
+    "Trường Đại học",
+    "Trường Cao đẳng",
+    "Trường THPT",
+    "Trường THCS",
+    "Trường Tiểu học",
+    "Trường Mầm non",
+    "Khối Công nghệ",
+    "Đoàn xã",
+    "Đoàn phường",
+    "Đoàn trường",
+    "Đoàn Thanh niên",
+    "Đoàn Trường",
+    "Chính hiệp",
+    "Thượng viện",
+    "Hạ viện",
+    "Công đoàn",
+    "LĐLĐ",
+    "Quốc vụ viện",
+    "Tình báo",
+    "An ninh",
+    "Môi trường",
+    "Văn hóa",
+    "Du lịch",
+    "Nghiên cứu",
+    "Phân tích",
+    "Chiến lược",
+    "Kinh doanh",
+    "Nhân sự",
+    "Kỹ thuật",
+    "Điều hành",
+    "Công nghệ",
+    "Y tế",
+    "UBND",
+    "HĐND",
+    "HĐQT",
+    "HĐTV",
+    "TAND",
+    "VKSND",
+    "UBKT",
+    "LĐBĐ",
+    "CLB",
+    "Sở",
+    "Bộ",
+    "Cục",
+    "Vụ",
+    "Viện",
+    "Hội",
+    "Ban",
+)
+
+# Common Vietnamese surnames: tells a full name ("Trương Tuấn") from a word
+# that merely precedes a given name ("Riêng Minh").
+VN_SURNAMES = frozenset(
+    "Nguyễn Trần Lê Phạm Hoàng Huỳnh Phan Vũ Võ Đặng Bùi Đỗ Hồ Ngô Dương Lý "
+    "Đào Đoàn Vương Trịnh Trương Đinh Lâm Phùng Mai Tô Hà Tạ Châu Lương Lưu "
+    "Thái Cao Hứa Chu Tống Quách Kiều Đậu Đàm La Nông Lò Lầu Sùng Giàng Vàng "
+    "Triệu Tráng Thào Hạng Vi Hầu Ma Bàn Cầm Lường Quàng Tòng Khúc Nghiêm "
+    "Doãn Thân Từ Viên Văn Bạch Cù Mạc Ninh Ông Phó Quản Tăng Thạch Thiều "
+    "Tôn Trà Trang Triều Ứng Uông Vưu Y Giả Danh Kim Sơn Lại Lục Mạch Phí "
+    "Âu Diệp Đồng Giang Hàn Hồng Khổng Khương Lã Lữ Nhâm Ngụy Nhan Ngọ Tiêu".split()
+)
+
+# "Phường Rạch Dừa": an administrative unit, whatever the NER model says.
+ADMIN_UNIT_PREFIXES = (
+    "Phường",
+    "Xã",
+    "Quận",
+    "Huyện",
+    "Thị trấn",
+    "Thị xã",
+    "Thành phố",
+    "Tỉnh",
+    "Thôn",
+    "Khu phố",
+)
 
 # Lowercase interior words allowed inside an organization span without breaking it, e.g.
 # "Bo Tai chinh va Ngan hang Nha nuoc" (see PatternProvider._organizations docstring for the

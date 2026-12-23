@@ -7,8 +7,9 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from .llm_fact_grounder import GroundedFact
+from .place_guard import places_conflict
 
-FACT_RESOLUTION_VERSION = "fact-resolution-v2"
+FACT_RESOLUTION_VERSION = "fact-resolution-v3"
 
 _DATE = re.compile(r"(?<!\d)(\d{1,2})[./-](\d{1,2})(?:[./-](\d{2,4}))?(?!\d)")
 _QUESTION_PREFIXES = (
@@ -155,9 +156,15 @@ class FactResolutionService:
             if len(tokens) >= _MIN_TOKENS_FOR_PARAPHRASE_MERGE:
                 for bucket in merged:
                     union = tokens | bucket["tokens"]
-                    if union and len(tokens & bucket["tokens"]) / len(
+                    if (
                         union
-                    ) >= _PARAPHRASE_JACCARD_THRESHOLD:
+                        and len(tokens & bucket["tokens"]) / len(union)
+                        >= _PARAPHRASE_JACCARD_THRESHOLD
+                        and not any(
+                            places_conflict(representative.sentence, member.sentence)
+                            for member in bucket["members"]
+                        )
+                    ):
                         target = bucket
                         break
             if target is None:

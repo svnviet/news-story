@@ -14,6 +14,7 @@ import unicodedata
 import uuid
 from datetime import datetime, timezone
 
+from pipeline.facts.place_guard import places_conflict
 from settings import Config
 
 from .duration_validator import ScriptDurationValidator
@@ -617,18 +618,26 @@ def _normalize_tokens(text):
     return set(re.findall(r"[a-z0-9]+", normalized))
 
 
+def _is_restatement(text, tokens, seen, threshold):
+    """`text` repeats one of `seen` ((tokens, text) pairs), and is not the same
+    sentence about another province."""
+    return any(
+        len(tokens & previous) / max(1, len(tokens | previous)) >= threshold
+        and not places_conflict(text, previous_text)
+        for previous, previous_text in seen
+    )
+
+
 def _distinct_timeline(events):
     """Collapse date variants that describe the same underlying claim."""
     kept, token_sets = [], []
     for event in events:
-        tokens = _normalize_tokens(event.get("description", ""))
-        if any(
-            len(tokens & previous) / max(1, len(tokens | previous)) >= 0.65
-            for previous in token_sets
-        ):
+        text = event.get("description", "")
+        tokens = _normalize_tokens(text)
+        if _is_restatement(text, tokens, token_sets, 0.65):
             continue
         kept.append(event)
-        token_sets.append(tokens)
+        token_sets.append((tokens, text))
     return kept
 
 
@@ -640,14 +649,12 @@ def _dedupe_similar_text(items, overlap_threshold=0.65):
     as answer depth or get narrated twice."""
     kept, token_sets = [], []
     for item in items:
-        tokens = _normalize_tokens(item.get("sentence_raw", ""))
-        if any(
-            len(tokens & previous) / max(1, len(tokens | previous)) >= overlap_threshold
-            for previous in token_sets
-        ):
+        text = item.get("sentence_raw", "")
+        tokens = _normalize_tokens(text)
+        if _is_restatement(text, tokens, token_sets, overlap_threshold):
             continue
         kept.append(item)
-        token_sets.append(tokens)
+        token_sets.append((tokens, text))
     return kept
 
 
@@ -672,17 +679,15 @@ def _dedupe_across_sections(*item_lists, overlap_threshold=0.65):
     for items in item_lists:
         kept = []
         for item in items:
-            tokens = _normalize_tokens(item.get("sentence_raw", ""))
-            if any(
-                len(tokens & previous) / max(1, len(tokens | previous)) >= overlap_threshold
-                for previous in seen_token_sets
-            ):
+            text = item.get("sentence_raw", "")
+            tokens = _normalize_tokens(text)
+            if _is_restatement(text, tokens, seen_token_sets, overlap_threshold):
                 dropped.append(
                     {"fact_id": item.get("fact_id"), "reason": "cross_section_duplicate"}
                 )
                 continue
             kept.append(item)
-            seen_token_sets.append(tokens)
+            seen_token_sets.append((tokens, text))
         kept_lists.append(kept)
     return (*kept_lists, dropped)
 

@@ -19,6 +19,8 @@ statement of the surviving fact keeps every number it had.
 import re
 from itertools import combinations
 
+from pipeline.facts.place_guard import places_conflict
+
 from .fact_dedupe import drop_subsumed_facts
 
 _DATE_SUFFIX = re.compile(r"\s*\(ngày\s+([^)]+)\)\s*$")
@@ -107,6 +109,8 @@ def _condense_timeline(facts, merged_into):
             continue
         best_id, best_score = None, 0.0
         for base_id in base_ids:
+            if places_conflict(description, by_id[base_id]["statement"]):
+                continue  # never glue one province's milestone onto another's fact
             score, shared = _relatedness(description, by_id[base_id]["statement"])
             if shared >= _MIN_RELATED_SHARED_TOKENS and score > best_score:
                 best_id, best_score = base_id, score

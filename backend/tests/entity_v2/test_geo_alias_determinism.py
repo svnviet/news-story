@@ -155,5 +155,6 @@ print(json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", "
     assert by_text["Việt Nam"]["candidate_sources"] == [
         "dictionary",
         "ner",
+        "phrase",
         "context_rule:location.preposition-before-place",
     ]

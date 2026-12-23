@@ -17,11 +17,15 @@ kept verbatim.
 
 Names guard: profile sentences share a template ("X xuất thân trong gia
 đình có truyền thống nghệ thuật") across different people, so two sentences
-that both name someone but share no name are different claims."""
+that both name someone but share no name are different claims.
+
+Place guard: sentences about different provinces are never one claim, even
+when they share a name such as "Công an" (pipeline/facts/place_guard.py)."""
 
 import re
 from dataclasses import dataclass, field
 
+from pipeline.facts.place_guard import places_conflict
 from pipeline.grouping.matching_utils import text_tokens
 
 PARAPHRASE_THRESHOLD = 0.5
@@ -99,7 +103,16 @@ def consolidate(facts: list[dict]) -> list[dict]:
         numbers = _numbers(fact["sentence"])
         names = _names(fact["sentence"])
         target = next(
-            (c for c in claims if _same_claim(tokens, numbers, names, c)), None
+            (
+                c
+                for c in claims
+                if _same_claim(tokens, numbers, names, c)
+                and not any(
+                    places_conflict(fact["sentence"], member["sentence"])
+                    for member in c.members
+                )
+            ),
+            None,
         )
         if target is None:
             claims.append(_Claim(tokens, numbers, names, [fact]))

@@ -4,6 +4,7 @@ an LLM-based selector later). Never rewrites a fact's text -- only drops or
 keeps whole fact dicts, unchanged.
 """
 
+from pipeline.facts.place_guard import places_conflict
 from pipeline.preprocessing import VietnameseNormalizer
 
 # priority.level has three values (fact_resolution_service.py's _priority():
@@ -76,7 +77,7 @@ class FactRelevanceFilter:
         self, tagged: list[tuple[dict, bool]]
     ) -> list[tuple[dict, bool]]:
         kept: list[tuple[dict, bool]] = []
-        kept_tokens: list[set] = []
+        kept_tokens: list[tuple[set, str]] = []
         # confirmed first (more trustworthy -- corroborated by multiple
         # sources), then SHORTER sentence first, so among near-duplicates
         # the more concise restatement survives -- same duration-budget
@@ -90,17 +91,17 @@ class FactRelevanceFilter:
             key=lambda pair: (pair[1], -len(str(pair[0].get("sentence") or ""))),
             reverse=True,
         ):
-            tokens = set(
-                self.normalizer.normalize(str(fact.get("sentence") or "")).important_tokens
-            )
+            sentence = str(fact.get("sentence") or "")
+            tokens = set(self.normalizer.normalize(sentence).important_tokens)
             if len(tokens) >= MIN_IMPORTANT_TOKENS_FOR_DEDUPE and any(
                 len(seen) >= MIN_IMPORTANT_TOKENS_FOR_DEDUPE
                 and self._overlap(tokens, seen) >= NEAR_DUPLICATE_TOKEN_OVERLAP
-                for seen in kept_tokens
+                and not places_conflict(sentence, seen_sentence)
+                for seen, seen_sentence in kept_tokens
             ):
                 continue
             kept.append((fact, is_confirmed))
-            kept_tokens.append(tokens)
+            kept_tokens.append((tokens, sentence))
         kept_ids = {id(fact) for fact, _ in kept}
         # Restore original order -- the sort above was only to decide which
         # duplicate survives, callers still expect fact-sheet order.

@@ -5,9 +5,11 @@ from datetime import datetime, timezone
 
 from pipeline.preprocessing.evidence_builder import EvidenceUnitBuilder
 
+from .fact_entities import FactEntityAnnotator
 from .fact_resolution_service import FACT_RESOLUTION_VERSION, FactResolutionService
 from .llm_fact_grounder import ground_extraction
 from .local_fact_extractor import LocalFactExtractor
+from .place_guard import places_conflict
 
 FACT_EXTRACTION_VERSION = "fact-extraction-v5-relevance-timeline"
 
@@ -18,11 +20,14 @@ _DATE_TOKEN = re.compile(
 
 
 class FactSheetService:
-    def __init__(self, repository=None, extractor=None, resolver=None):
+    def __init__(
+        self, repository=None, extractor=None, resolver=None, entity_annotator=None
+    ):
         self.repository = repository
         self.evidence = EvidenceUnitBuilder()
         self.extractor = extractor or LocalFactExtractor()
         self.resolver = resolver or FactResolutionService()
+        self.entity_annotator = entity_annotator or FactEntityAnnotator()
 
     def generate(self, cluster: dict, items: list[dict], force: bool = False) -> dict:
         content_hash = self._build_content_hash(items)
@@ -50,6 +55,7 @@ class FactSheetService:
             cluster=cluster,
         )
         confirmed, single = self._classify_facts(resolved_facts, set(), items_by_id)
+        self.entity_annotator.annotate(confirmed + single)
         unknowns = self._build_unknowns(grounded_unknowns, items_by_id)
         sheet = self._build_sheet(
             cluster=cluster,
@@ -320,11 +326,12 @@ class FactSheetService:
             tokens = set(FactResolutionService._normalize(description).split())
             if any(
                 len(tokens & previous) / max(1, len(tokens | previous)) >= 0.65
-                for previous in semantic_seen
+                and not places_conflict(description, previous_text)
+                for previous, previous_text in semantic_seen
             ):
                 continue
             seen.add((date, description))
-            semantic_seen.append(tokens)
+            semantic_seen.append((tokens, description))
             timeline.append(
                 {
                     "date": next(
