@@ -20,7 +20,8 @@ class YouTubeIntegrationClient:
         poll_interval_seconds: float = 5,
         poll_timeout_seconds: float = 20 * 60,
     ):
-        self.http = http or HttpServiceClient(base_url)
+        # 100s: publication-job creation can take longer than the default 30s.
+        self.http = http or HttpServiceClient(base_url, timeout_seconds=100)
         self.poll_interval_seconds = poll_interval_seconds
         self.poll_timeout_seconds = poll_timeout_seconds
 
