@@ -134,7 +134,11 @@ def create_video_router(pipeline, db) -> APIRouter:
     def get_generation_history(cluster_id: str):
         if not pipeline.clusters.get(cluster_id):
             raise HTTPException(404, "Cluster not found")
-        return MongoJSONResponse(jobs.history(cluster_id))
+        history = jobs.history(cluster_id)
+        history["videos"] = publisher.with_publications(
+            cluster_id, [publisher.sync_generation(v) for v in history["videos"]]
+        )
+        return MongoJSONResponse(history)
 
     def _stream_vimo_video(project_id, request, download=False):
         try:
@@ -187,6 +191,7 @@ def create_video_router(pipeline, db) -> APIRouter:
         generation = jobs.get_video_generation(cluster_id, video_generation_id)
         if not generation:
             raise HTTPException(404, "Video generation not found")
+        generation = publisher.sync_generation(generation)
         if not generation.get("script_snapshot") and generation.get("vimo_project_id"):
             try:
                 script = vimo_client.get_script(generation["vimo_project_id"])
@@ -195,7 +200,9 @@ def create_video_router(pipeline, db) -> APIRouter:
                     generation["script_snapshot"] = script
             except Exception:
                 pass
-        return MongoJSONResponse(generation)
+        return MongoJSONResponse(
+            publisher.with_publications(cluster_id, [generation])[0]
+        )
 
     @router.get(
         "/story-intelligence/clusters/{cluster_id}/videos/{video_generation_id}/file"
@@ -541,9 +548,25 @@ def create_video_router(pipeline, db) -> APIRouter:
     def upload_youtube(
         cluster_id: str, body: UploadYoutubeRequest = UploadYoutubeRequest()
     ):
+        return _upload(cluster_id, body)
+
+    @router.post(
+        "/story-intelligence/clusters/{cluster_id}/videos/{video_generation_id}/upload-youtube"
+    )
+    def upload_generation_youtube(
+        cluster_id: str, video_generation_id: str, body: UploadYoutubeRequest
+    ):
+        return _upload(cluster_id, body, video_generation_id)
+
+    def _upload(cluster_id, body, video_generation_id=None):
         try:
-            publisher.upload(cluster_id, channel_id=body.channel_id, platform=body.platform)
-        except VideoNotReady as exc:
+            publisher.upload(
+                cluster_id,
+                channel_id=body.channel_id,
+                platform=body.platform,
+                video_generation_id=video_generation_id,
+            )
+        except (VideoNotReady, PublicationAlreadyExists) as exc:
             raise HTTPException(409, str(exc)) from exc
         return MongoJSONResponse({"status": "UPLOADING"})
 

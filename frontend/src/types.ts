@@ -354,6 +354,7 @@ export interface VideoGeneration extends VideoJob {
   script_snapshot?: GeneratedVideoScript | null
   story_plan_snapshot?: Record<string, unknown>
   status_history?: Array<{ status: string; at: string }>
+  publication?: { channel_id: string | null; status: string; url: string | null; error: string | null } | null
 }
 
 export interface GenerationHistory {

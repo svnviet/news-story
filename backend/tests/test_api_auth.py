@@ -60,7 +60,12 @@ def test_ui_proxy_bypass_needs_flag_and_header(monkeypatch, trusted, headers):
 def test_only_get_video_file_is_reachable_without_the_token(monkeypatch):
     monkeypatch.setattr(auth.config, "STORY_API_TOKEN", "s3cret")
     auth.verify_token(_Request("GET", FILE_PATH), "")
+    auth.verify_token(
+        _Request("GET", "/story-intelligence/clusters/c1/videos/v1/file"), ""
+    )
     for request in (
+        _Request("POST", "/story-intelligence/clusters/c1/videos/v1/file"),
+        _Request("GET", "/story-intelligence/clusters/c1/videos/v1"),
         _Request("POST", FILE_PATH),
         _Request("GET", FILE_PATH + "/x"),
         _Request("GET", "/story-intelligence/clusters/c1/video/seo"),

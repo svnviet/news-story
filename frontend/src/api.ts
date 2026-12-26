@@ -300,6 +300,13 @@ export function uploadVideo(clusterId: string, platform: UploadPlatform, channel
   })
 }
 
+export function uploadGenerationVideo(clusterId: string, videoGenerationId: string, channelId: string): Promise<unknown> {
+  return request(`/story-intelligence/clusters/${encodeURIComponent(clusterId)}/videos/${encodeURIComponent(videoGenerationId)}/upload-youtube`, {
+    method: 'POST',
+    body: JSON.stringify({ channel_id: channelId }),
+  })
+}
+
 // pipeline/grouping/ -- combines same-event clusters into one synthetic
 // cluster for a long-form video. seedClusterId is any existing cluster;
 // the backend finds other open clusters that look like the same event

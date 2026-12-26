@@ -13,7 +13,8 @@ config = Config()
 # YouTube and sends no token, so it must stay reachable without one. Any
 # other route needs X-Story-Api-Token once STORY_API_TOKEN is set.
 _PUBLIC_VIDEO_FILE_PATH = re.compile(
-    r"^/story-intelligence/(clusters/[^/]+/video|football/videos/[^/]+)/file$"
+    r"^/story-intelligence/"
+    r"(clusters/[^/]+/video|clusters/[^/]+/videos/[^/]+|football/videos/[^/]+)/file$"
 )
 
 

@@ -4,8 +4,10 @@ calls are monkeypatched; background threads are made synchronous so
 assertions can run immediately after the request completes."""
 
 from datetime import datetime, timezone
+from unittest.mock import Mock
 
 import mongomock
+import pytest
 from api import routes_video
 from repositories import ensure_indexes
 from services import video_publish_service
@@ -1567,3 +1569,75 @@ def test_lookup_video_maps_youtube_id_to_cluster_and_flags_stale_generation():
     current = client.get(url, params={"youtube_video_id": "XYZ789"}).json()["matches"]
     assert current[0]["yb_job_id"] == "11" and current[0]["editable"] is True
     assert client.get(url, params={"youtube_video_id": "nope"}).status_code == 404
+
+
+@pytest.mark.parametrize("current", ["video_old", "video_manual"])
+def test_reading_an_unfinished_generation_syncs_it_unless_a_poller_owns_it(current):
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seeded_cluster(db)
+    now = datetime.now(timezone.utc)
+    db.cluster_video_jobs.insert_one(
+        {"cluster_id": "cluster-1", "video_generation_id": current, "status": "PUBLISHED"}
+    )
+    db.cluster_video_generations.insert_one(
+        {"cluster_id": "cluster-1", "video_generation_id": "video_manual",
+         "vimo_project_id": "project-9", "status": "GENERATING", "created_at": now}
+    )
+    client, pipeline = build_test_client(db)
+    vimo = pipeline.vimo_client
+    vimo.get_video_project = Mock(return_value={"status": "COMPLETED", "current_stage": None})
+    vimo.get_video_project_output = Mock(return_value={
+        "videoUri": "v.mp4", "contentHash": "h", "fileSize": 1, "durationMs": 2000})
+    vimo.get_script = Mock(return_value={"scenes": []})
+
+    detail = client.get("/story-intelligence/clusters/cluster-1/videos/video_manual").json()
+    listed = client.get("/story-intelligence/clusters/cluster-1/generations").json()
+
+    synced = current != "video_manual"
+    assert detail["status"] == ("VIDEO_READY" if synced else "GENERATING")
+    assert listed["videos"][0]["status"] == detail["status"]
+    assert vimo.get_video_project.called == synced
+    # the cluster's own video is never touched by another generation
+    job = db.cluster_video_jobs.find_one({"cluster_id": "cluster-1"})
+    assert job["status"] == "PUBLISHED" and "video_uri" not in job
+
+
+def test_a_history_video_uploads_to_its_own_channel_beside_the_current_one(monkeypatch):
+    db = mongomock.MongoClient().db
+    ensure_indexes(db)
+    _seeded_cluster(db)
+    db.cluster_video_jobs.insert_one(
+        {"cluster_id": "cluster-1", "video_generation_id": "video_current",
+         "status": "PUBLISHED", "youtube_url": "https://youtu.be/old"}
+    )
+    db.cluster_video_generations.insert_one(
+        {"cluster_id": "cluster-1", "video_generation_id": "video_manual",
+         "vimo_project_id": "project-9", "status": "VIDEO_READY", "video_checksum": "h",
+         "video_file_size": 1, "duration_seconds": 2.0, "script_snapshot": {"scenes": []},
+         "created_at": datetime.now(timezone.utc)}
+    )
+    client, pipeline = build_test_client(db)
+    monkeypatch.setattr(video_publish_service.threading, "Thread", _SyncThread)
+    vimo, youtube = pipeline.vimo_client, pipeline.youtube_client
+    vimo.get_video_project_output = Mock(return_value={
+        "videoUri": "v.mp4", "contentHash": "h", "fileSize": 1, "durationMs": 2000})
+    vimo.get_script = Mock(return_value={"scenes": []})
+    youtube.publish = Mock(return_value="yb-job-2")
+    youtube.poll_publication_job = Mock(return_value={
+        "status": "PUBLISHED", "published_video": {"youtube_url": "https://youtu.be/new"}})
+    url = "/story-intelligence/clusters/cluster-1/videos/video_manual/upload-youtube"
+
+    assert client.post(url, json={}).status_code == 409  # no channel picked
+    assert client.post(url, json={"channel_id": "@second"}).status_code == 200
+
+    args, kwargs = youtube.publish.call_args
+    assert args[1] == "project-9" and kwargs["channel_id"] == "@second"
+    assert args[3].endswith("/clusters/cluster-1/videos/video_manual/file")
+    video = client.get("/story-intelligence/clusters/cluster-1/videos/video_manual").json()
+    assert video["status"] == "PUBLISHED" and video["youtube_url"] == "https://youtu.be/new"
+    assert video["publication"]["channel_id"] == "@second"
+    job = db.cluster_video_jobs.find_one({"cluster_id": "cluster-1"})
+    assert job["youtube_url"] == "https://youtu.be/old" and "yb_job_id" not in job
+    assert client.post(url, json={"channel_id": "@third"}).status_code == 409
+    assert youtube.publish.call_count == 1
