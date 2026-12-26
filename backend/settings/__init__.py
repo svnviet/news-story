@@ -11,8 +11,9 @@ class Config:
     DB_USER = os.environ.get("DB_USER", default="<DB_USER>")
     DB_NAME = os.environ.get("DB_NAME", default="<DB_USER>")
     DB_HOST = os.environ.get("DB_HOST", default="<DB_HOST>")
+    DB_PORT = int(os.environ.get("DB_PORT", default="27017"))
     MONGO_URI = (
-        f"mongodb://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:27017/{DB_NAME}?authSource=admin"
+        f"mongodb://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}?authSource=admin"
     )
     # Named MongoDB connection targets (settings/db.py:get_db). "core" is the
     # one database everything uses today; every caller currently hardcodes
@@ -29,12 +30,14 @@ class Config:
             "user": DB_USER,
             "password": DB_PASSWORD,
             "host": DB_HOST,
+            "port": DB_PORT,
             "name": DB_NAME if DB_NAME not in ("", "<DB_USER>") else "vn-news",
         },
         "ml": {
             "user": DB_USER,
             "password": DB_PASSWORD,
             "host": DB_HOST,
+            "port": DB_PORT,
             "name": ML_DB_NAME,
         },
     }

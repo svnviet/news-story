@@ -33,7 +33,11 @@ async def run_story_pipeline_worker_forever(
                 submitted = await asyncio.to_thread(
                     scheduled.submit_pending_items, limit
                 )
-                processed = await asyncio.to_thread(worker.process_queued_jobs, limit)
+                # Small clustering batch so verification/context are not starved
+                # for ~50 min while a clustering backlog drains.
+                processed = await asyncio.to_thread(
+                    worker.process_queued_jobs, limit, clustering_limit=10
+                )
                 logger.info(
                     "[story-pipeline] submitted=%s processed=%s", submitted, processed
                 )

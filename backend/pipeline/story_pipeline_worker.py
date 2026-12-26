@@ -17,9 +17,9 @@ class StoryPipelineWorker:
         # Off until POLICY_GOV_CLUSTERS_ENABLED (settings), see pipeline/gov/.
         self.gov = GovClusterWorker(db, max_attempts=max_attempts) if gov_clusters else None
 
-    def process_queued_jobs(self, limit=100) -> dict:
+    def process_queued_jobs(self, limit=100, clustering_limit=None) -> dict:
         result = {
-            "clustering": self.clustering.run(limit),
+            "clustering": self.clustering.run(clustering_limit or limit),
             "verification": self.verification.run(limit),
             "context": self.context.run(limit),
         }
