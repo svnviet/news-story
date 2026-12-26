@@ -17,6 +17,6 @@ def get_db(target: str = "core"):
     MongoClient, built and cached on first use."""
     cfg = Config.DB_TARGETS[target]
     if target not in _clients:
-        uri = f"mongodb://{cfg['user']}:{cfg['password']}@{cfg['host']}:27017/{cfg['name']}?authSource=admin"
+        uri = f"mongodb://{cfg['user']}:{cfg['password']}@{cfg['host']}:{cfg['port']}/{cfg['name']}?authSource=admin"
         _clients[target] = MongoClient(uri)
     return _clients[target][cfg["name"]]
