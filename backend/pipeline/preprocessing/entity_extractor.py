@@ -7,10 +7,19 @@ from settings.constants import (
     VN_PROVINCES,
 )
 
+from .institution_names import is_institution_after_title, name_start_after_place
+
 
 class EntityExtractor:
     _person_trailing_noise = {"sáng", "chiều", "tối", "đêm", "ngày", "hôm"}
-    _invalid_person_names = {"trung", "trung ương", "thành", "tỉnh", "thành phố"}
+    _invalid_person_names = {
+        "trung",
+        "trung ương",
+        "thành",
+        "tỉnh",
+        "thành phố",
+        "rịa",  # the place Bà Rịa, not a Mrs Rịa
+    }
     _date = re.compile(
         r"\b(?:\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d{1,2}\s+tháng\s+\d{1,2})\b", re.I
     )
@@ -69,8 +78,13 @@ class EntityExtractor:
             # Word chars only (no ".") so a run of capitalized words can't bleed
             # across a sentence-ending period into the next sentence's capital.
             pattern = rf"\b{re.escape(prefix)}\s+((?:[A-ZĐ][\wÀ-ỹ-]*\s*){{1,6}})"
-            for match in re.findall(pattern, text):
-                parts = match.strip(" ,.;:").split()
+            for match in re.finditer(pattern, text):
+                if is_institution_after_title(text, match.start(1)):
+                    continue
+                name_start = min(
+                    name_start_after_place(text, match.start(1)), match.end(1)
+                )
+                parts = text[name_start : match.end(1)].strip(" ,.;:").split()
                 while parts and parts[-1].casefold() in self._person_trailing_noise:
                     parts.pop()
                 name = " ".join(parts)

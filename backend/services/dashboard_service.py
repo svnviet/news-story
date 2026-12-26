@@ -419,6 +419,25 @@ class DashboardService:
             "rows": rows,
         }
 
+    def _member_cluster_memberships(self, cluster):
+        """Articles of a synthetic cluster (a gov document cluster or a group):
+        it owns none itself, they live on its member clusters. Each one is
+        tagged with the member cluster it comes from and is read-only here --
+        removing it is done on that member cluster."""
+        member_ids = [m for m in (cluster.get("member_cluster_ids") or []) if m != cluster["cluster_id"]]
+        titles = {
+            c["cluster_id"]: c.get("canonical_title")
+            for c in self.pipeline.clusters.list({"cluster_id": {"$in": member_ids}}, limit=len(member_ids) or 1)
+        }
+        rows = []
+        for member_id in member_ids:
+            for membership in self.pipeline.memberships.list_for_cluster(member_id, include_items=True):
+                membership["via_cluster_id"] = member_id
+                membership["via_cluster_title"] = titles.get(member_id)
+                rows.append(membership)
+        rows.sort(key=lambda m: str(m.get("published_at") or ""), reverse=True)
+        return rows
+
     def cluster_detail(self, cluster_id):
         cluster = self.pipeline.clusters.get(cluster_id)
         if not cluster:
@@ -426,6 +445,8 @@ class DashboardService:
         memberships = self.pipeline.memberships.list_for_cluster(
             cluster_id, include_items=True
         )
+        if cluster.get("is_group") or cluster.get("member_cluster_ids"):
+            memberships = memberships + self._member_cluster_memberships(cluster)
         landing = self.pipeline.get_landing_url(cluster_id)
         landing_url = landing[0] if landing else None
         # Same link that goes into the published video's description (see

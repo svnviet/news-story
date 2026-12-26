@@ -1,5 +1,10 @@
 """Repository test taxonomy and stable-ID collection gates."""
 
+import os
+
+# Tests never download images from the network.
+os.environ.setdefault("SI_IMAGE_PROBE_ENABLED", "false")
+
 from tests.tooling.test_ids import effective_test_id, infer_markers, validate_unique_ids
 
 

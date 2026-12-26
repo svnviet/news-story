@@ -97,6 +97,31 @@ EXTENDED_WINDOW_CATEGORIES = {
 }
 MAX_CANDIDATES = _int_env("SI_MAX_CANDIDATES", 200)
 
+# Keyword-indexed candidate retrieval (CandidateFinder). The recency path above
+# only ever sees the MAX_CANDIDATES most recently active clusters of a
+# category, which in busy categories covers just a few hours; an article whose
+# cluster is older (but still inside the window below) was never compared.
+# The index path asks Mongo for clusters sharing title tokens with the article,
+# so the window can be long without scanning everything. Slow-moving legal /
+# policy stories get a month, every other category a week.
+INDEX_WINDOW_HOURS_DEFAULT = _int_env("SI_INDEX_WINDOW_HOURS_DEFAULT", 24 * 7)
+INDEX_WINDOW_HOURS_LONG = _int_env("SI_INDEX_WINDOW_HOURS_LONG", 24 * 30)
+LONG_WINDOW_CATEGORIES = {"phap-luat", "vu-an", "chinh-sach"}
+INDEX_SCAN_LIMIT = _int_env("SI_INDEX_SCAN_LIMIT", 3000)
+INDEX_MAX_CANDIDATES = _int_env("SI_INDEX_MAX_CANDIDATES", 150)
+INDEX_MIN_SHARED_TOKENS = _int_env("SI_INDEX_MIN_SHARED_TOKENS", 2)
+
+# A pair this close in title is the same article syndicated or re-headlined:
+# it may cross categories (publishers label the same piece differently) and a
+# multi-member cluster needs only that one eligible near-duplicate to join.
+NEAR_DUPLICATE_TITLE = _float_env("SI_NEAR_DUPLICATE_TITLE", 0.90)
+# Shared rare anchor (a specific number or a named person) lowers the title bar
+# that counts as semantic evidence from 0.55 to this value.
+ANCHOR_TITLE_THRESHOLD = _float_env("SI_ANCHOR_TITLE_THRESHOLD", 0.45)
+# Optional embedding evidence; empty model name = disabled (default).
+EMBEDDING_MODEL = os.environ.get("SI_EMBEDDING_MODEL", "").strip()
+EMBEDDING_SIMILARITY_THRESHOLD = _float_env("SI_EMBEDDING_SIMILARITY_THRESHOLD", 0.85)
+
 # rare-proper-noun heuristic boost applied to entity_similarity (§7.2)
 RARE_ENTITY_BOOST_MULTIPLIER = _float_env("SI_RARE_ENTITY_BOOST", 1.15)
 
@@ -196,3 +221,35 @@ FOLLOWUP_MAX_CANDIDATES = _int_env("SI_FOLLOWUP_MAX_CANDIDATES", 50)
 TOPIC_WINDOW_DAYS = _int_env("SI_TOPIC_WINDOW_DAYS", 60)
 TOPIC_MATCH_THRESHOLD = _float_env("SI_TOPIC_MATCH_THRESHOLD", 0.20)
 TOPIC_MAX_CANDIDATES = _int_env("SI_TOPIC_MAX_CANDIDATES", 50)
+
+# Legal case dossier (pipeline/legal_case/) -- runs inside the same
+# GroupProposalWorker tick as cluster grouping. For a recent cluster in a
+# LEGAL_CASE_CATEGORIES category, finds the other clusters covering the same
+# case (IDF-weighted title-token overlap, any category/status, wider than
+# same_event grouping because a case is covered as news, profiles, legal
+# commentary and precedents in different categories) and files their facts
+# into a fixed set of case slots, reporting which required slots are thin.
+# Starting values, recalibrate against real dossiers.
+LEGAL_CASE_CATEGORIES = tuple(
+    c.strip()
+    for c in os.environ.get("SI_LEGAL_CASE_CATEGORIES", "phap-luat").split(",")
+    if c.strip()
+)
+LEGAL_CASE_WINDOW_DAYS = _int_env("SI_LEGAL_CASE_WINDOW_DAYS", 14)
+# Send article_title + images[{url, caption, credit}] with each StoryPlan image
+# source. Leave off until the video service accepts the fields
+# (docs/vimo-story-plan-image-captions.md).
+STORY_PLAN_IMAGE_CAPTIONS = os.environ.get(
+    "SI_STORY_PLAN_IMAGE_CAPTIONS", "false"
+).strip().lower() in ("1", "true", "yes", "on")
+# Download-check every image before it is attached to a cluster: an image that
+# 404s, is blocked, is not an image or is a 1x1 pixel is not attached.
+IMAGE_PROBE_ENABLED = os.environ.get(
+    "SI_IMAGE_PROBE_ENABLED", "true"
+).strip().lower() in ("1", "true", "yes", "on")
+IMAGE_PROBE_WORKERS = _int_env("SI_IMAGE_PROBE_WORKERS", 8)
+LEGAL_CASE_MIN_SCORE = _float_env("SI_LEGAL_CASE_MIN_SCORE", 0.25)
+LEGAL_CASE_MIN_OVERLAP = _int_env("SI_LEGAL_CASE_MIN_OVERLAP", 4)
+LEGAL_CASE_MAX_RELATED = _int_env("SI_LEGAL_CASE_MAX_RELATED", 40)
+LEGAL_CASE_MAX_SEEDS_PER_TICK = _int_env("SI_LEGAL_CASE_MAX_SEEDS_PER_TICK", 10)
+LEGAL_CASE_REBUILD_MIN_MINUTES = _int_env("SI_LEGAL_CASE_REBUILD_MIN_MINUTES", 60)

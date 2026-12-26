@@ -144,6 +144,7 @@ class ScriptContextBuilder:
         fact_sheet: dict,
         content_context: dict | None = None,
         words_per_second: float | None = None,
+        require_main_event_overlap: bool = True,
     ) -> dict:
         words_per_second = words_per_second or ScriptDurationValidator.WORDS_PER_SECOND
         source_names = {
@@ -194,7 +195,9 @@ class ScriptContextBuilder:
                 # low_value_excluded above -- don't log them twice here.
                 if not _has_content_value(fact):
                     return False
-                if self._is_relevant_to_main_event(fact, main_event):
+                if not require_main_event_overlap or self._is_relevant_to_main_event(
+                    fact, main_event
+                ):
                     return True
                 irrelevant_excluded.append(
                     {

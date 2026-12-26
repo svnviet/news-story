@@ -53,7 +53,7 @@ def test_cluster_recompute_does_not_persist_retired_entity_fields():
             "source_item_id": "item-1",
             "processing": {"extractor_version": 8},
             "created_at": now,
-            "entity_mentions_v2": [mention.model_dump() for mention in mentions]
+            "entity_mentions": [mention.model_dump() for mention in mentions]
             + [{"invalid": True}],
         }
     )

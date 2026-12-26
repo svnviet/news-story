@@ -11,9 +11,10 @@ from .responses import MongoJSONResponse
 def create_traffic_stats_router(db) -> APIRouter:
     router = APIRouter()
     service = TrafficStatsService(db)
+    service.snapshots.ensure_indexes()  # the API process does not run the global ensure_indexes
 
     @router.get("/story-intelligence/traffic-stats")
-    def traffic_stats(days: int = Query(7, ge=1, le=MAX_DAYS)):
+    def traffic_stats(days: int = Query(7, ge=0, le=MAX_DAYS)):
         return MongoJSONResponse(service.snapshot(days))
 
     return router

@@ -67,6 +67,24 @@ class Config:
         for t in os.environ.get("FOOTBALL_VISIBLE_TEAMS", default="team:man_utd").split(",")
         if t.strip()
     ]
+    # Football video publisher (pipeline/football_publish/): uploads the
+    # finished videos of news-nlp-sports to YouTube. Which channel, and
+    # whether it runs at all, comes from an enabled auto-publish schedule with
+    # source "football" (settings UI); only the pacing is configured here.
+    # Wait between scans while an upload is in flight or videos are still due.
+    FOOTBALL_PUBLISH_INTERVAL_SECONDS = int(
+        os.environ.get("FOOTBALL_PUBLISH_INTERVAL_SECONDS", default="300")
+    )
+    # Longest wait when nothing is due: the next scan is normally timed to the
+    # service's next_upload_at, this only bounds it in case a video is
+    # rescheduled earlier.
+    FOOTBALL_PUBLISH_IDLE_MAX_SECONDS = int(
+        os.environ.get("FOOTBALL_PUBLISH_IDLE_MAX_SECONDS", default="900")
+    )
+    # New uploads started per tick (the channel's pacing).
+    FOOTBALL_PUBLISH_MAX_UPLOADS_PER_TICK = int(
+        os.environ.get("FOOTBALL_PUBLISH_MAX_UPLOADS_PER_TICK", default="1")
+    )
     # Sent as X-API-Key to vimo-ai (staging requires it; empty = no header).
     ORCHESTRATOR_SERVICE_API_KEY = os.environ.get("ORCHESTRATOR_SERVICE_API_KEY", default="")
     # Kill switch for fact_condenser's same-metric-at-several-dates merge
@@ -189,9 +207,12 @@ class Config:
     # trigger for YouTube flagging the channel's OAuth grant as abuse and
     # revoking it (observed in production 2026-10-14/15: 5-7 retries within
     # minutes of each other on '@tin-360-pr', credentials revoked
-    # throughout). 600s (10 min) per user instruction.
+    # throughout). Raised from 600s to 7200s (2h), then lowered to 3600s (1h)
+    # per user instruction (2026-12-12): back-to-back uploads are not
+    # reasonable -- spread them so the channel keeps enough YouTube quota for
+    # every video. No daily cap.
     AUTO_PUBLISH_MIN_UPLOAD_INTERVAL_SECONDS = int(
-        os.environ.get("AUTO_PUBLISH_MIN_UPLOAD_INTERVAL_SECONDS", default="600")
+        os.environ.get("AUTO_PUBLISH_MIN_UPLOAD_INTERVAL_SECONDS", default="3600")
     )
     # How often api/app.py runs one GroupProposalWorker.run() tick,
     # in-process -- same "runs automatically as soon as story-api starts"

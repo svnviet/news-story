@@ -1,4 +1,4 @@
-"""Durable worker: gov documents -> gov clusters (+ news attached, fact sheet).
+﻿"""Durable worker: gov documents -> gov clusters (+ news attached, fact sheet).
 
 A stage of the single StoryPipelineWorker, next to clustering / verification /
 context, with the same job model (pending -> processing -> completed/failed,
@@ -22,7 +22,7 @@ from services.gov_cluster_adapter import GovClusterAdapter
 logger = logging.getLogger("story_api.gov")
 
 DISCOVER_INTERVAL_SECONDS = 300
-JOB_VERSION = "gov-cluster-v1"
+JOB_VERSION = "gov-cluster-v3"
 
 
 class GovClusterWorker(MongoJobWorker):

@@ -164,7 +164,11 @@ export default function LayerDetail() {
                         {unsupported && <span className="ml-2 text-red-600">· không được hỗ trợ bởi bài nào khác</span>}
                       </p>
                     </div>
-                    {item.source_item_id ? (
+                    {item.via_cluster_id ? (
+                      <span className="w-32 shrink-0 text-xs text-gray-400" title="Bài thuộc cụm tin liên quan, xoá ở cụm đó">
+                        (thuộc cụm liên quan)
+                      </span>
+                    ) : item.source_item_id ? (
                       <ActionButton
                         className="w-32 shrink-0"
                         variant="secondary"

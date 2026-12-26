@@ -11,6 +11,8 @@ from .dto import (
     CreateCompositionResponse,
     CreateVideoProjectRequest,
     CreateVideoProjectResponse,
+    EditScriptRequest,
+    EditScriptResponse,
     ImageSearchRequest,
     ImageSearchResponse,
     PipelineStage,
@@ -171,6 +173,26 @@ class VimoClient:
             if body is not None
             else None
         )
+
+    def edit_script(
+        self, project_id: str, request: dict, *, idempotency_key: str
+    ) -> dict:
+        """PATCH /v1/video-projects/:id/script -- change the title, scene text
+        or animation blocks by hand; no LLM call, scene images are kept.
+        ``request["script_version"]`` is the one get_script returned. Only
+        works before approval, at SCRIPT_READY or MEDIA_READY."""
+        # exclude_unset, not exclude_none: an animation block must carry
+        # cue_phrases even when it is null.
+        payload = EditScriptRequest.model_validate(request).model_dump(
+            mode="json", exclude_unset=True
+        )
+        body = self.http.request_json(
+            "PATCH",
+            f"/v1/video-projects/{project_id}/script",
+            json=payload,
+            headers=self._idempotency_headers(idempotency_key),
+        )
+        return EditScriptResponse.model_validate(body).model_dump(mode="json")
 
     def search_scene_images(self, scenes: list[dict]) -> dict:
         """POST /v1/media/image-search -- every candidate image the

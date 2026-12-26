@@ -63,3 +63,8 @@ export const TEAM_ROLES: GlossaryEntry[] = [
   { value: 'origin', label: 'CLB cũ', tone: 'gray', meaning: 'CLB cầu thủ rời đi trong vụ chuyển nhượng. Nhờ vậy cầu thủ rời Man Utd cũng hiện ở trang của Man Utd.' },
   { value: 'destination', label: 'CLB mới', tone: 'gray', meaning: 'CLB cầu thủ gia nhập trong vụ chuyển nhượng.' },
 ]
+
+export const CONTENT_STATUS: GlossaryEntry[] = [
+  { value: 'PLANNED', label: 'Đã lên kế hoạch', tone: 'amber', meaning: 'Video đã được dự kiến cho cluster nhưng chưa sẵn sàng để sản xuất.' },
+  { value: 'READY', label: 'Sẵn sàng', tone: 'green', meaning: 'Đủ điều kiện để bên sản xuất lấy làm video, còn trong hạn của story.' },
+]

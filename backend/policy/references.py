@@ -105,3 +105,18 @@ def shares_subject(document_title: str, text: str) -> bool:
     title_words = {w for w in _WORD.findall(document_title.lower()) if w not in _GENERIC}
     text_words = set(_WORD.findall(text.lower()))
     return len(title_words & text_words) >= MIN_SHARED_SUBJECT_WORDS
+
+
+# A citation is "focused" when the text around it restates most of the
+# document's own title ("Thông tư 50/2026/TT-NHNN quy định về các giới hạn, tỷ
+# lệ bảo đảm an toàn ..."). Articles that only mention the number in passing
+# ("... cùng cơ chế từ Thông tư 50/2026/TT-NHNN ...") restate little or none.
+FOCUSED_COVERAGE = 0.6
+
+
+def title_coverage(document_title: str, text: str) -> float:
+    """Share (0..1) of the document title's distinctive words found in text."""
+    title_words = {w for w in _WORD.findall((document_title or "").lower()) if w not in _GENERIC}
+    if not title_words:
+        return 0.0
+    return len(title_words & set(_WORD.findall((text or "").lower()))) / len(title_words)

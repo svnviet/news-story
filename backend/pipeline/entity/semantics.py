@@ -1,11 +1,15 @@
 import re
 from enum import StrEnum
 
+from .phrases import is_office_phrase
+
 
 class EntitySubtype(StrEnum):
     GOVERNMENT_BODY = "GOVERNMENT_BODY"
     COMPANY = "COMPANY"
     UNIVERSITY = "UNIVERSITY"
+    # "Chủ tịch Hà Nội": a person meant by the office, not by name.
+    OFFICE_HOLDER = "OFFICE_HOLDER"
 
 
 class EntitySemanticResolver:
@@ -33,6 +37,8 @@ class EntitySemanticResolver:
     )
 
     def resolve_subtype(self, text: str, entity_type: str | None) -> str | None:
+        if entity_type == "PERSON" and is_office_phrase(text):
+            return EntitySubtype.OFFICE_HOLDER.value
         if entity_type != "ORGANIZATION":
             return None
         for subtype, pattern in self._organization_patterns:

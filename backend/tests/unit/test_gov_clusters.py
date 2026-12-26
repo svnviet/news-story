@@ -36,7 +36,7 @@ def seed(db, text=TEXT, with_news=True):
         db.fact_sheets.insert_one({
             "cluster_id": "news-1", "revision": 1, "status": "draft",
             "confirmed_facts": [{
-                "fact_id": "fact_001", "sentence": "Từ tháng 11 hàng triệu người cao tuổi được tăng trợ cấp hằng tháng.",
+                "fact_id": "fact_001", "sentence": "Nghị định 335/2026/NĐ-CP tăng mức trợ cấp hằng tháng cho người cao tuổi từ tháng 11.",
                 "status": "confirmed", "citation_source_item_ids": ["a1"], "independent_source_count": 2,
                 "priority": {"score": 0.6, "level": "important", "reasons": []},
             }],
@@ -120,14 +120,15 @@ def test_low_confidence_citations_do_not_attach_news():
     assert db.story_clusters.find_one({"origin": "gov"})["member_cluster_ids"] == []
 
 
-def test_policy_cycle_leaves_gov_clusters_to_the_pipeline_when_enabled():
+def test_policy_cycle_only_tracks_documents_and_leaves_clusters_to_the_pipeline():
     db = mongomock.MongoClient().db
     seed(db)
-    on = run_once(db, gov_clusters=True)
-    assert str(on["groups"]).startswith("skipped")
-    assert db.story_clusters.count_documents({"origin": "gov"}) == 0  # not made here
-    off = run_once(mongomock.MongoClient().db)
-    assert isinstance(off["groups"], dict)
+    for result in (run_once(db, gov_clusters=True), run_once(db)):
+        # no per-document news groups and no keyword filing of RSS clusters
+        assert "groups" not in result and "classified" not in result
+    assert db.story_clusters.count_documents({"origin": "gov"}) == 0  # made by the pipeline's gov stage
+    assert db.cluster_groups.count_documents({}) == 0
+    assert db.cluster_category_map.count_documents({"assigned_by": "policy-worker"}) == 0
 
 
 def test_documents_that_already_have_a_policy_group_are_not_clustered_twice():
@@ -223,17 +224,50 @@ def test_garbled_text_with_news_builds_from_header_and_news_facts_only():
     assert any("trợ cấp" in s for s in sentences)
 
 
-def test_news_facts_are_capped_so_the_document_stays_the_root():
-    from policy.gov_clusters import MAX_NEWS_FACTS
-
-    db = mongomock.MongoClient().db
-    seed(db)
+def _news_facts(db, sentences):
     sheet = db.fact_sheets.find_one({"cluster_id": "news-1"})
     db.fact_sheets.update_one({"_id": sheet["_id"]}, {"$set": {"confirmed_facts": [
-        {"fact_id": f"f{i}", "sentence": f"Câu tin số {i} nói về một nội dung hoàn toàn khác biệt {i * 7919}.",
-         "status": "confirmed", "citation_source_item_ids": ["a1"], "independent_source_count": 2,
-         "priority": {"score": 0.5, "level": "important", "reasons": []}} for i in range(30)]}})
-    service(db).run()
+        {"fact_id": f"f{i}", "sentence": text, "status": "confirmed", "citation_source_item_ids": ["a1"],
+         "independent_source_count": 2, "priority": {"score": 0.5, "level": "important", "reasons": []}}
+        for i, text in enumerate(sentences)]}})
+
+
+def _news_in_gov_sheet(db):
     out = db.fact_sheets.find_one({"cluster_id": {"$regex": "^gov-"}})
-    news = [f for f in out["confirmed_facts"] + out["single_source_facts"] if f.get("basis") == "news"]
-    assert 0 < len(news) <= MAX_NEWS_FACTS
+    return [f for f in out["confirmed_facts"] + out["single_source_facts"] if f.get("basis") == "news"]
+
+
+def test_off_topic_news_facts_are_kept_as_context_not_dropped():
+    db = mongomock.MongoClient().db
+    seed(db)
+    _news_facts(db, [
+        "Một hộ dân ở Bắc Ninh bị phạt vì mở loa kéo quá giờ quy định tối qua.",
+        "Nghị định 335/2026/NĐ-CP tăng mức trợ cấp cho người cao tuổi từ tháng 11.",
+    ])
+    service(db).run()
+    news = _news_in_gov_sheet(db)
+    assert [f["relevance"] for f in news] == ["policy", "context"]  # policy facts first, nothing dropped
+
+
+def test_every_on_topic_news_fact_is_kept_with_no_cap():
+    db = mongomock.MongoClient().db
+    seed(db)
+    _news_facts(db, [f"tu{i}a tu{i}b tu{i}c tu{i}d theo Nghị định 335/2026/NĐ-CP" for i in range(30)])
+    service(db).run()
+    news = _news_in_gov_sheet(db)
+    assert len(news) == 30 and all(f["relevance"] == "policy" for f in news)
+
+
+def test_a_cluster_without_enough_substantive_facts_is_kept_but_not_video_ready():
+    db = mongomock.MongoClient().db
+    seed(db, text=GARBLED)  # unreadable document text + one on-topic news fact
+    _news_facts(db, [f"Ví dụ thực tế số {i} ở địa phương không nhắc văn bản nào {i * 7919}." for i in range(10)])
+    service(db).run()
+    cluster = db.story_clusters.find_one({"origin": "gov"})
+    assert cluster["video_ready"] is False and "cần" in cluster["video_blocker"]
+
+    db2 = mongomock.MongoClient().db
+    seed(db2)  # readable text: scope, beneficiaries, amount, effect
+    service(db2).run()
+    ready = db2.story_clusters.find_one({"origin": "gov"})
+    assert ready["video_ready"] is True and ready["video_blocker"] is None

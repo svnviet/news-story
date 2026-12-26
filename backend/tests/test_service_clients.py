@@ -330,6 +330,60 @@ def test_vimo_client_approves_script_with_required_idempotency_key():
     )
 
 
+def test_vimo_client_edits_script_sending_only_the_given_fields():
+    http = Mock(spec=HttpServiceClient)
+    http.request_json.return_value = {
+        "video_project_id": "project-1",
+        "script_version": 2,
+        "animation_blocks_to_review": ["b1"],
+    }
+    client = VimoClient("https://vimo.test", http=http)
+    block = {
+        "block_id": "b1",
+        "scene_id": "scene_01",
+        "template": "text.kinetic",
+        "fact_ids": ["fact_001"],
+        "data": {"text": "Xin chào"},
+        "cue_phrases": None,
+        "reason": "",
+    }
+    request = {
+        "script_version": 1,
+        "scenes": [{"scene_id": "scene_01", "narration": "Lời đọc mới."}],
+        "animation_blocks": [block],
+    }
+
+    result = client.edit_script("project-1", request, idempotency_key="edit-1")
+
+    assert result["script_version"] == 2
+    assert result["animation_blocks_to_review"] == ["b1"]
+    # No null title/headline (would read as an edit); cue_phrases null is kept.
+    http.request_json.assert_called_once_with(
+        "PATCH",
+        "/v1/video-projects/project-1/script",
+        json=request,
+        headers={"Idempotency-Key": "edit-1"},
+    )
+
+
+def test_vimo_client_edit_script_can_remove_every_animation():
+    http = Mock(spec=HttpServiceClient)
+    http.request_json.return_value = {
+        "video_project_id": "project-1",
+        "script_version": 3,
+    }
+    client = VimoClient("https://vimo.test", http=http)
+
+    client.edit_script(
+        "project-1", {"script_version": 2, "animation_blocks": []}, idempotency_key="k"
+    )
+
+    assert http.request_json.call_args.kwargs["json"] == {
+        "script_version": 2,
+        "animation_blocks": [],
+    }
+
+
 def test_vimo_client_render_assemble_uses_the_mockable_scene_image_dto():
     http = Mock(spec=HttpServiceClient)
     http.request_json.return_value = {
@@ -464,10 +518,13 @@ def test_get_script_accepts_thumbnail_fields_vimo_ai_added_without_a_version_bum
         ],
         "thumbnail_text": "Mưa kỷ lục 399mm",
         "thumbnail_image_id": "6aae851cfc62ad16a56b72b7:0",
+        "script_version": 2,
     }
     client = VimoClient("https://vimo.test", http=http)
 
     script = client.get_script("project-1")
+
+    assert script["script_version"] == 2
 
     assert script["thumbnail_text"] == "Mưa kỷ lục 399mm"
     assert script["thumbnail_image_id"] == "6aae851cfc62ad16a56b72b7:0"
@@ -783,3 +840,31 @@ def test_youtube_set_thumbnail_omits_url_when_not_given():
     )
     client.set_thumbnail("868", "https://x/i")
     assert http.call[2]["json"]["thumbnail_url"] == "https://x/i"
+
+
+def _publish_job_metadata(**kwargs):
+    http = Mock(spec=HttpServiceClient)
+    http.request_optional_json.side_effect = [None, None, None, None]
+    http.request_json.side_effect = [
+        {"id": "job-1"},
+        {"validation_result": {"passed": True}},
+    ]
+    client = YouTubeIntegrationClient("https://youtube.test", http=http)
+    client.publish(
+        "cluster-1", "p1", "Tiêu đề", "https://s/file", "sum", 1024, 15.0,
+        channel_id="channel-1", **kwargs,
+    )
+    return http.request_json.call_args_list[0].kwargs["json"]["metadata"]
+
+
+def test_youtube_client_publish_sends_language_and_made_for_kids():
+    metadata = _publish_job_metadata(language="vi", made_for_kids=False, category_id="17")
+    assert metadata["default_language"] == "vi"
+    assert metadata["made_for_kids"] is False
+    assert metadata["category_id"] == "17"
+
+
+def test_youtube_client_publish_omits_language_and_made_for_kids_when_unknown():
+    metadata = _publish_job_metadata()
+    assert "default_language" not in metadata and "made_for_kids" not in metadata
+    assert metadata["category_id"] == "22"

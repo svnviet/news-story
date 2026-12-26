@@ -21,10 +21,16 @@ class AutoPublishScheduleRepository:
 
     def ensure_indexes(self):
         self.schedules.create_index("schedule_id", unique=True)
-        # One configured channel can belong to at most one schedule. Null is
-        # intentionally excluded so multiple draft schedules may exist.
+        # A channel can be used by at most one schedule per source, so a news
+        # schedule and a football schedule may publish to the same YouTube
+        # channel. Null is excluded so multiple draft schedules may exist.
+        try:
+            self.schedules.drop_index("channel_id_1")  # old channel-only index
+        except Exception:
+            pass
         self.schedules.create_index(
-            "channel_id",
+            [("channel_id", 1), ("source", 1)],
+            name="channel_id_source_unique",
             unique=True,
             partialFilterExpression={"channel_id": {"$type": "string"}},
         )
@@ -52,7 +58,7 @@ class AutoPublishScheduleRepository:
                 "created_at", 1
             )
         ]
-        return {"platform": "youtube", **schedule, "items": items}
+        return {"platform": "youtube", "source": "news", **schedule, "items": items}
 
     def list(self):
         return [
@@ -64,10 +70,30 @@ class AutoPublishScheduleRepository:
         schedule = self.schedules.find_one({"schedule_id": schedule_id})
         return self._with_items(schedule) if schedule else None
 
-    def channel_owner(self, channel_id):
+    def football_schedule(self):
+        """The enabled football schedule (the channel news-nlp-sports' videos
+        go to), or None. Its upload times come from the sports service, so it
+        has no items."""
+        return self.schedules.find_one(
+            {
+                "source": "football",
+                "enabled": True,
+                "channel_id": {"$type": "string", "$ne": ""},
+            },
+            sort=[("created_at", 1)],
+        )
+
+    def channel_owner(self, channel_id, source=None):
+        """Schedule id owning this channel for the given source (any source
+        when None)."""
         if not channel_id:
             return None
-        schedule = self.schedules.find_one({"channel_id": channel_id})
+        query = {"channel_id": channel_id}
+        if source == "news":
+            query["source"] = {"$in": ["news", None]}  # legacy rows have no source
+        elif source:
+            query["source"] = source
+        schedule = self.schedules.find_one(query)
         return schedule["schedule_id"] if schedule else None
 
     def _replace_items(self, schedule_id, item_data, now):

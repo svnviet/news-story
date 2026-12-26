@@ -56,6 +56,9 @@ class YouTubeIntegrationClient:
         description="",
         tags=None,
         thumbnail_url=None,
+        category_id="22",
+        language=None,
+        made_for_kids=None,
     ) -> str:
         """file_url must be an http(s) URL yb-integration can fetch the
         render from -- since it moved off this host's shared artifact
@@ -104,18 +107,24 @@ class YouTubeIntegrationClient:
                 )
             channel_id = channels[0]["channel_id"]
 
+        metadata = {
+            "title": headline,
+            "description": description,
+            "tags": tags or [],
+            "category_id": category_id,
+        }
+        # Omitted (not null) when unknown, so yb-integration keeps its default.
+        if language:
+            metadata["default_language"] = language
+        if made_for_kids is not None:
+            metadata["made_for_kids"] = made_for_kids
         job = self.http.request_json(
             "POST",
             "/publication-jobs",
             json={
                 "video_project_id": yb_project_id,
                 "channel_id": channel_id,
-                "metadata": {
-                    "title": headline,
-                    "description": description,
-                    "tags": tags or [],
-                    "category_id": "22",
-                },
+                "metadata": metadata,
                 "publish": {"mode": "IMMEDIATE", "privacy_status": "public"},
                 # Tied to yb_project_id, not just cluster_id: yb-integration
                 # returns the *existing* job for a reused idempotency key

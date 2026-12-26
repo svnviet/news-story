@@ -386,6 +386,63 @@ class VideoPublishService:
             counts["reattached"] += 1
         return counts
 
+    def with_publications(self, cluster_id, generations: list[dict]) -> list[dict]:
+        """Adds to each history video the channel it was (being) uploaded to."""
+        by_generation = {
+            row.get("video_generation_id"): row
+            for row in self.publications.list_for_cluster(cluster_id)
+            if row.get("platform") == "youtube"
+        }
+        for generation in generations:
+            row = by_generation.get(generation.get("video_generation_id"))
+            generation["publication"] = row and {
+                "channel_id": row.get("destination_id"),
+                "status": row.get("status"),
+                "url": row.get("public_url"),
+                "error": row.get("last_error"),
+            }
+        return generations
+
+    def sync_generation(self, generation: dict) -> dict:
+        """Brings an unfinished generation in the history up to date from
+        vimo-ai, when it is read. Only the cluster's current job has a poller
+        (and reconcile_generating behind it), so any other GENERATING record --
+        one attached by hand, or superseded mid-render -- would never change.
+        Best-effort: on any error the stored record is returned as it was."""
+        cluster_id = generation["cluster_id"]
+        generation_id = generation["video_generation_id"]
+        project_id = generation.get("vimo_project_id")
+        if generation.get("status") != "GENERATING" or not project_id:
+            return generation
+        job = self.jobs.get(cluster_id)
+        if not job or job.get("video_generation_id") == generation_id:
+            return generation
+        try:
+            project = self.vimo_client.get_video_project(project_id)
+            self.jobs.record_poll_progress(cluster_id, project, generation_id)
+            if project["status"] == "COMPLETED":
+                output = self.vimo_client.get_video_project_output(project_id)
+                script = self.vimo_client.get_script(project_id)
+                if script:
+                    self.jobs.record_script(cluster_id, script, generation_id)
+                    merge_scene_timing(
+                        self.jobs, cluster_id, generation_id, script, output
+                    )
+                self.jobs.mark_video_ready(cluster_id, output, generation_id)
+            elif project["status"] in ("FAILED", "CANCELLED"):
+                self.jobs.mark_video_failed(
+                    cluster_id,
+                    project.get("failure_message") or f"status={project['status']}",
+                    generation_id,
+                    stage=project.get("current_stage"),
+                )
+        except Exception:
+            log.warning(
+                "sync_generation failed for cluster=%s generation=%s",
+                cluster_id, generation_id, exc_info=True,
+            )
+        return self.jobs.get_video_generation(cluster_id, generation_id)
+
     def continue_polling(
         self, cluster_id, project_id, video_generation_id, *, auto_approve=False
     ):
@@ -1065,8 +1122,11 @@ class VideoPublishService:
     def reset_seo(self, cluster_id):
         return self.update_seo(cluster_id)
 
-    def upload(self, cluster_id, *, channel_id=None, platform="youtube"):
-        """Mirrors routes_video.py::upload_youtube."""
+    def upload(
+        self, cluster_id, *, channel_id=None, platform="youtube", video_generation_id=None
+    ):
+        """Uploads the cluster's current video, or, with video_generation_id,
+        any finished video from its history -- each to its own channel."""
         platform = (platform or "youtube").strip().lower()
         if platform not in self.SUPPORTED_UPLOAD_PLATFORMS:
             raise VideoNotReady(
@@ -1075,6 +1135,21 @@ class VideoPublishService:
                 f"Only {sorted(self.SUPPORTED_UPLOAD_PLATFORMS)} works today."
             )
         job = self.jobs.get(cluster_id)
+        # None from here on means "the current video" to the repository.
+        older = None
+        if video_generation_id and video_generation_id != (job or {}).get(
+            "video_generation_id"
+        ):
+            older = video_generation_id
+            job = self.jobs.get_video_generation(cluster_id, older)
+            if job and not channel_id:
+                raise VideoNotReady("Chọn kênh YouTube cho video này")
+
+        def reload():
+            if older:
+                return self.jobs.get_video_generation(cluster_id, older)
+            return self.jobs.get(cluster_id)
+
         # OR'd against legacy status: a job already VIDEO_READY from before
         # video_status existed hasn't had a new write to backfill it yet.
         if not job or (
@@ -1084,7 +1159,8 @@ class VideoPublishService:
             raise VideoNotReady("Video not ready to upload")
         cluster = self.pipeline.clusters.get(cluster_id) or {}
         headline = video_title_for(cluster, job)
-        file_url = f"{Config.STORY_API_PUBLIC_URL.rstrip('/')}/story-intelligence/clusters/{cluster_id}/video/file"
+        video_path = f"videos/{older}" if older else "video"
+        file_url = f"{Config.STORY_API_PUBLIC_URL.rstrip('/')}/story-intelligence/clusters/{cluster_id}/{video_path}/file"
 
         # Re-verify against vimo-ai's current output rather than trusting the
         # cached checksum/size -- vimo-ai's project can complete again after
@@ -1118,7 +1194,7 @@ class VideoPublishService:
             job["vimo_project_id"],
             job.get("video_generation_id"),
         )
-        job = self.jobs.get(cluster_id)
+        job = reload()
         if output:
             # Mutates job["script_snapshot"]["scenes"][...] in place -- no
             # further re-fetch needed for build_youtube_metadata below to
@@ -1155,7 +1231,7 @@ class VideoPublishService:
                 f"This video is already being published to {platform}"
             )
 
-        self.jobs.mark_uploading(cluster_id)
+        self.jobs.mark_uploading(cluster_id, older)
 
         def run():
             with run_context(job.get("video_generation_id")):
@@ -1176,35 +1252,37 @@ class VideoPublishService:
                     tags=tags,
                     thumbnail_url=thumbnail_url_for(job),
                 )
-                self.jobs.link_upload_job(cluster_id, job_id)
+                self.jobs.link_upload_job(cluster_id, job_id, older)
                 self.publications.mark_uploading(
                     publication["publication_id"], job_id
                 )
             except Exception as exc:
-                self.jobs.mark_upload_failed(cluster_id, str(exc))
+                self.jobs.mark_upload_failed(cluster_id, str(exc), older)
                 self.publications.mark_failed(publication["publication_id"], exc)
                 return
-            self._poll_upload(cluster_id, job_id, publication["publication_id"])
+            self._poll_upload(cluster_id, job_id, publication["publication_id"], older)
 
         threading.Thread(target=run, daemon=True).start()
         return job
 
-    def _poll_upload(self, cluster_id, yb_job_id, publication_id=None):
+    def _poll_upload(self, cluster_id, yb_job_id, publication_id=None, older=None):
         job = self.jobs.get(cluster_id) or {}
-        with run_context(job.get("video_generation_id")):
-            self._poll_upload_traced(cluster_id, yb_job_id, publication_id)
+        with run_context(older or job.get("video_generation_id")):
+            self._poll_upload_traced(cluster_id, yb_job_id, publication_id, older)
 
-    def _poll_upload_traced(self, cluster_id, yb_job_id, publication_id=None):
+    def _poll_upload_traced(
+        self, cluster_id, yb_job_id, publication_id=None, older=None
+    ):
         try:
             result = self.youtube_client.poll_publication_job(
                 yb_job_id,
                 lambda pub_job: self.jobs.record_upload_progress(
-                    cluster_id, pub_job["status"]
+                    cluster_id, pub_job["status"], older
                 ),
             )
             if result["status"] == "PUBLISHED":
                 youtube_url = (result.get("published_video") or {}).get("youtube_url")
-                self.jobs.mark_published(cluster_id, youtube_url)
+                self.jobs.mark_published(cluster_id, youtube_url, older)
                 if publication_id:
                     external_post_id = (result.get("published_video") or {}).get(
                         "youtube_video_id"
@@ -1230,23 +1308,26 @@ class VideoPublishService:
                     f"status={result['status']}: "
                     f"{json.dumps(detail, ensure_ascii=False, default=str)}"
                 )
-                self.jobs.mark_upload_failed(cluster_id, error_message)
+                self.jobs.mark_upload_failed(cluster_id, error_message, older)
                 if publication_id:
                     self.publications.mark_failed(publication_id, error_message)
         except Exception as exc:
-            self.jobs.mark_upload_failed(cluster_id, str(exc))
+            self.jobs.mark_upload_failed(cluster_id, str(exc), older)
             if publication_id:
                 self.publications.mark_failed(publication_id, exc)
 
-    def continue_upload_polling(self, cluster_id, yb_job_id):
+    def continue_upload_polling(self, cluster_id, yb_job_id, older=None):
         """Resumes background polling for an in-flight YouTube upload after
         a story-api restart -- mirrors continue_polling for video
         generation. See resume_pending."""
-        publication = self.publications.get(cluster_id, "youtube")
+        generation_id = older or (self.jobs.get(cluster_id) or {}).get(
+            "video_generation_id"
+        )
+        publication = self.publications.current(cluster_id, "youtube", generation_id)
         publication_id = publication.get("publication_id") if publication else None
         threading.Thread(
             target=self._poll_upload,
-            args=(cluster_id, yb_job_id, publication_id),
+            args=(cluster_id, yb_job_id, publication_id, older),
             daemon=True,
         ).start()
 
@@ -1269,3 +1350,10 @@ class VideoPublishService:
             yb_job_id = job.get("yb_job_id")
             if yb_job_id:
                 self.continue_upload_polling(job["cluster_id"], yb_job_id)
+        for video in self.jobs.list_uploading_generations():
+            current = self.jobs.get(video["cluster_id"]) or {}
+            generation_id = video["video_generation_id"]
+            if video.get("yb_job_id") and current.get("video_generation_id") != generation_id:
+                self.continue_upload_polling(
+                    video["cluster_id"], video["yb_job_id"], generation_id
+                )

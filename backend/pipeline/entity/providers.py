@@ -1,9 +1,9 @@
 import re
 import unicodedata
-from dataclasses import dataclass
 
 from domain.evidence import EvidenceUnit
 from pipeline.geocoding.geo_resolver import GeoResolver
+from settings import entity_lexicon as lex
 from settings.constants import (
     ORGANIZATION_CONNECTORS,
     ORGANIZATION_KEYWORDS,
@@ -13,28 +13,20 @@ from settings.constants import (
     PERSON_ROLE_PREFIX_MODIFIERS,
     PERSON_TITLE_PREFIXES,
     VN_PROVINCES,
+    VN_SURNAMES,
 )
 from underthesea import ner
+
+from .candidates import RawCandidate
+from .phrases import alternatives, is_inside_a_name
+
+_BIRTH_NAME_WINDOW = 80  # characters read back from a birth year
 
 # Candidate providers only ever *propose* spans -- they never decide the final
 # type or merge a role into a name. That decision is made later by boundary/
 # type resolution (entity/pipeline.py), using agreement across providers.
 # None of these providers touch preprocessing/entity_extractor.py; they are a
 # parallel, independent, offset-aware implementation (design report layer A-C).
-
-
-@dataclass
-class RawCandidate:
-    text: str
-    start: int  # offset within EvidenceUnit.text
-    end: int
-    entity_type: str  # "PERSON" | "ORGANIZATION" | "LOCATION"
-    source: str  # "dictionary" | "person_pattern" | "org_pattern" | "ner"
-    score: float
-    role_span: tuple[str, int, int] | None = (
-        None  # (role_text, start, end), PERSON only
-    )
-    geo: dict | None = None
 
 
 class DictionaryProvider:
@@ -148,8 +140,79 @@ class PatternProvider:
         reverse=True,
     )
 
+    # A birth year or an age right after a capitalised run marks a person:
+    # "Phạm Hồng Phong (SN 1979", "Nguyễn Đăng Đức SN 2002", "Lê Văn A (35 tuổi".
+    # Crime reports introduce almost everyone this way, while the NER model
+    # often types the same name LOCATION. Two words minimum: a lone "Đức" or
+    # "Phong" is left to the other providers.
+    _birth_marker = re.compile(
+        r"(?:\s{0,3}[(,]\s{0,3}|\s{1,3})"
+        r"(?:(?:SN|sinh\s{1,3}năm)\s{0,3}:?\s{0,3}(?P<year>19\d{2}|20[0-2]\d)"
+        r"|\d{1,2}\s{1,3}tuổi)(?!\w)"
+    )
+    _place_names = set(VN_PROVINCES) | set(lex.COUNTRIES) | set(lex.FOREIGN_CITIES)
+    _place_context = re.compile(
+        r"(?:người|công dân|quốc tịch|gốc|tỉnh|xã|phường|huyện|quận|thôn|tại|ở)\s+$", re.I
+    )
+    _name_words_before = re.compile(r"(?:(?<![\w-])[^\W\d_]+ ?){1,5}$")
+
     def find(self, evidence: EvidenceUnit) -> list[RawCandidate]:
-        return self._people(evidence.text) + self._organizations(evidence.text)
+        return (
+            self._people(evidence.text)
+            + self._people_with_birth(evidence.text)
+            + self._organizations(evidence.text)
+        )
+
+    @classmethod
+    def _people_with_birth(cls, text: str) -> list[RawCandidate]:
+        candidates = []
+        titles = alternatives(
+            set(PERSON_TITLE_PREFIXES)
+            | set(lex.TITLE_ACRONYMS)
+            | set(VN_PROVINCES)
+            | set(lex.COUNTRIES) - set(lex.AMBIGUOUS_COUNTRIES)
+            | set(lex.NOT_NAME_WORDS) - VN_SURNAMES
+        )
+        for marker in cls._birth_marker.finditer(text):
+            end = marker.start()
+            window_start = max(0, end - _BIRTH_NAME_WINDOW)
+            before = cls._name_words_before.search(text[window_start:end])
+            if not before:
+                continue
+            # "Lễ Giáng sinh năm 2026", "lễ Phục sinh năm 2025": a holiday.
+            if marker.group("year") and before.group().split()[-1] in ("Giáng", "Phục"):
+                continue
+            # Keep the capitalised words nearest the marker. Case is tested per
+            # word: a regex range over Vietnamese letters mixes both cases.
+            start = end
+            for word in reversed(list(re.finditer(r"\S+", before.group()))):
+                if not word.group()[0].isupper():
+                    break
+                start = window_start + before.start() + word.start()
+            # "Hà Nội Bà Sương", "Theo NSND Trịnh Kim Chi": places, titles and
+            # opening words in front are not part of the name.
+            while True:
+                lead = re.match(rf"(?:{titles})\s+", text[start:end])
+                if not lead:
+                    break
+                start += lead.end()
+            name = text[start:end]
+            if len(name.split()) < 2 or name in cls._place_names:
+                continue
+            # "một người Ấn Độ, 35 tuổi": a nationality or a place, not a name.
+            if cls._place_context.search(text[max(0, start - 20) : start]):
+                continue
+            candidates.append(
+                RawCandidate(
+                    text=text[start:end],
+                    start=start,
+                    end=end,
+                    entity_type="PERSON",
+                    source="person_birth_pattern",
+                    score=1.0,
+                )
+            )
+        return candidates
 
     @classmethod
     def _strip_trailing_noise(cls, words: list) -> list:
@@ -206,6 +269,10 @@ class PatternProvider:
             pattern = rf"\b({modifier}{re.escape(prefix)}{continuation})\s+((?:[A-ZĐ][\wÀ-ỹ-]*\s*){{1,6}})"
             for match in re.finditer(pattern, text):
                 role_start, role_end = match.start(1), match.end(1)
+                if prefix in ("Anh", "Bà", "Ông", "Bác", "Chị") and is_inside_a_name(
+                    text, role_start
+                ):
+                    continue
                 name_start, name_end = match.start(2), match.end(2)
                 words = self._strip_trailing_noise(
                     list(re.finditer(r"\S+", text[name_start:name_end]))
@@ -229,12 +296,25 @@ class PatternProvider:
     def _organizations(self, text: str) -> list[RawCandidate]:
         candidates = []
         connectors = "|".join(re.escape(word) for word in ORGANIZATION_CONNECTORS)
+        provinces = "|".join(
+            re.escape(name) for name in sorted(VN_PROVINCES, key=len, reverse=True)
+        )
+        # "UBND tỉnh Thanh Hóa Nguyễn Văn Thi" / "UBND tỉnh Đỗ Minh Tuấn": the
+        # office holder's name follows with no punctuation. End the span after
+        # the province, or after "tỉnh" when a full name comes next.
+        swallowed_name = re.compile(
+            rf"(?P<keep>^.*?\btỉnh\s+(?:{provinces}))(?:\s+[^\W\d_]+){{2,}}$"
+            rf"|(?P<bare>^.*?\btỉnh)(?!\s+(?:{provinces})(?!\w))(?:\s+[^\W\d_]+){{3,}}$"
+        )
         continuation = rf"(?:[A-ZĐ][\wÀ-ỹ-]*|{connectors})\b"
         for prefix in sorted(ORGANIZATION_KEYWORDS, key=len, reverse=True):
             pattern = rf"\b({re.escape(prefix)}(?:\s+{continuation}){{0,10}})"
             for match in re.finditer(pattern, text):
                 start = match.start(1)
                 stripped = match.group(1).rstrip(" ,.;:")
+                holder = swallowed_name.match(stripped)
+                if holder:
+                    stripped = holder.group("keep") or holder.group("bare")
                 end = start + len(stripped)
                 candidates.append(
                     RawCandidate(

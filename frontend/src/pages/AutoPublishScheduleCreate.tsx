@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ApiError, createAutoPublishSchedule, listAutoPublishCategories, listAutoPublishTemplates, listYoutubeChannels } from '../api'
-import type { AvailableTemplate, ScheduleItemConfig, YoutubeChannel } from '../types'
+import type { AvailableTemplate, ScheduleConfig, ScheduleItemConfig, YoutubeChannel } from '../types'
 import ScheduleItemsEditor from '../components/ScheduleItemsEditor'
+
+const FOOTBALL_NOTE = 'Video bóng đá do news-nlp-sports làm xong sẽ được đăng lên kênh này vào đúng giờ dịch vụ đó hẹn cho từng video (publish_at). Không cần thêm item/giờ.'
 
 export default function AutoPublishScheduleCreate() {
   const navigate = useNavigate()
@@ -12,6 +14,7 @@ export default function AutoPublishScheduleCreate() {
 
   const [enabled, setEnabled] = useState(true)
   const [platform, setPlatform] = useState('youtube')
+  const [source, setSource] = useState<ScheduleConfig['source']>('news')
   const [items, setItems] = useState<ScheduleItemConfig[]>([])
   const [channelId, setChannelId] = useState('')
   const [saving, setSaving] = useState(false)
@@ -31,6 +34,7 @@ export default function AutoPublishScheduleCreate() {
         enabled,
         platform,
         channel_id: channelId || null,
+        source,
         items,
       })
       navigate('/auto-publish')
@@ -54,8 +58,24 @@ export default function AutoPublishScheduleCreate() {
         </label>
 
         <label className="mt-3 block text-xs text-gray-500">
+          Nguồn video
+          <select
+            value={source}
+            onChange={(e) => {
+              const next = e.target.value as ScheduleConfig['source']
+              setSource(next)
+              if (next === 'football') { setPlatform('youtube'); setItems([]) }
+            }}
+            className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm"
+          >
+            <option value="news">Tin tức — tạo video theo giờ của từng item</option>
+            <option value="football">Bóng đá — đăng video của news-nlp-sports theo giờ hẹn</option>
+          </select>
+        </label>
+
+        <label className="mt-3 block text-xs text-gray-500">
           Nền tảng upload
-          <select value={platform} onChange={(e) => setPlatform(e.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm">
+          <select value={platform} onChange={(e) => setPlatform(e.target.value)} disabled={source === 'football'} className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm">
             <option value="youtube">YouTube</option>
             <option value="tiktok">TikTok</option>
           </select>
@@ -69,7 +89,7 @@ export default function AutoPublishScheduleCreate() {
               onChange={(e) => setChannelId(e.target.value)}
               className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm text-gray-900"
             >
-              <option value="">Mặc định (kênh active đầu tiên)</option>
+              {source !== 'football' && <option value="">Mặc định (kênh active đầu tiên)</option>}
               {channels.map((channel) => (
                 <option key={channel.channel_id} value={channel.channel_id}>
                   {channel.title} — youtube — {channel.channel_id}
@@ -83,16 +103,20 @@ export default function AutoPublishScheduleCreate() {
           )}
         </label>
 
-        <div className="mt-4">
-          <p className="mb-2 text-xs font-semibold text-gray-700">Schedule items</p>
-          <ScheduleItemsEditor items={items} templates={templates} categories={categories} onChange={setItems} />
-        </div>
+        {source === 'football' ? (
+          <p className="mt-4 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-800">{FOOTBALL_NOTE}</p>
+        ) : (
+          <div className="mt-4">
+            <p className="mb-2 text-xs font-semibold text-gray-700">Schedule items</p>
+            <ScheduleItemsEditor items={items} templates={templates} categories={categories} onChange={setItems} />
+          </div>
+        )}
 
         {error && <p className="mt-3 text-xs text-red-600">{error}</p>}
 
         <button
           onClick={handleCreate}
-          disabled={saving}
+          disabled={saving || (source === 'football' && !channelId)}
           className="mt-4 rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
         >
           {saving ? 'Đang tạo…' : 'Tạo schedule'}

@@ -110,10 +110,11 @@ def sync_fixture(status):
 
     db = mongomock.MongoClient().db
     briefs, links = PolicyBriefRepository(db), PolicyLinkRepository(db)
-    briefs.upsert("335/2026/NĐ-CP", {"status": status, "title": "t"})
+    title = "Quy định chính sách trợ giúp người cao tuổi neo đơn"
+    briefs.upsert("335/2026/NĐ-CP", {"status": status, "title": title})
     for i, (cluster, conf) in enumerate([("c1", 0.95), ("c2", 0.95), ("folded", 0.95), ("c3", 0.6)]):
         links.upsert({"source_item_id": f"a{i}", "document_number": "335/2026/NĐ-CP", "cluster_id": cluster,
-                      "source_id": "s", "confidence": conf})
+                      "source_id": "s", "confidence": conf, "evidence": f"Nghị định 335/2026/NĐ-CP {title}"})
     return db, briefs, links, PolicyGroupSyncService
 
 
@@ -134,7 +135,8 @@ def test_group_materializes_once_facts_ready_and_grows_with_new_articles():
     assert Sync(briefs, links, groups).run()["materialized"] == 1
     assert briefs.get("335/2026/NĐ-CP")["group_basis"] == "document_facts"
     links.upsert({"source_item_id": "a9", "document_number": "335/2026/NĐ-CP", "cluster_id": "c4",
-                  "source_id": "s", "confidence": 0.95})
+                  "source_id": "s", "confidence": 0.95,
+                  "evidence": "Nghị định 335/2026/NĐ-CP Quy định chính sách trợ giúp người cao tuổi neo đơn"})
     assert Sync(briefs, links, groups).run()["grown"] == 1
     assert "c4" in groups.groups["335/2026/NĐ-CP"]["member_cluster_ids"]
 
@@ -339,3 +341,21 @@ def test_intake_reaches_older_documents_after_a_bulk_crawl():
     service.run(limit=2)
     service.run(limit=2)
     assert db.policy_briefs.count_documents({}) == 6  # the oldest two are not starved by the settled newest
+
+
+def test_group_ignores_clusters_that_only_mention_the_document_in_passing():
+    db, briefs, links, Sync = sync_fixture("facts_ready")
+    links.upsert({"source_item_id": "passing", "document_number": "335/2026/NĐ-CP", "cluster_id": "c1b",
+                  "source_id": "s", "confidence": 0.95,
+                  "evidence": "cổ phiếu tăng nhờ Nghị định 335/2026/NĐ-CP được kỳ vọng hỗ trợ lợi nhuận"})
+    groups = FakeGroups()
+    Sync(briefs, links, groups).run()
+    assert "c1b" not in groups.groups["335/2026/NĐ-CP"]["member_cluster_ids"]
+
+
+def test_is_readable_rejects_ocr_noise_and_keeps_vietnamese_text():
+    from policy.facts import is_readable
+
+    assert not is_readable("Tty theo mtc tlQ giern gi6 tr! thgc ctia viSn tti6u lQ, v6n tlugc c6p so voi mfc")
+    assert is_readable("Ngân hàng Nhà nước quy định tỷ lệ dư nợ cho vay so với tổng tiền gửi tối đa là 95%.")
+    assert is_readable("Mức 2,5 triệu đồng")  # too short to judge

@@ -27,9 +27,27 @@ class StoryFact(StrictDto):
     certainty: Literal["confirmed", "probable", "uncertain"]
 
 
+class ImageItem(StrictDto):
+    url: str
+    # The publisher's own caption, cleaned: lets the video service match the
+    # picture to a scene (and print it under the picture) without a vision model.
+    caption: str | None = Field(default=None, max_length=200)
+    credit: str | None = Field(default=None, max_length=80)  # "Công an cung cấp"
+
+
 class ImageSource(StrictDto):
     source_id: str
     image_urls: list[str]
+    # Optional, additive. `images` has the same order and length as
+    # `image_urls` (thumbnail_image_id is `<source_id>:<index>` into both).
+    article_title: str | None = Field(default=None, max_length=300)
+    images: list[ImageItem] | None = None
+
+    @model_validator(mode="after")
+    def validate_images_match_urls(self):
+        if self.images is not None and [i.url for i in self.images] != self.image_urls:
+            raise ValueError("image_sources[].images must match image_urls (order, length)")
+        return self
 
 
 class StoryPlan(StrictDto):
@@ -289,6 +307,47 @@ class StructuredScript(StrictDto):
     # Shape unknown while it's null, so kept opaque; only stored/passed
     # through, never read here.
     animation_plan: Any | None = None
+    # Revision of this script, bumped by every PATCH :id/script; an edit must
+    # name the one it was based on. vimo-ai added it 2026-12-24. `version`
+    # above is a different number. Optional: stored snapshots predate it.
+    script_version: int | None = Field(default=None, gt=0)
+
+
+# PATCH /v1/video-projects/:id/script. Only fields that were set are sent, so
+# an omitted field keeps its current value on vimo-ai's side.
+class ScriptSceneEdit(StrictDto):
+    scene_id: str = Field(pattern=r"^scene_\d{2,3}$")
+    narration: str | None = Field(default=None, min_length=1)
+    headline: str | None = Field(default=None, min_length=1, max_length=60)
+    subtitle: str | None = Field(default=None, min_length=1, max_length=100)
+
+
+class AnimationBlock(StrictDto):
+    block_id: str = Field(min_length=1)
+    scene_id: str = Field(pattern=r"^scene_\d{2,3}$")
+    template: str = Field(min_length=1)
+    fact_ids: list[str] = Field(min_length=1)
+    data: dict[str, Any]
+    cue_phrases: list[str] | None  # required by vimo-ai, but may be null
+    reason: str
+    start_phrase: str | None = None
+    image_url: str | None = None
+    image_item: int | None = Field(default=None, ge=0)
+
+
+class EditScriptRequest(StrictDto):
+    script_version: int = Field(gt=0)
+    video_title: str | None = None
+    scenes: list[ScriptSceneEdit] = Field(default_factory=list)
+    # The complete new list, not a patch; [] removes every animation.
+    animation_blocks: list[AnimationBlock] | None = None
+
+
+class EditScriptResponse(StrictDto):
+    video_project_id: str
+    script_version: int = Field(gt=0)
+    # Blocks of edited scenes: they still show what the old narration said.
+    animation_blocks_to_review: list[str] = Field(default_factory=list)
 
 
 # POST /v1/media/image-search's own field names are camelCase (sceneId,

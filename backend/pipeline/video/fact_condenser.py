@@ -19,6 +19,10 @@ statement of the surviving fact keeps every number it had.
 import re
 from itertools import combinations
 
+from pipeline.facts.place_guard import places_conflict
+
+from .fact_dedupe import drop_subsumed_facts
+
 _DATE_SUFFIX = re.compile(r"\s*\(ngày\s+([^)]+)\)\s*$")
 _TOKEN = re.compile(r"\w+", re.UNICODE)
 _CERTAINTY_RANK = {"confirmed": 2, "probable": 1, "uncertain": 0}
@@ -105,6 +109,8 @@ def _condense_timeline(facts, merged_into):
             continue
         best_id, best_score = None, 0.0
         for base_id in base_ids:
+            if places_conflict(description, by_id[base_id]["statement"]):
+                continue  # never glue one province's milestone onto another's fact
             score, shared = _relatedness(description, by_id[base_id]["statement"])
             if shared >= _MIN_RELATED_SHARED_TOKENS and score > best_score:
                 best_id, best_score = base_id, score
@@ -240,6 +246,47 @@ def _similar_frame(a, b):
     return bool(fa | fb) and len(fa & fb) / len(fa | fb) >= _MIN_FRAME_SIMILARITY
 
 
+# A figure in these units is a clock time / date / age / duration, never a count
+# that can be summed or restated ("4h" + "5h" is not "9h").
+_TIME_UNITS = {"h", "giờ", "phút", "giây", "ngày", "tháng", "năm", "tuần", "quý", "tuổi", "kỳ"}
+_CAPITALISED = re.compile(r"(?<=[^\W\d_] )[A-ZĐ][^\W\d_]+|(?<=[,;(\"“”] )[A-ZĐ][^\W\d_]+")
+
+
+def _quantity_digits(statement, units):
+    """Digit tokens that belong to a quantity in ``units`` (the figure that is
+    allowed to disappear because the kept fact states the total/newest)."""
+    masked = _DATE.sub(" ", statement)
+    out = set()
+    for m in _QUANTITY.finditer(masked):
+        if m.group(2).lower() in units:
+            out.update(re.findall(r"\d+", m.group(1)))
+    return out
+
+
+_BATCH_LABEL = re.compile(r"\b(?:đợt|lần|giai đoạn)\s+\d+", re.IGNORECASE)
+
+
+def _loose_digits(statement):
+    """Digit tokens, minus dates and the "đợt 2" label of a part of a total."""
+    return set(re.findall(r"\d+", _BATCH_LABEL.sub(" ", _DATE.sub(" ", statement))))
+
+
+def _lossless_absorb(keep, other, units):
+    """True when dropping ``other`` in favour of ``keep`` loses nothing but the
+    figure in ``units``: no other number (clock time, amount, age, article...)
+    and no proper name that ``keep`` lacks."""
+    other_stmt = other["statement"]
+    other_digits = _loose_digits(other_stmt)
+    keep_digits = _loose_digits(keep["statement"])
+    if other_digits - keep_digits - _quantity_digits(other_stmt, units):
+        return False
+    keep_tokens = set(_tokens(keep["statement"]))
+    for name in _CAPITALISED.findall(other_stmt):
+        if name.lower() not in keep_tokens:
+            return False
+    return True
+
+
 def deterministic_metric_groups(facts):
     """Groups ``{keep, absorb, as_of}`` of one metric reported at several
     dates. Two high-confidence patterns only:
@@ -277,6 +324,10 @@ def deterministic_metric_groups(facts):
                 and not _CHANGE_WORDS.search(other["statement"])
             ]
             parts = _subset_summing_to(parts, key, values[0], info)
+            if key in _TIME_UNITS:
+                parts = None
+            if parts and not all(_lossless_absorb(fact, p, {key}) for p in parts):
+                parts = None
             if parts:
                 ids = [p["fact_id"] for p in parts]
                 used.update(ids + [fact["fact_id"]])
@@ -305,8 +356,9 @@ def deterministic_metric_groups(facts):
                 for k, v in quantities.items()
                 if len(v) == 1 and len(oq.get(k, [])) == 1
             ]
-            if shared:
-                absorbed.append(other["fact_id"])
+            if shared and not any(k[0] in _TIME_UNITS for k in shared):
+                if _lossless_absorb(fact, other, {k[0] for k in shared}):
+                    absorbed.append(other["fact_id"])
         if absorbed:
             used.update(absorbed + [fact["fact_id"]])
             groups.append({"keep": fact["fact_id"], "absorb": absorbed, "as_of": ""})
@@ -326,12 +378,17 @@ def _subset_summing_to(parts, key, target, info):
     return None
 
 
-def condense_facts(facts, metric_grouper=deterministic_metric_groups):
+def condense_facts(facts, metric_grouper=deterministic_metric_groups, subsume=True):
     """Return (facts, merged_into). ``merged_into`` maps every removed
-    fact_id to the surviving fact_id that now carries it."""
+    fact_id to the surviving fact_id that now carries it.
+
+    ``subsume`` also drops a fact that a longer fact already says in full
+    (fact_dedupe.py). It never rewrites a surviving statement."""
     facts = [dict(fact, source_ids=list(fact["source_ids"])) for fact in facts]
     merged_into = {}
     facts = _condense_timeline(facts, merged_into)
     if metric_grouper is not None and len(facts) > 1:
         facts = _apply_metric_groups(facts, metric_grouper(facts), merged_into)
+    if subsume and len(facts) > 1:
+        facts = drop_subsumed_facts(facts, merged_into, _absorb)
     return facts, merged_into

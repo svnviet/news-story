@@ -11,17 +11,12 @@ function formatDateTime(value?: string | null): string {
 
 const PACKAGES: { id: ClusterPackage; label: string }[] = [
   { id: 'gov', label: 'Văn bản gov' },
-  { id: 'group', label: 'Nhóm theo văn bản' },
-  { id: 'rss', label: 'Tin RSS' },
   { id: 'football', label: 'Bóng đá toàn cầu' },
-  { id: 'manual', label: 'Gán tay' },
 ]
 const PACKAGE_TONE: Record<ClusterPackage, string> = {
   gov: 'bg-red-50 text-red-700 border-red-200',
-  group: 'bg-purple-50 text-purple-700 border-purple-200',
-  rss: 'bg-blue-50 text-blue-700 border-blue-200',
   football: 'bg-green-50 text-green-700 border-green-200',
-  manual: 'bg-gray-50 text-gray-600 border-gray-200',
+  other: 'bg-gray-50 text-gray-600 border-gray-200',
 }
 
 type LoadState =
@@ -30,8 +25,8 @@ type LoadState =
   | { kind: 'ready'; data: CategoryClustersResponse }
 
 // One page for every editorial cluster-category (/cluster-categories/:id);
-// "Chính sách" is the first. Clusters get in from the dashboard's per-row
-// button and leave from here.
+// "Chính sách" is the first. A gov cluster is rooted in a government document;
+// the news clusters about it are listed under it as "Tin liên quan".
 export default function ClusterCategoryPage() {
   const { categoryId = '' } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -93,7 +88,7 @@ export default function ClusterCategoryPage() {
         <Link to="/" className="text-sm text-gray-500 hover:text-red-600">← Quay lại dashboard</Link>
         <h1 className="mt-2 text-2xl font-bold text-gray-900">Cluster · {title}</h1>
         <p className="mt-1 text-sm text-gray-500">
-          Nhóm cluster gán tay, độc lập với chuyên mục tự động. Thêm cluster bằng nút &quot;+ {title}&quot; ở dashboard.
+          Mỗi cluster gốc là một văn bản của cơ quan nhà nước; các cụm tin báo nói về văn bản đó hiện ở mục &quot;Tin liên quan&quot;.
         </p>
       </div>
 
@@ -149,8 +144,8 @@ export default function ClusterCategoryPage() {
                     onClick={() => navigate(`/clusters/${encodeURIComponent(cluster.cluster_id)}`)}
                   >
                     <td className="whitespace-nowrap px-3 py-2">
-                      <span className={`rounded border px-2 py-0.5 text-xs ${PACKAGE_TONE[cluster.package] ?? PACKAGE_TONE.manual}`}>
-                        {PACKAGES.find((item) => item.id === cluster.package)?.label ?? 'Gán tay'}
+                      <span className={`rounded border px-2 py-0.5 text-xs ${PACKAGE_TONE[cluster.package] ?? PACKAGE_TONE.other}`}>
+                        {PACKAGES.find((item) => item.id === cluster.package)?.label ?? 'Khác'}
                       </span>
                     </td>
                     <td className="max-w-md px-3 py-2">
@@ -161,10 +156,43 @@ export default function ClusterCategoryPage() {
                       >
                         {cluster.canonical_title || cluster.cluster_id}
                       </Link>
+                      {cluster.video_ready === false && (
+                        <span
+                          className="ml-2 rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-700"
+                          title={cluster.video_blocker ?? 'Chưa đủ fact để làm video'}
+                        >
+                          Thiếu nội dung
+                        </span>
+                      )}
                       {cluster.package === 'gov' && (
                         <p className="mt-0.5 text-xs text-gray-500">
-                          {cluster.gov_document_numbers.join(', ')} · {cluster.member_count} cụm tin kèm
+                          {cluster.gov_document_numbers.join(', ')} · {cluster.member_count} cụm tin liên quan
                         </p>
+                      )}
+                      {cluster.related?.length > 0 && (
+                        <details className="mt-1 text-xs" onClick={(e) => e.stopPropagation()}>
+                          <summary className="cursor-pointer text-gray-500 hover:text-gray-700">
+                            Tin liên quan ({cluster.member_count})
+                          </summary>
+                          <ul className="mt-1 space-y-0.5 border-l-2 border-gray-100 pl-3">
+                            {cluster.related.map((item) => (
+                              <li key={item.cluster_id}>
+                                <Link
+                                  to={`/clusters/${encodeURIComponent(item.cluster_id)}`}
+                                  className="text-gray-700 hover:underline"
+                                >
+                                  {item.canonical_title || item.cluster_id}
+                                </Link>
+                                <span className="ml-1 text-gray-400">
+                                  · {item.article_count} bài / {item.source_count} nguồn
+                                </span>
+                              </li>
+                            ))}
+                            {cluster.member_count > cluster.related.length && (
+                              <li className="text-gray-400">… và {cluster.member_count - cluster.related.length} cụm khác</li>
+                            )}
+                          </ul>
+                        </details>
                       )}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2">
@@ -193,7 +221,7 @@ export default function ClusterCategoryPage() {
             </table>
             {state.data.clusters.length === 0 && (
               <p className="px-4 py-12 text-center text-sm text-gray-400">
-                Chưa có cluster nào trong nhóm này. Ở dashboard, bấm &quot;+ {title}&quot; trên một cluster để thêm.
+                Chưa có cluster nào trong nhóm này.
               </p>
             )}
           </div>

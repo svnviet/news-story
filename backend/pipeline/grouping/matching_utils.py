@@ -6,6 +6,9 @@ from cluster_matcher.py once a second consumer needed them: these were
 already pure/stateless, so importing another matcher's own private names
 would have been the wrong shape."""
 
+import re
+import unicodedata
+
 
 def entity_tokens(cluster: dict) -> set[str]:
     entities = cluster.get("entities") or {}
@@ -48,3 +51,15 @@ def jaccard(left: set, right: set) -> float:
     if not left or not right:
         return 0.0
     return len(left & right) / len(left | right)
+
+
+def text_tokens(text: str) -> set[str]:
+    """Diacritic-stripped, case-folded word tokens of a sentence -- the
+    comparison form for near-duplicate/paraphrase detection (a publisher's
+    "Bộ GTVT" vs "Bộ giao thông" differ by accents/case only in practice)."""
+    normalized = "".join(
+        ch
+        for ch in unicodedata.normalize("NFD", (text or "").casefold())
+        if unicodedata.category(ch) != "Mn"
+    ).replace("đ", "d")
+    return set(re.findall(r"[a-z0-9]+", normalized))

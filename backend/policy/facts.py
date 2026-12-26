@@ -34,6 +34,33 @@ _STATUS_TEXT = {
 }
 
 
+_VOWELS = set("aeiouyàáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ")
+_TOKEN = re.compile(r"[^\s]+")
+MAX_BAD_TOKEN_RATIO = 0.2
+
+
+def is_readable(text: str) -> bool:
+    """False for scanned-PDF OCR garbage ("Tty theo mtc tlQ giern gi6 tr!").
+
+    A Vietnamese syllable always has a vowel and never mixes digits or stray
+    symbols into a word, so a high share of tokens that do is OCR noise.
+    Short strings and numeric-only tokens are not judged."""
+    tokens = [t.strip(".,;:()\"'") for t in _TOKEN.findall(text or "")]
+    words = [t for t in tokens if sum(c.isalpha() for c in t) >= 2]
+    if len(words) < 4:
+        return True
+    bad = 0
+    for word in words:
+        letters = [c for c in word if c.isalpha()]
+        no_vowel = not any(c.lower() in _VOWELS for c in letters)
+        digit_in_word = any(c.isdigit() for c in word) and len(letters) >= 2 and not word[0].isdigit()
+        stray = any(c in "!?|~^*_" for c in word)
+        mid_upper = any(c.isupper() for c in word[1:]) and not word.isupper()
+        if no_vowel or digit_in_word or stray or mid_upper:
+            bad += 1
+    return bad / len(words) <= MAX_BAD_TOKEN_RATIO
+
+
 def _clean(value: str) -> str:
     return " ".join((value or "").split())
 
@@ -79,12 +106,12 @@ def build_facts(item: dict, full_text: str = "") -> list[dict]:
 
     for field, fact_type in FIELD_FACT_TYPES.items():
         text = _clean(extraction.get(field))
-        if text:
+        if text and is_readable(text):
             facts.append(_fact(fact_type, text[:300], item, text, field))
 
     # Money/percent sentences straight from the full text: the amount a
     # citizen receives is the fact most worth quoting verbatim.
-    money = [s for s in re.split(r"(?<=[.;])\s+", _clean(full_text)) if _MONEY.search(s) and len(s) < 400]
+    money = [s for s in re.split(r"(?<=[.;])\s+", _clean(full_text)) if _MONEY.search(s) and len(s) < 400 and is_readable(s)]
     for sentence in money[:MAX_MONEY_FACTS]:
         facts.append(_fact("muc_tien", sentence, item, sentence, "full_text"))
     return _dedupe(facts)

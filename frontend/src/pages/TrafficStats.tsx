@@ -9,7 +9,8 @@ type LoadState =
   | { kind: 'error'; message: string }
   | { kind: 'ready'; data: TrafficStats }
 
-const RANGES = [1, 7, 14, 30]
+// 0 = everything recorded so far (backend: days=0).
+const RANGES = [1, 7, 14, 30, 90, 0]
 
 // Labels for the page-request classes news-collection's web/traffic.py assigns.
 const HIT_LABELS: Record<string, string> = {
@@ -113,7 +114,7 @@ export default function TrafficStats() {
                   days === range ? 'border-red-600 bg-red-600 text-white' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
                 }`}
               >
-                {range === 1 ? 'Hôm nay' : `${range} ngày`}
+                {range === 0 ? 'Tất cả' : range === 1 ? 'Hôm nay' : `${range} ngày`}
               </button>
             ))}
           </div>
@@ -138,16 +139,18 @@ export default function TrafficStats() {
           </div>
 
           <section className="mb-6 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-            <h2 className="mb-3 text-sm font-semibold text-gray-700">Khách theo ngày</h2>
+            <h2 className="mb-3 text-sm font-semibold text-gray-700">
+              Khách theo ngày{data.all_time ? ` (toàn bộ ${data.days} ngày, từ ${data.daily[0]?.day ?? ""})` : ''}
+            </h2>
             <div className="mb-2 flex gap-4 text-xs text-gray-500">
               <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-green-500" />Người thật</span>
               <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-amber-400" />Chưa tương tác</span>
               <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-red-500" />Bot</span>
             </div>
-            <ul className="space-y-1">
+            <ul className="max-h-96 space-y-1 overflow-y-auto pr-1">
               {data.daily.map((d) => (
                 <li key={d.day} className="flex items-center gap-3 text-xs">
-                  <span className="w-20 shrink-0 text-gray-500">{d.day.slice(5)}</span>
+                  <span className="w-20 shrink-0 text-gray-500">{data.days > 120 ? d.day : d.day.slice(5)}</span>
                   <div className="flex h-3 flex-1 overflow-hidden rounded bg-gray-100">
                     <div className="bg-green-500" style={{ width: `${(d.human_visitors / maxDaily) * 100}%` }} />
                     <div className="bg-amber-400" style={{ width: `${(d.unengaged_visitors / maxDaily) * 100}%` }} />

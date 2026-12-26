@@ -2,8 +2,6 @@
 
 import json
 
-from policy.classifier import CATEGORY_ID, PolicyClusterClassifier
-from policy.group_sync import PolicyGroupSyncService
 from policy.mapping import PolicyMappingService
 from policy.repositories import (
     ClusterReadRepository,
@@ -17,6 +15,8 @@ from policy.repositories import (
 )
 from policy.services import PolicyIntakeService, PolicyLinkService
 
+CATEGORY_ID = "chinh-sach"
+
 
 def run_once(db, gov_clusters: bool = False) -> dict:
     ensure_indexes(db)
@@ -27,20 +27,14 @@ def run_once(db, gov_clusters: bool = False) -> dict:
     links = PolicyLinkRepository(db)
     result = {"intake": intake.run(), "links": _link_until_caught_up(linker)}
     # Composition root: the one place policy meets the story pipeline.
-    from services.policy_group_adapter import PolicyCategoryAdapter, PolicyClusterGroupAdapter
+    # The "Chính sách" category now holds only gov clusters (policy/gov_clusters.py,
+    # built by the pipeline's gov stage), each with its related news attached as
+    # members. This cycle no longer files single RSS clusters by keyword and no
+    # longer builds per-document news groups -- they duplicated the gov cluster.
+    from services.policy_group_adapter import PolicyCategoryAdapter
 
     categories = PolicyCategoryAdapter(db, CATEGORY_ID)
-    if gov_clusters:
-        # Gov documents become their own clusters in the pipeline's `gov`
-        # stage (pipeline/gov/worker.py); the older per-document cluster
-        # groups would duplicate them, so this cycle skips them.
-        result["groups"] = "skipped: gov clusters run in the pipeline"
-    else:
-        result["groups"] = PolicyGroupSyncService(briefs, links, PolicyClusterGroupAdapter(db), categories).run()
-    result["classified"] = PolicyClusterClassifier(
-        ClusterReadRepository(db), links, briefs, categories, PolicyStateRepository(db)
-    ).run()
-    # Last: the mapping reflects the groups and categories decided above.
+    # Last: the mapping reflects the gov clusters' categories.
     result["mapping"] = PolicyMappingService(
         links, briefs, ClusterReadRepository(db), categories, PolicyMappingRepository(db)
     ).run()

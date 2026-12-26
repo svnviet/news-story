@@ -115,6 +115,8 @@ class AutoPublishWorker:
         for schedule in self.schedules.list():
             if not schedule.get("enabled"):
                 continue
+            if schedule.get("source") == "football":
+                continue  # uploaded by pipeline/football_publish, at sports' times
             for item in schedule.get("items", []):
                 if not item.get("enabled"):
                     continue
@@ -523,7 +525,9 @@ class AutoPublishWorker:
         if pub_job["status"] in self.youtube_client.TERMINAL_STATUSES:
             youtube_url = (pub_job.get("published_video") or {}).get("youtube_url")
             self.jobs.mark_published(cluster_id, youtube_url)
-            publication = self.publications.get(cluster_id, "youtube")
+            publication = self.publications.current(
+                cluster_id, "youtube", job.get("video_generation_id")
+            )
             if publication:
                 self.publications.mark_published(
                     publication["publication_id"],
@@ -549,7 +553,9 @@ class AutoPublishWorker:
                 f"{json.dumps(detail, ensure_ascii=False, default=str)}"
             )
             self.jobs.mark_upload_failed(cluster_id, error_message)
-            publication = self.publications.get(cluster_id, "youtube")
+            publication = self.publications.current(
+                cluster_id, "youtube", job.get("video_generation_id")
+            )
             if publication:
                 self.publications.mark_failed(
                     publication["publication_id"], error_message

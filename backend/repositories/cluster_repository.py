@@ -28,6 +28,20 @@ class ClusterRepository:
         )
         return self.get(cluster_id)
 
+    def set_case_id(self, cluster_ids, case_id):
+        """Points clusters at their legal case (see CaseLinkRepository). Only
+        a cluster with no case yet is touched: `case_id` is a pointer to the
+        primary case, case_links stays the source of truth for the rest."""
+        if not cluster_ids:
+            return 0
+        return self.collection.update_many(
+            {
+                "cluster_id": {"$in": list(cluster_ids)},
+                "$or": [{"case_id": {"$exists": False}}, {"case_id": None}],
+            },
+            {"$set": {"case_id": case_id}},
+        ).modified_count
+
     def list(self, query=None, limit=100, sort=None):
         ordering = sort or [("last_activity_at", -1)]
         return list(self.collection.find(query or {}).sort(ordering).limit(limit))
@@ -45,6 +59,53 @@ class ClusterRepository:
         return list(
             self.collection.find(query).sort("last_activity_at", -1).limit(limit)
         )
+
+    def find_token_candidates(self, tokens, since, until=None, limit=3000):
+        """Live clusters whose title tokens share at least one of `tokens`,
+        active in [since, until]; newest first. Returns light documents (id,
+        category, tokens, activity) for ranking -- the caller fetches the few
+        it keeps. Served by the (candidate_tokens, last_activity_at) index."""
+        if not tokens:
+            return []
+        activity = {"$gte": since}
+        if until is not None:
+            activity["$lte"] = until
+        return list(
+            self.collection.find(
+                {
+                    "status": {"$in": ["developing", "active"]},
+                    "last_activity_at": activity,
+                    "candidate_tokens": {"$in": list(tokens)},
+                },
+                {
+                    "cluster_id": 1,
+                    "category_id": 1,
+                    "candidate_tokens": 1,
+                    "last_activity_at": 1,
+                },
+            )
+            .sort("last_activity_at", -1)
+            .limit(limit)
+        )
+
+    def token_document_frequencies(self, tokens, since, until=None):
+        """{token: number of live clusters carrying it} among clusters active
+        in [since, until], plus the window's total under the key None. One
+        indexed count per token (candidate_tokens, last_activity_at)."""
+        activity = {"$gte": since}
+        if until is not None:
+            activity["$lte"] = until
+        live = {"status": {"$in": ["developing", "active"]}, "last_activity_at": activity}
+        frequencies = {
+            token: self.collection.count_documents({**live, "candidate_tokens": token})
+            for token in tokens
+        }
+        frequencies[None] = self.collection.count_documents(live)
+        return frequencies
+
+    def get_many_list(self, cluster_ids):
+        by_id = self.get_many(cluster_ids)
+        return [by_id[i] for i in cluster_ids if i in by_id]
 
     def find_closed_candidates(self, category_id, since, limit):
         """Closed clusters in `category_id` active within `since` --
@@ -129,8 +190,13 @@ class ClusterRepository:
         self.collection.create_index(
             [("status", 1), ("category_id", 1), ("last_activity_at", -1)]
         )
+        self.collection.create_index(
+            [("candidate_tokens", 1), ("last_activity_at", -1)]
+        )
         self.collection.create_index([("trend.level", 1), ("trend.score", -1)])
         self.collection.create_index([("category_id", 1), ("last_activity_at", -1)])
         # Dashboard tiles scope by last_activity_at alone (no category) --
         # none of the compound indexes above can serve a bare date range.
         self.collection.create_index([("last_activity_at", -1)])
+        # Primary legal case a cluster was filed into (set_case_id).
+        self.collection.create_index("case_id", sparse=True)

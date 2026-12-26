@@ -140,6 +140,20 @@ class PolicyLinkRepository:
         )
         return sorted({row["cluster_id"] for row in rows})
 
+    def focused_cluster_ids(self, document_number: str, document_title: str, min_confidence: float, min_coverage: float) -> list[str]:
+        """Clusters with at least one article that is about the document
+        itself: the text around its citation restates the document's title
+        (see references.title_coverage). Passing mentions are left out."""
+        from policy.references import title_coverage
+
+        rows = self.collection.find(
+            {"document_number": document_number, "cluster_id": {"$ne": None}, "confidence": {"$gte": min_confidence}},
+            {"cluster_id": 1, "evidence": 1},
+        )
+        return sorted(
+            {row["cluster_id"] for row in rows if title_coverage(document_title, row.get("evidence") or "") >= min_coverage}
+        )
+
     def documents_by_cluster(self, min_confidence: float) -> dict[str, list[str]]:
         """cluster_id -> cited document numbers (exact citations only)."""
         mapping: dict[str, set[str]] = {}

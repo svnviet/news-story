@@ -516,29 +516,44 @@ class VideoJobRepository:
             status="GENERATING",
         )
 
+    # video_generation_id names an older video from the history; left out, the
+    # cluster's current one is meant.
     @_emits("uploading")
-    def mark_uploading(self, cluster_id):
-        return self._set_video(cluster_id, {"error_message": None}, status="UPLOADING")
+    def mark_uploading(self, cluster_id, video_generation_id=None):
+        return self._set_video(
+            cluster_id, {"error_message": None}, video_generation_id, "UPLOADING"
+        )
 
-    def record_upload_progress(self, cluster_id, status):
-        return self._set_video(cluster_id, {"upload_status": status})
+    def record_upload_progress(self, cluster_id, status, video_generation_id=None):
+        return self._set_video(
+            cluster_id, {"upload_status": status}, video_generation_id
+        )
 
-    def link_upload_job(self, cluster_id, yb_job_id):
-        return self._set_video(cluster_id, {"yb_job_id": yb_job_id})
+    def link_upload_job(self, cluster_id, yb_job_id, video_generation_id=None):
+        return self._set_video(
+            cluster_id, {"yb_job_id": yb_job_id}, video_generation_id
+        )
 
     @_emits("published")
-    def mark_published(self, cluster_id, youtube_url):
+    def mark_published(self, cluster_id, youtube_url, video_generation_id=None):
         return self._set_video(
             cluster_id,
             {"youtube_url": youtube_url, "published_at": self._now()},
-            status="PUBLISHED",
+            video_generation_id,
+            "PUBLISHED",
         )
 
     @_emits("upload_failed")
-    def mark_upload_failed(self, cluster_id, error_message):
+    def mark_upload_failed(self, cluster_id, error_message, video_generation_id=None):
         return self._set_video(
-            cluster_id, {"error_message": error_message}, status="UPLOAD_FAILED"
+            cluster_id,
+            {"error_message": error_message},
+            video_generation_id,
+            "UPLOAD_FAILED",
         )
+
+    def list_uploading_generations(self):
+        return list(self.videos.find({"status": "UPLOADING"}))
 
     def list_published_between(self, start, end):
         """Videos uploaded to YouTube in [start, end) (naive UTC datetimes, as

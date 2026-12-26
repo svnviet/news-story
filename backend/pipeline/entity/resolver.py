@@ -11,6 +11,9 @@ TYPE_CONFLICT_MARGIN = 0.10
 
 _PROVIDER_PRIORITY = {
     "dictionary": 80,
+    "phrase": 200,
+    "person_birth_pattern": 150,
+    "person_cue": 115,
     "person_pattern": 60,
     "org_pattern": 60,
     "boundary_expansion": 110,
@@ -28,6 +31,9 @@ class EntityTypeResolver:
         rules_by_id = {rule.rule_id: rule for rule in self.matcher.list_rules()}
         expanded = []
         for candidate in candidates:
+            if candidate.source == "phrase":  # already the complete span
+                expanded.append(candidate)
+                continue
             matches = self.matcher.match(text, candidate.start, candidate.end)
             consuming = [
                 (match, rules_by_id[match.rule_id])
@@ -151,9 +157,11 @@ class EntityTypeResolver:
             and winner["score"] - runner_up["score"] < TYPE_CONFLICT_MARGIN
         )
 
-        role = next(
+        # The fullest reading of the office wins: "Thủ tướng Anh" over "Anh".
+        role = max(
             (candidate.role_span for candidate in candidates if candidate.role_span),
-            None,
+            key=lambda span: span[2] - span[1],
+            default=None,
         )
         geo = next((candidate.geo for candidate in candidates if candidate.geo), None)
         return {

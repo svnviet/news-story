@@ -25,6 +25,12 @@ class ClusterImageRepository:
             upsert=True,
         )
 
+    def delete_by_hash(self, cluster_id, content_hash) -> int:
+        """Detach one image from the cluster (it can no longer be shown)."""
+        return self.collection.delete_one(
+            {"cluster_id": cluster_id, "content_hash": content_hash}
+        ).deleted_count
+
     def list_for_cluster(self, cluster_id):
         return list(
             self.collection.find({"cluster_id": cluster_id}).sort("position", 1)

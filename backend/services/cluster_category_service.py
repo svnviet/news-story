@@ -11,27 +11,25 @@ from repositories.cluster_repository import ClusterRepository
 PAGE_SIZE = 20
 
 # Who put a cluster in a category tells where it comes from. "gov" clusters are
-# rooted in a government document (origin == "gov"); the others are news.
+# rooted in a government document (origin == "gov") and carry their related
+# news clusters as members; single RSS clusters and per-document news groups
+# are no longer filed in a category.
 PACKAGES = {
     "gov": ("gov-cluster",),  # one cluster per government document, news attached
-    "group": ("policy-group",),  # older news group per document
-    "rss": ("policy-worker",),  # a single news cluster filed by topic
     "football": ("football-cluster",),  # global football press (foreign language), see docs/global-football-clusters-spec.md
 }
 PACKAGE_LABELS = {
     "gov": "Văn bản gov",
-    "group": "Nhóm theo văn bản",
-    "rss": "Tin RSS",
     "football": "Bóng đá toàn cầu",
-    "manual": "Gán tay",
 }
+MAX_RELATED = 8
 
 
 def package_of(assigned_by):
     for package, assigners in PACKAGES.items():
         if assigned_by in assigners:
             return package
-    return "manual"
+    return "other"
 
 
 class ClusterCategoryNotFound(Exception):
@@ -68,14 +66,13 @@ class ClusterCategoryService:
     def _package_filter(self, package):
         if package in PACKAGES:
             return {"assigned_by": PACKAGES[package]}
-        if package == "manual":
-            return {"other_than": [a for group in PACKAGES.values() for a in group]}
         return {}
 
     def package_counts(self, category_id):
         counts = {package: 0 for package in PACKAGE_LABELS}
         for assigner, count in self.mappings.counts_by_assigner(category_id).items():
-            counts[package_of(assigner)] += count
+            package = package_of(assigner)
+            counts[package] = counts.get(package, 0) + count
         return counts
 
     def list_clusters(self, category_id, page=1, package=None):
@@ -92,6 +89,7 @@ class ClusterCategoryService:
                 limit=PAGE_SIZE,
             )
         }
+        related = self._related_by_cluster(clusters.values())
         items = []
         for row in rows:
             cluster = clusters.get(row["cluster_id"])
@@ -111,6 +109,9 @@ class ClusterCategoryService:
                     "package": package_of(row.get("assigned_by")),
                     "gov_document_numbers": cluster.get("gov_document_numbers") or [],
                     "member_count": len(cluster.get("member_cluster_ids") or []),
+                    "related": related.get(cluster["cluster_id"], []),
+                    "video_ready": cluster.get("video_ready"),
+                    "video_blocker": cluster.get("video_blocker"),
                 }
             )
         return {
@@ -121,6 +122,36 @@ class ClusterCategoryService:
             "total": total,
             "packages": self.package_counts(category_id),
         }
+
+    def _related_by_cluster(self, parents):
+        """cluster_id -> its related news clusters (the members of a gov
+        cluster), biggest coverage first. One query for the whole page."""
+        member_ids = {
+            member_id
+            for parent in parents
+            for member_id in (parent.get("member_cluster_ids") or [])
+        }
+        if not member_ids:
+            return {}
+        members = {
+            member["cluster_id"]: member
+            for member in self.clusters.list({"cluster_id": {"$in": list(member_ids)}}, limit=len(member_ids))
+        }
+        related = {}
+        for parent in parents:
+            rows = [members[m] for m in (parent.get("member_cluster_ids") or []) if m in members]
+            rows.sort(key=lambda m: m.get("article_count", 0), reverse=True)
+            related[parent["cluster_id"]] = [
+                {
+                    "cluster_id": m["cluster_id"],
+                    "canonical_title": m.get("canonical_title"),
+                    "article_count": m.get("article_count", 0),
+                    "source_count": m.get("source_count", 0),
+                    "last_activity_at": m.get("last_activity_at"),
+                }
+                for m in rows[:MAX_RELATED]
+            ]
+        return related
 
     def assign(self, cluster_id, category_id, assigned_by=None):
         self._require_category(category_id)

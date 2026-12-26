@@ -7,8 +7,10 @@ rewriting is fact_condenser.py merging facts that already exist.
 """
 
 from repositories.source_item_repository import mongo_id
+from settings.config import STORY_PLAN_IMAGE_CAPTIONS
 
 from .fact_condenser import condense_facts
+from .image_captions import build_image_entries
 
 # Editorial Plan section -> StoryPlan fact_type. qa_question holds a template's
 # canonical question; every other section (including a question's own answer
@@ -61,23 +63,47 @@ def _selected_items(plan):
             yield fact_id, item, section_name
 
 
-def _build_image_sources(db, source_ids):
+def _build_image_sources(db, source_ids, with_captions=False):
+    """`with_captions` adds `article_title` + `images` (url, caption, credit)
+    beside `image_urls`, same order. Off by default: the video service must
+    accept those fields first (docs/vimo-story-plan-image-captions.md)."""
     converted_ids = [mongo_id(source_id) for source_id in source_ids]
-    images_by_source = {source_id: [] for source_id in source_ids}
+    rows_by_source = {source_id: [] for source_id in source_ids}
     if converted_ids:
         images = db.cluster_images.find(
             {"source_item_id": {"$in": converted_ids}}
         ).sort("position", 1)
         for image in images:
             source_id = str(image.get("source_item_id"))
-            image_url = image.get("image_url")
-            if source_id in images_by_source and image_url:
-                images_by_source[source_id].append(image_url)
-    return [
-        {"source_id": source_id, "image_urls": urls}
-        for source_id, urls in images_by_source.items()
-        if urls
-    ]
+            if source_id in rows_by_source and image.get("image_url"):
+                rows_by_source[source_id].append(image)
+    titles = {}
+    if with_captions and converted_ids:
+        titles = {
+            str(item["_id"]): item.get("title_raw")
+            for item in db.source_items.find(
+                {"_id": {"$in": converted_ids}}, {"title_raw": 1}
+            )
+        }
+    sources = []
+    for source_id, rows in rows_by_source.items():
+        if with_captions:
+            entries = build_image_entries(rows)
+            if not entries:
+                continue
+            source = {
+                "source_id": source_id,
+                "image_urls": [entry["url"] for entry in entries],
+                "images": entries,
+            }
+            if titles.get(source_id):
+                source["article_title"] = titles[source_id][:300]
+            sources.append(source)
+        elif rows:
+            sources.append(
+                {"source_id": source_id, "image_urls": [row["image_url"] for row in rows]}
+            )
+    return sources
 
 
 _MAX_HEADLINE_CHARS = 160  # Vimo's StoryPlan headline limit
@@ -151,6 +177,7 @@ def build_story_plan(
     image_sources = _build_image_sources(
         db,
         list(dict.fromkeys(s for fact in facts for s in fact["source_ids"])),
+        with_captions=STORY_PLAN_IMAGE_CAPTIONS,
     )
 
     duration = plan.get("duration") or {}

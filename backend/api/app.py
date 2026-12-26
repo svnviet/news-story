@@ -17,10 +17,12 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from svn_obskit.middleware.fastapi import ObservabilityMiddleware
 from repositories.video_job_repository import VideoJobRepository
+from services import otel_logs
 from services.observability import telemetry
 from services.video_workflow_tracer import VideoWorkflowTracer
 from services.auto_publish_worker_loop import run_auto_publish_worker_forever
 from services.background_task_supervisor import run_supervised
+from services.football_publish_worker_loop import run_football_publish_worker_forever
 from services.google_trends_worker_loop import run_google_trends_worker_forever
 from services.group_proposal_worker_loop import run_group_proposal_worker_forever
 from services.policy_worker_loop import run_policy_worker_forever
@@ -38,6 +40,7 @@ from . import create_router
 from .auth import verify_token
 from .responses import MongoJSONResponse
 from .routes_auto_publish import create_auto_publish_router
+from .routes_case_dossiers import create_case_dossiers_router
 from .routes_cluster_categories import create_cluster_categories_router
 from .routes_cluster_groups import create_cluster_groups_router
 from .routes_curation import create_curation_router
@@ -64,6 +67,9 @@ async def lifespan(app: FastAPI):
     # Before any telemetry.worker(): the SDK only heartbeats workers created
     # after initialize(). No-op until OBSKIT_PLATFORM_URL/OBSKIT_API_KEY are set.
     telemetry.initialize()
+    # After initialize(): the SDK reconfigures root logging there. Inert
+    # without OTEL_EXPORTER_OTLP_ENDPOINT.
+    otlp_logs = otel_logs.setup()
     VideoJobRepository.add_listener(VideoWorkflowTracer().on_event)
     # A job left GENERATING/UPLOADING when this process last exited has no
     # poller left watching it -- the in-process background thread that
@@ -108,6 +114,15 @@ async def lifespan(app: FastAPI):
                 config.AUTO_PUBLISH_INTERVAL_SECONDS,
                 wakeup=story_services.auto_publish_wakeup,
             ),
+        )
+    )
+    # Uploads news-nlp-sports' finished videos (pipeline/football_publish/).
+    # Idle until an enabled schedule with source "football" names a channel.
+    telemetry.worker("football-publish")
+    football_publish_task = asyncio.create_task(
+        run_supervised(
+            "football-publish",
+            lambda: run_football_publish_worker_forever(story_services, db, config),
         )
     )
     google_trends_task = None
@@ -166,10 +181,17 @@ async def lifespan(app: FastAPI):
     yield
     VideoJobRepository.clear_listeners()
     telemetry.shutdown()  # intentional stop, not a crash
+    if otlp_logs is not None:
+        try:
+            otlp_logs.shutdown()  # flush the last batch
+        except Exception:
+            pass
     task.cancel()
     if policy_task:
         policy_task.cancel()
     auto_publish_task.cancel()
+    if football_publish_task:
+        football_publish_task.cancel()
     if google_trends_task:
         google_trends_task.cancel()
     group_proposal_task.cancel()
@@ -267,6 +289,10 @@ app.include_router(
 )
 app.include_router(
     create_cluster_groups_router(story_services), dependencies=[Depends(verify_token)]
+)
+app.include_router(
+    create_case_dossiers_router(story_services.case_dossiers),
+    dependencies=[Depends(verify_token)],
 )
 app.include_router(
     create_video_router(story_services, db), dependencies=[Depends(verify_token)]

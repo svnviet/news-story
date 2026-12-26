@@ -14,6 +14,7 @@ import unicodedata
 import uuid
 from datetime import datetime, timezone
 
+from pipeline.facts.place_guard import places_conflict
 from settings import Config
 
 from .duration_validator import ScriptDurationValidator
@@ -617,18 +618,26 @@ def _normalize_tokens(text):
     return set(re.findall(r"[a-z0-9]+", normalized))
 
 
+def _is_restatement(text, tokens, seen, threshold):
+    """`text` repeats one of `seen` ((tokens, text) pairs), and is not the same
+    sentence about another province."""
+    return any(
+        len(tokens & previous) / max(1, len(tokens | previous)) >= threshold
+        and not places_conflict(text, previous_text)
+        for previous, previous_text in seen
+    )
+
+
 def _distinct_timeline(events):
     """Collapse date variants that describe the same underlying claim."""
     kept, token_sets = [], []
     for event in events:
-        tokens = _normalize_tokens(event.get("description", ""))
-        if any(
-            len(tokens & previous) / max(1, len(tokens | previous)) >= 0.65
-            for previous in token_sets
-        ):
+        text = event.get("description", "")
+        tokens = _normalize_tokens(text)
+        if _is_restatement(text, tokens, token_sets, 0.65):
             continue
         kept.append(event)
-        token_sets.append(tokens)
+        token_sets.append((tokens, text))
     return kept
 
 
@@ -640,14 +649,12 @@ def _dedupe_similar_text(items, overlap_threshold=0.65):
     as answer depth or get narrated twice."""
     kept, token_sets = [], []
     for item in items:
-        tokens = _normalize_tokens(item.get("sentence_raw", ""))
-        if any(
-            len(tokens & previous) / max(1, len(tokens | previous)) >= overlap_threshold
-            for previous in token_sets
-        ):
+        text = item.get("sentence_raw", "")
+        tokens = _normalize_tokens(text)
+        if _is_restatement(text, tokens, token_sets, overlap_threshold):
             continue
         kept.append(item)
-        token_sets.append(tokens)
+        token_sets.append((tokens, text))
     return kept
 
 
@@ -672,17 +679,15 @@ def _dedupe_across_sections(*item_lists, overlap_threshold=0.65):
     for items in item_lists:
         kept = []
         for item in items:
-            tokens = _normalize_tokens(item.get("sentence_raw", ""))
-            if any(
-                len(tokens & previous) / max(1, len(tokens | previous)) >= overlap_threshold
-                for previous in seen_token_sets
-            ):
+            text = item.get("sentence_raw", "")
+            tokens = _normalize_tokens(text)
+            if _is_restatement(text, tokens, seen_token_sets, overlap_threshold):
                 dropped.append(
                     {"fact_id": item.get("fact_id"), "reason": "cross_section_duplicate"}
                 )
                 continue
             kept.append(item)
-            seen_token_sets.append(tokens)
+            seen_token_sets.append((tokens, text))
         kept_lists.append(kept)
     return (*kept_lists, dropped)
 
@@ -782,8 +787,22 @@ class ScriptPlanner:
             max_seconds=duration_cfg.get("max_seconds"),
             words_per_second=self._effective_words_per_second(),
         )
+        # Case-style templates (legal-long, policy-long) set unbounded_facts:
+        # every on-topic fact reaches the script. No per-section cap and no
+        # "must share a token with the single main_event" gate -- that gate
+        # compares against ONE sentence and wrongly drops case facts such as
+        # the number of violent scenes or the penalty range.
+        unbounded = bool(template.get("unbounded_facts"))
+
+        def _section_limit(role, default):
+            if unbounded and role not in ("hook", "main_event", "closing"):
+                return None
+            return sections_config.get(role, {}).get("max_items", default)
+
         ctx = self.context_builder.build(
-            fact_sheet, words_per_second=validator.WORDS_PER_SECOND
+            fact_sheet,
+            words_per_second=validator.WORDS_PER_SECOND,
+            require_main_event_overlap=not unbounded,
         )
         # Candidates the content-value gate rejected before they could ever
         # reach a section (see ScriptContextBuilder._has_content_value) --
@@ -794,8 +813,10 @@ class ScriptPlanner:
         ]
 
         def _capped(role, facts, certainty_fn):
-            max_items = sections_config.get(role, {}).get("max_items", 99)
-            kept, overflow = facts[:max_items], facts[max_items:]
+            max_items = _section_limit(role, 99)
+            kept, overflow = (
+                (facts, []) if max_items is None else (facts[:max_items], facts[max_items:])
+            )
             for fact in overflow:
                 excluded.append(
                     {
@@ -815,7 +836,7 @@ class ScriptPlanner:
         # now hold promoted single-source facts too (see
         # script_context_builder.py's fallback when confirmed_facts is
         # empty), and those must not be mislabeled as corroborated.
-        key_details_max = sections_config.get("key_details", {}).get("max_items", 99)
+        key_details_max = _section_limit("key_details", 99)
         key_details_facts = ctx["key_details"][:key_details_max]
         key_details_items = _capped("key_details", ctx["key_details"], _fact_certainty)
         # Same attribution.speaker stamping as explanation_items below --
@@ -828,7 +849,7 @@ class ScriptPlanner:
             if item["certainty"] == "attributed":
                 item["attribution"] = {"speaker": fact.get("subject") or ""}
 
-        explanation_max = sections_config.get("explanation", {}).get("max_items", 99)
+        explanation_max = _section_limit("explanation", 99)
         explanation_facts = ctx["explanation"][:explanation_max]
         explanation_items = _capped(
             "explanation", ctx["explanation"], _explanation_certainty
@@ -846,7 +867,7 @@ class ScriptPlanner:
         )
         timeline_items = []
         if len(qualifying_timeline) >= 2:
-            max_items = sections_config.get("timeline", {}).get("max_items", 3)
+            max_items = _section_limit("timeline", 3)
             for event in qualifying_timeline[:max_items]:
                 description = event["description"]
                 date = event.get("date", "")

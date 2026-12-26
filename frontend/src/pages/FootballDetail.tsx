@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ApiError, getFootballCluster, getFootballStory } from '../api'
+import { ApiError, getFootballCluster, getFootballStory, getFootballVideoFileUrl, listFootballClusterVideos } from '../api'
 import StatusBadge from '../components/StatusBadge'
-import { CONFIDENCE, EVENT_TYPES, FACT_STATUS, HANDOFF, MEMBER_STAGE, VALIDITY, lookup } from '../footballGlossary'
+import { CONFIDENCE, CONTENT_STATUS, EVENT_TYPES, FACT_STATUS, HANDOFF, MEMBER_STAGE, VALIDITY, lookup } from '../footballGlossary'
 import type { GlossaryEntry } from '../footballGlossary'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -126,6 +126,92 @@ function Header({ title, handoff, validity, eventType, back }: { title: string; 
   )
 }
 
+const PUBLICATION: Record<string, { label: string; tone: 'gray' | 'amber' | 'green' | 'red' }> = {
+  reserved: { label: 'Chuẩn bị đăng', tone: 'amber' },
+  uploading: { label: 'Đang đăng YouTube', tone: 'amber' },
+  published: { label: 'Đã đăng YouTube', tone: 'green' },
+  failed: { label: 'Đăng lỗi', tone: 'red' },
+}
+
+// The finished video of one content item: player plus where it stands on YouTube.
+function ItemVideo({ video }: { video?: Data }) {
+  if (!video) return <span className="text-gray-400">Chưa có video</span>
+  const pub = video.publication
+  const state = pub ? PUBLICATION[pub.status] : undefined
+  return (
+    <div className="w-56 space-y-1">
+      <video className="w-full rounded-lg border border-gray-200 bg-black" controls preload="none" src={getFootballVideoFileUrl(video.file_path)} />
+      <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
+        <span>Xong {fmt(video.completed_at)}</span>
+        {state ? <StatusBadge label={state.label} tone={state.tone} /> : <span>Chưa đăng</span>}
+        {!pub?.youtube_url && video.schedule?.publish_at && <span>Hẹn đăng {fmt(video.schedule.publish_at)}</span>}
+        {pub?.youtube_url && <a href={pub.youtube_url} target="_blank" rel="noreferrer" className="text-red-600 hover:underline">Mở trên YouTube</a>}
+      </div>
+      {pub?.status === 'failed' && pub.last_error && <p className="break-words text-xs text-red-700">{String(pub.last_error).slice(0, 200)}</p>}
+    </div>
+  )
+}
+
+// Videos planned/produced for the cluster (news-nlp-sports /content), in match
+// order. Loaded on its own so a failure here never hides the cluster.
+function ClusterVideos({ clusterId }: { clusterId: string }) {
+  const [state, setState] = useState<{ kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; total: number; items: Data[] }>({ kind: 'loading' })
+  useEffect(() => {
+    let cancelled = false
+    setState({ kind: 'loading' })
+    listFootballClusterVideos(clusterId)
+      .then((data) => { if (!cancelled) setState({ kind: 'ready', total: data.total, items: data.items }) })
+      .catch((err: unknown) => { if (!cancelled) setState({ kind: 'error', message: err instanceof ApiError ? err.message : 'Không tải được danh sách video.' }) })
+    return () => { cancelled = true }
+  }, [clusterId])
+
+  const title = state.kind === 'ready' ? `Video liên quan (${state.total})` : 'Video liên quan'
+  return (
+    <Card title={title}>
+      {state.kind === 'loading' && <p className="text-gray-500">Đang tải…</p>}
+      {state.kind === 'error' && <p className="text-red-700">{state.message}</p>}
+      {state.kind === 'ready' && state.items.length === 0 && <p className="text-gray-400">Cluster này chưa có video nào.</p>}
+      {state.kind === 'ready' && state.items.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[900px] border-collapse text-sm">
+            <thead className="border-b border-gray-100 bg-gray-50 text-left text-gray-500">
+              <tr>
+                <th className="px-3 py-2 font-semibold">#</th>
+                <th className="px-3 py-2 font-semibold">Video</th>
+                <th className="px-3 py-2 font-semibold">Định dạng</th>
+                <th className="px-3 py-2 font-semibold">Giai đoạn</th>
+                <th className="px-3 py-2 font-semibold">Thứ tự</th>
+                <th className="px-3 py-2 font-semibold">Thời lượng</th>
+                <th className="px-3 py-2 font-semibold">Trạng thái</th>
+                <th className="px-3 py-2 font-semibold">Video đã làm</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {state.items.map((item, index) => (
+                <tr key={item.id ?? index}>
+                  <td className="px-3 py-2 text-gray-500">{item.position ?? index + 1}</td>
+                  <td className="px-3 py-2">
+                    <div className="font-medium text-gray-900">{item.title || item.code || item.content_type || '—'}</div>
+                    {item.id && <div className="font-mono text-xs text-gray-400">{item.id}</div>}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2 text-gray-600">{item.format ?? '—'}</td>
+                  <td className="whitespace-nowrap px-3 py-2"><Badge list={MEMBER_STAGE} value={item.stage} /></td>
+                  <td className="whitespace-nowrap px-3 py-2 text-gray-600">{item.sequence ?? '—'}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-gray-600">
+                    {item.min_seconds != null || item.max_seconds != null ? `${item.min_seconds ?? '?'}–${item.max_seconds ?? '?'} giây` : '—'}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2"><Badge list={CONTENT_STATUS} value={item.status} /></td>
+                  <td className="px-3 py-2"><ItemVideo video={item.video} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  )
+}
+
 function ClusterView({ data }: { data: Data }) {
   const cluster = data.cluster ?? {}
   const plan = data.story_plan
@@ -152,6 +238,7 @@ function ClusterView({ data }: { data: Data }) {
       {plan && (
         <Card title="Cảnh báo của story"><Caveats items={plan.caveats} /></Card>
       )}
+      <ClusterVideos clusterId={cluster.cluster_id} />
       <Card title={`Bài trong cluster (${(data.members ?? []).length})`}><Members members={data.members ?? []} /></Card>
     </>
   )

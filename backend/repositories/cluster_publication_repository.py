@@ -52,6 +52,19 @@ class ClusterPublicationRepository:
             sort=[("created_at", -1)],
         )
 
+    def current(self, cluster_id, platform, video_generation_id):
+        """The publication of one video generation. get() is only the fallback
+        for a job from before generations had ids: a cluster's other videos
+        can be published too, so "the latest" may belong to another one."""
+        if not video_generation_id:
+            return self.get(cluster_id, platform)
+        return self.collection.find_one(
+            {
+                "video_generation_id": video_generation_id,
+                "platform": self._platform(platform),
+            }
+        )
+
     def find_by_external_post_id(self, external_post_id):
         """Publications of one platform video id (a YouTube video id), newest
         first. Falls back to the tail of public_url for rows published before

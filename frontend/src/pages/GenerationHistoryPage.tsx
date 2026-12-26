@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { getGenerationHistory } from '../api'
-import type { GenerationHistory } from '../types'
+import { getGenerationHistory, listYoutubeChannels } from '../api'
+import GenerationUpload from '../components/GenerationUpload'
+import type { GenerationHistory, YoutubeChannel } from '../types'
 
 function time(value?: string | null) {
   return value ? new Date(value).toLocaleString('vi-VN') : '—'
@@ -13,9 +14,15 @@ export default function GenerationHistoryPage() {
   const [error, setError] = useState<string | null>(null)
   const scriptGenerations = history?.videos.filter((video) => video.script_snapshot) ?? []
 
-  useEffect(() => {
+  const [channels, setChannels] = useState<YoutubeChannel[]>([])
+  const load = useCallback(() => {
     getGenerationHistory(clusterId).then(setHistory).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Không tải được lịch sử.'))
   }, [clusterId])
+
+  useEffect(() => {
+    load()
+    listYoutubeChannels().then(setChannels).catch(() => setChannels([]))
+  }, [load])
 
   return (
     <main className="mx-auto max-w-6xl p-4 md:p-8">
@@ -71,10 +78,13 @@ export default function GenerationHistoryPage() {
             <h2 className="font-bold">Videos ({history.videos.length})</h2>
             <div className="mt-3 space-y-3">
               {history.videos.map((video) => (
-                <Link key={video.video_generation_id} to={`/clusters/${clusterId}/videos/${video.video_generation_id}`} className="block rounded-lg border p-3 hover:border-blue-300 hover:bg-blue-50/30">
-                  <p className="text-sm font-semibold">{video.video_generation_id}</p>
-                  <p className="mt-1 text-xs text-gray-500">{video.status} · {time(video.created_at)} · Story {video.story_generation_id}</p>
-                </Link>
+                <div key={video.video_generation_id} className="rounded-lg border p-3">
+                  <Link to={`/clusters/${clusterId}/videos/${video.video_generation_id}`} className="block hover:text-blue-700">
+                    <p className="break-all text-sm font-semibold">{video.video_generation_id}</p>
+                    <p className="mt-1 text-xs text-gray-500">{video.status} · {time(video.created_at)} · Story {video.story_generation_id}</p>
+                  </Link>
+                  <GenerationUpload clusterId={clusterId} video={video} channels={channels} onStarted={load} />
+                </div>
               ))}
               {history.videos.length === 0 && <p className="text-sm text-gray-400">Chưa có video.</p>}
             </div>

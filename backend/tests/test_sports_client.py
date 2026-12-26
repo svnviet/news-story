@@ -57,3 +57,24 @@ def test_no_key_means_no_header():
     client, session = make(api_key="")
     client.health()
     assert "X-API-Key" not in (session.calls[0][2] or {})
+
+
+def test_list_videos_sends_due_only_when_asked():
+    client, session = make()
+    client.list_videos(due=True, limit=10)
+    client.list_videos(limit=10)
+    assert session.calls[0][3]["params"]["due"] == "true"
+    assert "due" not in session.calls[1][3]["params"]
+
+
+def test_record_publication_puts_the_youtube_id():
+    client, session = make()
+    client.record_publication("v1", "yt1", "2026-12-12T00:00:00+00:00")
+    client.record_publication("v2", "yt2")
+    method, url, _, kwargs = session.calls[0]
+    assert (method, url) == ("PUT", "https://football.example/videos/v1/publication")
+    assert kwargs["json"] == {
+        "youtube_video_id": "yt1",
+        "published_at": "2026-12-12T00:00:00+00:00",
+    }
+    assert session.calls[1][3]["json"] == {"youtube_video_id": "yt2"}
