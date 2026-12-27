@@ -26,11 +26,11 @@ class EntityDictionaryRepository:
             )
         )
 
-    def candidates(self, limit: int) -> list[dict]:
+    def candidates(self, limit: int, min_count: int = 3) -> list[dict]:
         return list(
             self.collection.find(
-                {"status": "candidate"},
-                {"_id": 0, "name": 1, "type": 1, "count": 1, "examples": 1},
+                {"status": "candidate", "count": {"$gte": min_count}},
+                {"_id": 0, "name": 1, "type": 1, "count": 1, "examples": 1, "found_by": 1},
             )
             .sort("count", -1)
             .limit(limit)
@@ -44,7 +44,8 @@ class EntityDictionaryRepository:
             result = self.collection.update_one(
                 {"name": record["name"], "type": record["type"]},
                 {
-                    "$set": {"count": record["count"], "examples": record["examples"], "seen_at": now},
+                    "$set": {"examples": record["examples"], "seen_at": now},
+                    "$max": {"count": record["count"]},
                     "$setOnInsert": {
                         "status": record.get("status", "candidate"),
                         "source": record.get("source", "mined"),
@@ -55,6 +56,22 @@ class EntityDictionaryRepository:
             )
             created += result.upserted_id is not None
         return created
+
+    def observe(self, records: list[dict]) -> None:
+        """Names met during extraction: count them, keep the latest examples."""
+        now = datetime.now(timezone.utc)
+        for record in records:
+            self.collection.update_one(
+                {"name": record["name"], "type": record["type"]},
+                {
+                    "$inc": {"count": record["seen"]},
+                    "$addToSet": {"found_by": {"$each": record["sources"]}},
+                    "$push": {"examples": {"$each": record["examples"], "$slice": -3}},
+                    "$set": {"seen_at": now},
+                    "$setOnInsert": {"status": "candidate", "source": "observed", "created_at": now},
+                },
+                upsert=True,
+            )
 
     def review(self, decisions: list[dict], reviewer: str) -> int:
         now = datetime.now(timezone.utc)

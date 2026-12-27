@@ -6,7 +6,7 @@ import unicodedata
 from datetime import datetime, timezone
 
 from bson import ObjectId
-from pipeline.entity import EntityPipeline
+from pipeline.entity import EntityPipeline, observer
 from pipeline.entity.vocabulary import TYPES, get_vocabulary
 from pipeline.geocoding.geo_resolver import GeoResolver
 from pipeline.preprocessing import VietnameseKeywordExtractor, VietnameseNormalizer
@@ -118,6 +118,7 @@ class ArticleExtractionService:
             return existing
         entities = self._entities(extraction_text)
         if persist:
+            observer.observe(entities, extraction_text, get_vocabulary().approved)
             self.geo_resolver.persist(
                 [
                     entity["geo"]
