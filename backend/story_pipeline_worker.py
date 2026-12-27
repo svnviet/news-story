@@ -3,7 +3,7 @@
 import argparse
 
 from pipeline.story_pipeline_worker import StoryPipelineWorker
-from pipeline.entity import vocabulary
+from pipeline.entity import observer, vocabulary
 from repositories import ensure_indexes
 from repositories.entity_dictionary_repository import EntityDictionaryRepository
 from services.scheduled_job_submitter import ScheduledJobSubmitter
@@ -21,6 +21,7 @@ def main():
     args = parse_args()
     db = get_db("core")
     vocabulary.configure(EntityDictionaryRepository(db).reviewed)
+    observer.configure(EntityDictionaryRepository(db).observe)
     ensure_indexes(db)
     submitted = ScheduledJobSubmitter(db).submit_pending_items(args.limit)
     processed = StoryPipelineWorker(
