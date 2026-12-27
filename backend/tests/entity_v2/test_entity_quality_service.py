@@ -73,3 +73,19 @@ def test_verdicts_never_override_a_human_decision():
         service.score({"entities": [{"cluster_id": cluster, "type": "ORGANIZATION",
                                      "name": "Sở A", "correct": False}]}, "llm")
     assert service.dictionary.get("Sở A", "ORGANIZATION")["status"] == "approved"
+
+
+def test_stored_extractions_are_queued_as_candidates_only():
+    db = mongomock.MongoClient().db
+    entity = {"type": "PERSON", "canonical": "VOV.VN"}
+    db.article_extractions.insert_many([
+        {"entities": [entity], "evidence_units": [{"text": "Theo VOV.VN, trời mưa."}]} for _ in range(3)
+    ] + [{"entities": [{"type": "PERSON", "canonical": "Hiếm Gặp"}]}])
+    dictionary = EntityDictionaryRepository(db)
+    service = EntityQualityService(dictionary, db.story_clusters, db.source_items,
+                                   db.cluster_memberships, db.fact_sheets)
+
+    assert service.mine_stored(db.article_extractions, 3) == {"names": 1, "new": 1}
+    assert dictionary.reviewed() == []
+    row = dictionary.candidates(10)[0]
+    assert (row["name"], row["count"], row["examples"]) == ("VOV.VN", 3, ["Theo VOV.VN, trời mưa."])
