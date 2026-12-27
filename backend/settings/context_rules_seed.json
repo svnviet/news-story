@@ -1,0 +1,223 @@
+{
+ "classes": {
+  "kinship": [
+   "bà",
+   "ông",
+   "chị",
+   "cô"
+  ],
+  "place_lead": [
+   "tại",
+   "ở",
+   "sang",
+   "nước",
+   "người",
+   "hạng",
+   "quốc"
+  ],
+  "countries": [
+   "Pháp",
+   "Nga",
+   "Mỹ",
+   "Đức",
+   "Anh"
+  ],
+  "britain_lead": [
+   "tướng",
+   "sứ",
+   "vua",
+   "vương",
+   "đá",
+   "chí"
+  ]
+ },
+ "words": {
+  "anh": {
+   "default": "other",
+   "rules": [
+    {
+     "id": "a1",
+     "sense": "country",
+     "when": {
+      "prev_in": "place_lead"
+     }
+    },
+    {
+     "id": "a2",
+     "sense": "country",
+     "when": {
+      "in_brackets": true
+     }
+    },
+    {
+     "id": "a3",
+     "sense": "country",
+     "when": {
+      "listed_with": "countries"
+     }
+    },
+    {
+     "id": "a4",
+     "sense": "other",
+     "when": {
+      "lowercase": true,
+      "prev_word_is_lowercase_or_none": true
+     }
+    },
+    {
+     "id": "a5",
+     "sense": "other",
+     "when": {
+      "next_capitalised": true,
+      "capitalised": true
+     }
+    },
+    {
+     "id": "a5.1",
+     "sense": "country",
+     "when": {
+      "next_word": "Liverpool",
+      "capitalised": true,
+      "sentence_start": true
+     }
+    },
+    {
+     "id": "a6",
+     "sense": "country",
+     "when": {
+      "prev_word": "Hàng hải"
+     }
+    },
+    {
+     "id": "a7",
+     "sense": "country",
+     "when": {
+      "prev_in": "britain_lead",
+      "capitalised": true
+     }
+    },
+    {
+     "id": "a8",
+     "sense": "country",
+     "when": {
+      "prev_in": "britain_lead",
+      "capitalised": true,
+      "next_capitalised": true
+     }
+    }
+   ],
+   "canonical": "Anh"
+  },
+  "pháp": {
+   "default": "country",
+   "rules": [
+    {
+     "id": "p1",
+     "sense": "other",
+     "when": {
+      "lowercase": true
+     }
+    },
+    {
+     "id": "p2",
+     "sense": "other",
+     "when": {
+      "prev_in": [
+       "tiếng"
+      ]
+     }
+    },
+    {
+     "id": "p3",
+     "sense": "other",
+     "when": {
+      "next_in": [
+       "Môn"
+      ]
+     }
+    },
+    {
+     "id": "p4",
+     "sense": "other",
+     "when": {
+      "next_word": "Kiều"
+     }
+    },
+    {
+     "id": "p5",
+     "sense": "other",
+     "when": {
+      "next_word": "luật"
+     }
+    }
+   ],
+   "canonical": "Pháp"
+  },
+  "nga": {
+   "default": "country",
+   "rules": [
+    {
+     "id": "n1",
+     "sense": "other",
+     "when": {
+      "lowercase": true
+     }
+    },
+    {
+     "id": "n2",
+     "sense": "other",
+     "when": {
+      "prev_capitalised": true
+     }
+    },
+    {
+     "id": "n3",
+     "sense": "other",
+     "when": {
+      "prev_in": "kinship"
+     }
+    },
+    {
+     "id": "n4",
+     "sense": "other",
+     "when": {
+      "prev_word": "Việt",
+      "after_dash": true
+     }
+    },
+    {
+     "id": "n2.1",
+     "sense": "country",
+     "when": {
+      "prev_word": "Olympic",
+      "capitalised": true
+     }
+    },
+    {
+     "id": "n5",
+     "sense": "other",
+     "when": {
+      "next_word": "Mi"
+     }
+    },
+    {
+     "id": "n6",
+     "sense": "other",
+     "when": {
+      "prev_in": [
+       "tiếng"
+      ]
+     }
+    },
+    {
+     "id": "n7",
+     "sense": "other",
+     "when": {
+      "in_list_after": "tiếng"
+     }
+    }
+   ],
+   "canonical": "Nga"
+  }
+ }
+}

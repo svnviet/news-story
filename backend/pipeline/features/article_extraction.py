@@ -6,7 +6,7 @@ import unicodedata
 from datetime import datetime, timezone
 
 from bson import ObjectId
-from pipeline.entity import EntityPipeline, observer
+from pipeline.entity import EntityPipeline, context_rules, observer
 from pipeline.entity.vocabulary import TYPES, get_vocabulary
 from pipeline.geocoding.geo_resolver import GeoResolver
 from pipeline.preprocessing import VietnameseKeywordExtractor, VietnameseNormalizer
@@ -244,7 +244,11 @@ class ArticleExtractionService:
                     result[entity["entity_key"]] = entity
                 else:  # added or renamed by the dictionary
                     self._add_entity(result, value, kind, 0.95, "entity_dictionary")
-        return list(result.values())
+        return [
+            entity for entity in result.values()
+            if entity["type"] != "LOCATION" or context_rules.mentions_country(
+                entity["canonical"], text, (entity.get("geo") or {}).get("aliases") or ())
+        ]
 
     def _add_entity(self, found, text, entity_type, score, method, geo=None):
         normalized = self._slug(text)
