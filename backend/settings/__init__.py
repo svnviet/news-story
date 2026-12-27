@@ -44,6 +44,8 @@ class Config:
     # STORY_API_TOKEN empty means no auth check -- fine for local dev, must
     # be set before this crosses onto a shared/production host.
     STORY_API_TOKEN = os.environ.get("STORY_API_TOKEN", default="")
+    # A second token that can only read (GET/HEAD): hand this one to other services.
+    STORY_API_READ_TOKEN = os.environ.get("STORY_API_READ_TOKEN", default="")
     # The /news-story/ dashboard no longer carries the token: nginx's
     # /story-api/ location stamps X-Story-Ui-Proxy: 1 on every request it
     # forwards, and with this flag on such requests skip the token check

@@ -18,6 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from svn_obskit.middleware.fastapi import ObservabilityMiddleware
 from repositories.video_job_repository import VideoJobRepository
 from services import otel_logs
+from services.export_service import ExportService
 from services.observability import telemetry
 from services.video_workflow_tracer import VideoWorkflowTracer
 from services.auto_publish_worker_loop import run_auto_publish_worker_forever
@@ -44,6 +45,7 @@ from .routes_case_dossiers import create_case_dossiers_router
 from .routes_cluster_categories import create_cluster_categories_router
 from .routes_cluster_groups import create_cluster_groups_router
 from .routes_curation import create_curation_router
+from .routes_export import create_export_router
 from .routes_dashboard import create_dashboard_router
 from .routes_football import create_football_router
 from .routes_system_stats import create_system_stats_router
@@ -299,6 +301,11 @@ app.include_router(
 )
 app.include_router(
     create_curation_router(story_services.curation), dependencies=[Depends(verify_token)]
+)
+export_service = ExportService(db)
+export_service.ensure_indexes()
+app.include_router(
+    create_export_router(export_service), dependencies=[Depends(verify_token)]
 )
 app.include_router(
     create_auto_publish_router(db, wakeup=story_services.auto_publish_wakeup),
