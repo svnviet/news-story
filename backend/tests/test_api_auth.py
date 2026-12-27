@@ -37,8 +37,24 @@ UI = {"x-story-ui-proxy": "1"}
 def test_ui_proxy_requests_skip_the_token_when_trusted(monkeypatch):
     monkeypatch.setattr(auth.config, "STORY_API_TOKEN", "s3cret")
     monkeypatch.setattr(auth.config, "STORY_API_TRUST_UI_PROXY", True)
-    auth.verify_token(_Request("POST", headers=UI), "")
     auth.verify_token(_Request("GET", headers=UI), "")
+    for request in (
+        _Request("POST", headers=UI),
+        _Request("DELETE", headers=UI),
+        _Request("GET", "/story-intelligence/export/clusters", headers=UI),
+    ):
+        with pytest.raises(HTTPException):
+            auth.verify_token(request, "")
+    auth.verify_token(_Request("POST", headers=UI), "s3cret")
+
+
+def test_read_token_reads_but_never_writes(monkeypatch):
+    monkeypatch.setattr(auth.config, "STORY_API_TOKEN", "s3cret")
+    monkeypatch.setattr(auth.config, "STORY_API_READ_TOKEN", "r3ad")
+    auth.verify_token(_Request("GET", "/story-intelligence/export/clusters"), "r3ad")
+    for method in ("POST", "PUT", "PATCH", "DELETE"):
+        with pytest.raises(HTTPException):
+            auth.verify_token(_Request(method), "r3ad")
 
 
 @pytest.mark.parametrize(

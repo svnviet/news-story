@@ -52,11 +52,26 @@ function unwrap(value: unknown): unknown {
   return value
 }
 
+const TOKEN_KEY = 'storyApiToken'
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = { 'content-type': 'application/json' }
+  // Reads work through the UI proxy without a token; changes need the admin
+  // token, asked for once and kept in this browser.
+  const send = () => {
+    const token = localStorage.getItem(TOKEN_KEY)
+    return fetch(`${BASE_URL}${path}`, { ...init, headers: { ...headers, ...(token ? { 'x-story-api-token': token } : {}), ...(init?.headers as Record<string, string> | undefined) } })
+  }
   let response: Response
   try {
-    response = await fetch(`${BASE_URL}${path}`, { ...init, headers: { ...headers, ...(init?.headers as Record<string, string> | undefined) } })
+    response = await send()
+    if (response.status === 401) {
+      const token = window.prompt('Nhập STORY_API_TOKEN để thực hiện thao tác này')?.trim()
+      if (token) {
+        localStorage.setItem(TOKEN_KEY, token)
+        response = await send()
+      }
+    }
   } catch {
     throw new ApiError(0, `Không kết nối được tới story_intelligence API tại ${BASE_URL}. Service có đang chạy không?`)
   }

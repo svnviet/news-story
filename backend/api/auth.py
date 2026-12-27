@@ -18,6 +18,9 @@ _PUBLIC_VIDEO_FILE_PATH = re.compile(
 )
 
 
+_EXPORT_PREFIX = "/story-intelligence/export/"
+
+
 # A recap video can also be opened with a short-lived signed link (POST
 # .../video-link), because <video src> cannot send the token header.
 _RECAP_VIDEO_PATH = re.compile(r"^/story-intelligence/recap-groups/([^/]+)/video$")
@@ -41,7 +44,10 @@ def _from_ui_proxy(request) -> bool:
 def verify_token(request: Request, x_story_api_token: str = Header(default="")):
     if not config.STORY_API_TOKEN:
         return
-    if _from_ui_proxy(request):
+    reading = request.method in ("GET", "HEAD")
+    # The UI proxy (public) may only read, and not the bulk export; anything
+    # that changes or publishes something needs the full token.
+    if reading and not request.url.path.startswith(_EXPORT_PREFIX) and _from_ui_proxy(request):
         return
     link = _RECAP_VIDEO_PATH.match(request.url.path)
     if request.method == "GET" and link and verify_link(
@@ -52,6 +58,10 @@ def verify_token(request: Request, x_story_api_token: str = Header(default="")):
     ):
         return
     if request.method == "GET" and _PUBLIC_VIDEO_FILE_PATH.match(request.url.path):
+        return
+    if reading and config.STORY_API_READ_TOKEN and hmac.compare_digest(
+        x_story_api_token.encode(), config.STORY_API_READ_TOKEN.encode()
+    ):
         return
     if not hmac.compare_digest(x_story_api_token, config.STORY_API_TOKEN):
         raise HTTPException(401, "Invalid or missing X-Story-Api-Token")
