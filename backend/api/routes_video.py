@@ -570,4 +570,16 @@ def create_video_router(pipeline, db) -> APIRouter:
             raise HTTPException(409, str(exc)) from exc
         return MongoJSONResponse({"status": "UPLOADING"})
 
+    @router.get("/story-intelligence/clusters/{cluster_id}/video/facebook")
+    def get_facebook_reel(cluster_id: str, video_generation_id: str | None = None):
+        """Caption and QA result for a Reel, and its publication if any."""
+        try:
+            prepared = publisher.facebook.prepare(cluster_id, video_generation_id)
+        except VideoNotReady as exc:
+            raise HTTPException(409, str(exc)) from exc
+        row = publisher.publications.current(
+            cluster_id, "facebook", prepared["video_generation_id"]
+        )
+        return MongoJSONResponse({**prepared, "publication": row})
+
     return router

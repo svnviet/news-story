@@ -419,6 +419,24 @@ def _select_tags(candidates: list[tuple[str, str]]) -> tuple[list[str], list[str
     return tags, hashtag_tags
 
 
+def build_facebook_caption(
+    job: dict, cta_link: str | None = None, entities: dict | None = None
+) -> str:
+    """Reel caption. Facebook has no tags, so hashtags go in the text; none of
+    the YouTube blurb (channel link, chapters, #Shorts) belongs here."""
+    snapshot = job.get("script_snapshot") or {}
+    headlines = [s["headline"].strip() for s in snapshot.get("scenes") or [] if s.get("headline")]
+    _, hashtag_tags = _select_tags([(name, "entity") for name in _entity_tags(entities)])
+    hashtags = ["#" + "".join(tag.split()) for tag in hashtag_tags[:_MAX_TOPIC_HASHTAGS]]
+    blocks = [
+        snapshot.get("video_title") or "",
+        "\n".join(f"• {headline}" for headline in headlines),
+        f"Chi tiết: {cta_link}" if cta_link else "",
+        " ".join([*hashtags, "#Tin360"]),
+    ]
+    return "\n\n".join(block for block in blocks if block)[:2200]
+
+
 def build_youtube_metadata(
     job: dict,
     cta_link: str | None = None,

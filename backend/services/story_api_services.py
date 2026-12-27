@@ -226,7 +226,7 @@ class StoryApiServices:
             source_item_key,
         )
 
-    def build_youtube_cta_link(self, cluster_id):
+    def build_youtube_cta_link(self, cluster_id, source="youtube", medium="shorts"):
         """Short URL for the 'read more on Tin360' line in a published
         video's description -- see docs/youtube-shorts-cta-link.md. Falls
         back to the plain (unshortened) tagged URL if the shortlink service
@@ -239,8 +239,8 @@ class StoryApiServices:
         landing_url, source_item_key = landing
         query = urlencode(
             {
-                "utm_source": "youtube",
-                "utm_medium": "shorts",
+                "utm_source": source,
+                "utm_medium": medium,
                 "utm_content": landing_url.rsplit("/", 1)[-1],
             }
         )

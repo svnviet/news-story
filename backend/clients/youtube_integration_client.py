@@ -34,7 +34,9 @@ class YouTubeIntegrationClient:
             for channel in self.http.request_json(
                 "GET", f"/accounts/{account['account_id']}/channels"
             ):
-                if channel.get("is_active"):
+                # Facebook Pages share this API but take different metadata
+                # (see services/facebook_publish_service.py).
+                if channel.get("is_active") and channel.get("platform", "youtube") == "youtube":
                     channels.append(
                         {
                             "channel_id": channel["channel_id"],
