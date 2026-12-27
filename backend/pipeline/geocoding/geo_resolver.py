@@ -54,7 +54,10 @@ class GeoResolver:
     def _load_iso_countries(self):
         for country in pycountry.countries:
             code = country.alpha_2
-            aliases = [country.name, country.alpha_3]
+            # No ISO letter codes: matching ignores case, so "NAM", "SAU", "COM"
+            # or "CAN" turned ordinary Vietnamese words into countries. A code
+            # the news really uses belongs in geo_aliases.json.
+            aliases = [country.name]
             for attribute in ("official_name", "common_name"):
                 value = getattr(country, attribute, None)
                 if value:
