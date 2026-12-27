@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ApiError, deleteAutoPublishSchedule, getAutoPublishSchedule, getAutoPublishSlots, listAutoPublishCategories, listAutoPublishTemplates, listYoutubeChannels, retryAutoPublishSlotUpload, runAutoPublishSlotNow, updateAutoPublishSchedule } from '../api'
+import { ApiError, deleteAutoPublishSchedule, getAutoPublishSchedule, getAutoPublishSlots, listAutoPublishCategories, listAutoPublishTemplates, listFacebookChannels, listYoutubeChannels, retryAutoPublishSlotUpload, runAutoPublishSlotNow, updateAutoPublishSchedule } from '../api'
 import type { AutoPublishSlot, AutoPublishSlotStatus, AvailableTemplate, ScheduleConfig, YoutubeChannel } from '../types'
 import ActionButton from '../components/ActionButton'
 import ScheduleItemsEditor from '../components/ScheduleItemsEditor'
@@ -36,6 +36,7 @@ export default function AutoPublishScheduleDetail() {
   const [templates, setTemplates] = useState<AvailableTemplate[]>([])
   const [categories, setCategories] = useState<string[]>([])
   const [channels, setChannels] = useState<YoutubeChannel[]>([])
+  const [pages, setPages] = useState<YoutubeChannel[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [notFound, setNotFound] = useState(false)
 
@@ -59,6 +60,7 @@ export default function AutoPublishScheduleDetail() {
     listAutoPublishTemplates().then(setTemplates).catch(() => setTemplates([]))
     listAutoPublishCategories().then(setCategories).catch(() => setCategories([]))
     listYoutubeChannels().then(setChannels).catch(() => setChannels([]))
+    listFacebookChannels().then(setPages).catch(() => setPages([]))
     // Not schedule-scoped server-side -- filtered to this schedule_id below,
     // once loaded.
     reloadHistory()
@@ -72,13 +74,13 @@ export default function AutoPublishScheduleDetail() {
   }
 
   async function handleRunNow(slot: AutoPublishSlot) {
-    if (!window.confirm(`Chạy ngay slot ${slot.slot_time}? Video sẽ được đăng công khai lên YouTube ngay khi render xong.`)) return
+    if (!window.confirm(`Chạy ngay slot ${slot.slot_time}? Video sẽ được đăng công khai lên ${slot.platform === 'facebook' ? 'Facebook' : 'YouTube'} ngay khi render xong.`)) return
     await runAutoPublishSlotNow(slot._id)
     await reloadHistory()
   }
 
   async function handleRetryUpload(slot: AutoPublishSlot) {
-    if (!window.confirm(`Đăng lại video của slot ${slot.slot_time}? Video sẽ được đăng công khai lên YouTube.`)) return
+    if (!window.confirm(`Đăng lại video của slot ${slot.slot_time}? Video sẽ được đăng công khai lên ${slot.platform === 'facebook' ? 'Facebook' : 'YouTube'}.`)) return
     await retryAutoPublishSlotUpload(slot._id)
     await reloadHistory()
   }
@@ -153,32 +155,27 @@ export default function AutoPublishScheduleDetail() {
 
           <label className="mt-3 block text-xs text-gray-500">
             Nền tảng upload
-            <select value={form.platform} onChange={(e) => setForm({ ...form, platform: e.target.value })} className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm">
+            <select value={form.platform} onChange={(e) => setForm({ ...form, platform: e.target.value, channel_id: null })} className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm">
               <option value="youtube">YouTube</option>
-              <option value="tiktok">TikTok</option>
+              <option value="facebook">Facebook (Reels — template dọc, tối đa 90s)</option>
             </select>
           </label>
 
           <label className="mt-3 block text-xs text-gray-500">
             Kênh
-            {form.platform === 'youtube' ? (
-              <select
-                value={form.channel_id ?? ''}
-                onChange={(e) => setForm({ ...form, channel_id: e.target.value || null })}
-                className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm text-gray-900"
-              >
-                <option value="">Mặc định (kênh active đầu tiên)</option>
-                {channels.map((channel) => (
-                  <option key={channel.channel_id} value={channel.channel_id}>
-                    {channel.title} — youtube — {channel.channel_id}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <p className="mt-1 rounded-lg border border-dashed border-gray-300 px-2 py-1.5 text-xs text-gray-400">
-                Chưa có danh sách kênh cho nền tảng "{form.platform}" (hiện chỉ YouTube có tích hợp danh sách kênh).
-              </p>
-            )}
+            <select
+              value={form.channel_id ?? ''}
+              onChange={(e) => setForm({ ...form, channel_id: e.target.value || null })}
+              className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm text-gray-900"
+            >
+              {form.platform === 'facebook' ? <option value="">Chọn Page Facebook</option> : null}
+              {form.platform !== 'facebook' && <option value="">Mặc định (kênh active đầu tiên)</option>}
+              {(form.platform === 'facebook' ? pages : channels).map((channel) => (
+                <option key={channel.channel_id} value={channel.channel_id}>
+                  {channel.title} — {form.platform} — {channel.channel_id}
+                </option>
+              ))}
+            </select>
           </label>
 
           {form.source === 'football' ? (
@@ -225,8 +222,8 @@ export default function AutoPublishScheduleDetail() {
                     {slot.cluster_id}
                   </Link>
                 )}
-                {slot.status === 'published' && slot.youtube_url && (
-                  <a href={slot.youtube_url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+                {slot.status === 'published' && (slot.public_url || slot.youtube_url) && (
+                  <a href={(slot.public_url || slot.youtube_url) ?? undefined} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
                     Xem video ↗
                   </a>
                 )}

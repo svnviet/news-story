@@ -694,6 +694,8 @@ export interface AutoPublishSlot {
   channel_id?: string | null
   template_id?: string
   youtube_url?: string | null
+  // Facebook slots: the published Reel.
+  public_url?: string | null
   last_error?: string | null
   // Set by the "Chạy ngay" button -- the worker then ignores this slot's
   // clock-time gates.

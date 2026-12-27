@@ -287,6 +287,10 @@ export function listYoutubeChannels(): Promise<YoutubeChannel[]> {
   return request('/story-intelligence/youtube-channels')
 }
 
+export function listFacebookChannels(): Promise<YoutubeChannel[]> {
+  return request('/story-intelligence/facebook-channels')
+}
+
 // Only 'youtube' actually works today -- see VideoPublishService.upload's
 // SUPPORTED_UPLOAD_PLATFORMS. 'facebook'/'tiktok' exist here so the UI can
 // show them as upcoming options; calling with one of those gets a clear

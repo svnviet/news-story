@@ -52,6 +52,7 @@ from repositories import (
     AutoPublishSlotRepository,
     ClusterPublicationRepository,
 )
+from services.facebook_publish_service import FacebookPublishService
 from services.observability import telemetry
 from services.video_workflow_tracer import run_context
 from settings import Config
@@ -97,6 +98,7 @@ class AutoPublishWorker:
         self.jobs = pipeline.video_jobs
         self.vimo_client = pipeline.vimo_client
         self.youtube_client = pipeline.youtube_client
+        self.facebook = FacebookPublishService(pipeline, self.publications)
         self.max_concurrency = max_concurrency or Config.AUTO_PUBLISH_CONCURRENCY
 
     def run(self, *, now_vn=None) -> dict:
@@ -434,6 +436,9 @@ class AutoPublishWorker:
         ):
             self.slots.claim(slot["_id"], from_status="uploading", to_status="ready")
             return
+        if slot["platform"] == "facebook":
+            self._upload_facebook(claimed, counters, counters_lock)
+            return
         cluster = self.pipeline.clusters.get(cluster_id) or {}
         headline = video_title_for(cluster, job)
         # yb-integration fetches the render over HTTP from story-api's own
@@ -502,7 +507,61 @@ class AutoPublishWorker:
         self.publications.mark_uploading(publication["publication_id"], yb_job_id)
         self._bump(counters, "uploads_started", counters_lock)
 
+    def _upload_facebook(self, slot, counters, counters_lock):
+        """Reel upload for a claimed slot. The video job's status stays
+        VIDEO_READY: it tracks YouTube uploads only."""
+        cluster_id = slot["cluster_id"]
+        try:
+            prepared, publication = self.facebook.reserve(
+                cluster_id,
+                channel_id=slot.get("channel_id"),
+                schedule_id=slot.get("schedule_id"),
+                schedule_item_id=slot.get("schedule_item_id"),
+            )
+        except Exception as exc:
+            self.slots.update(
+                slot["_id"], {"status": "failed", "last_error": str(exc), "upload_job_id": None}
+            )
+            raise
+        self.slots.update(
+            slot["_id"], {"publication_id": publication["publication_id"], "upload_job_id": None}
+        )
+        job_id = self.facebook.send(cluster_id, prepared, publication)
+        if not job_id:
+            row = self.publications.current(cluster_id, "facebook", prepared["video_generation_id"])
+            self.slots.update(
+                slot["_id"], {"status": "failed", "last_error": (row or {}).get("last_error")}
+            )
+            return
+        self.slots.update(slot["_id"], {"upload_job_id": job_id})
+        self._bump(counters, "uploads_started", counters_lock)
+
+    def _check_facebook_upload(self, slot, counters, counters_lock):
+        job_id = slot.get("upload_job_id")
+        if not job_id:
+            # Interrupted before the job existed (see resume_pending).
+            row = self.publications.collection.find_one(
+                {"publication_id": slot.get("publication_id")}
+            )
+            if not row or row.get("status") == "failed":
+                self.slots.update(
+                    slot["_id"],
+                    {"status": "failed", "last_error": (row or {}).get("last_error") or "upload interrupted"},
+                )
+            elif row.get("upload_job_id"):
+                self.slots.update(slot["_id"], {"upload_job_id": row["upload_job_id"]})
+            return
+        outcome, detail = self.facebook.check(slot["publication_id"], job_id)
+        if outcome == "published":
+            self.slots.update(slot["_id"], {"status": "published", "public_url": detail})
+            self._bump(counters, "published", counters_lock)
+        elif outcome == "failed":
+            self.slots.update(slot["_id"], {"status": "failed", "last_error": detail})
+
     def _check_upload(self, slot, counters, counters_lock):
+        if slot["platform"] == "facebook":
+            self._check_facebook_upload(slot, counters, counters_lock)
+            return
         cluster_id = slot["cluster_id"]
         job = self.jobs.get(cluster_id)
         if not job or not job.get("yb_job_id"):
