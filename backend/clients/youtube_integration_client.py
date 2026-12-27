@@ -25,7 +25,7 @@ class YouTubeIntegrationClient:
         self.poll_interval_seconds = poll_interval_seconds
         self.poll_timeout_seconds = poll_timeout_seconds
 
-    def list_active_channels(self) -> list[dict]:
+    def list_active_channels(self, platform: str = "youtube") -> list[dict]:
         accounts = self.http.request_json("GET", "/accounts")
         channels = []
         for account in accounts:
@@ -36,7 +36,7 @@ class YouTubeIntegrationClient:
             ):
                 # Facebook Pages share this API but take different metadata
                 # (see services/facebook_publish_service.py).
-                if channel.get("is_active") and channel.get("platform", "youtube") == "youtube":
+                if channel.get("is_active") and channel.get("platform", "youtube") == platform:
                     channels.append(
                         {
                             "channel_id": channel["channel_id"],

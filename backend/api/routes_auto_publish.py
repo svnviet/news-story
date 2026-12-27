@@ -45,6 +45,20 @@ def _list_templates() -> list[dict]:
     return templates
 
 
+def _require_reel_template(template_id: str) -> None:
+    """A Reel must be vertical and at most 90s, so reject templates that
+    cannot produce one before any video is rendered for them."""
+    path = ScriptTemplateLoader().directory / f"{template_id}.yaml"
+    doc = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}) if path.is_file() else {}
+    resolution = doc.get("resolution") or {}
+    landscape = (resolution.get("width") or 0) > (resolution.get("height") or 0)
+    max_seconds = (doc.get("duration") or {}).get("max_seconds") or 0
+    if not doc or landscape or max_seconds > 90:
+        raise HTTPException(
+            422, f"Template {template_id!r} can't make a Facebook Reel (vertical, max 90s)"
+        )
+
+
 def _list_category_ids() -> list[str]:
     """Every category with a style overlay (pipeline/scripting/templates/
     categories/*.yaml) -- the same set ScriptTemplateLoader.load() accepts
@@ -92,8 +106,13 @@ class ScheduleRequest(BaseModel):
         cluster_categories=None,
     ) -> None:
         self.platform = self.platform.strip().lower()
-        if not self.platform:
-            raise HTTPException(422, "Upload platform is required")
+        if self.platform not in ("youtube", "facebook"):
+            raise HTTPException(422, "Upload platform must be youtube or facebook")
+        if self.platform == "facebook":
+            if not self.channel_id:
+                raise HTTPException(422, "A Facebook schedule needs a Facebook channel")
+            for item in self.items:
+                _require_reel_template(item.template_id or "short-news")
         if self.source == "football":
             if self.items:
                 raise HTTPException(

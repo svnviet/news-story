@@ -537,6 +537,13 @@ def create_video_router(pipeline, db) -> APIRouter:
         except VideoNotReady as exc:
             raise HTTPException(404, str(exc)) from exc
 
+    @router.get("/story-intelligence/facebook-channels")
+    def list_facebook_channels():
+        try:
+            return MongoJSONResponse(youtube_client.list_active_channels("facebook"))
+        except Exception as exc:
+            raise _service_error(exc, "Không lấy được danh sách Page Facebook") from exc
+
     @router.get("/story-intelligence/youtube-channels")
     def list_channels():
         try:

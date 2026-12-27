@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ApiError, createAutoPublishSchedule, listAutoPublishCategories, listAutoPublishTemplates, listYoutubeChannels } from '../api'
+import { ApiError, createAutoPublishSchedule, listAutoPublishCategories, listAutoPublishTemplates, listFacebookChannels, listYoutubeChannels } from '../api'
 import type { AvailableTemplate, ScheduleConfig, ScheduleItemConfig, YoutubeChannel } from '../types'
 import ScheduleItemsEditor from '../components/ScheduleItemsEditor'
 
@@ -11,6 +11,7 @@ export default function AutoPublishScheduleCreate() {
   const [templates, setTemplates] = useState<AvailableTemplate[]>([])
   const [categories, setCategories] = useState<string[]>([])
   const [channels, setChannels] = useState<YoutubeChannel[]>([])
+  const [pages, setPages] = useState<YoutubeChannel[]>([])
 
   const [enabled, setEnabled] = useState(true)
   const [platform, setPlatform] = useState('youtube')
@@ -24,6 +25,7 @@ export default function AutoPublishScheduleCreate() {
     listAutoPublishTemplates().then(setTemplates).catch(() => setTemplates([]))
     listAutoPublishCategories().then(setCategories).catch(() => setCategories([]))
     listYoutubeChannels().then(setChannels).catch(() => setChannels([]))
+    listFacebookChannels().then(setPages).catch(() => setPages([]))
   }, [])
 
   async function handleCreate() {
@@ -75,32 +77,27 @@ export default function AutoPublishScheduleCreate() {
 
         <label className="mt-3 block text-xs text-gray-500">
           Nền tảng upload
-          <select value={platform} onChange={(e) => setPlatform(e.target.value)} disabled={source === 'football'} className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm">
+          <select value={platform} onChange={(e) => { setPlatform(e.target.value); setChannelId('') }} disabled={source === 'football'} className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm">
             <option value="youtube">YouTube</option>
-            <option value="tiktok">TikTok</option>
+            <option value="facebook">Facebook (Reels — template dọc, tối đa 90s)</option>
           </select>
         </label>
 
         <label className="mt-3 block text-xs text-gray-500">
           Kênh
-          {platform === 'youtube' ? (
-            <select
-              value={channelId}
-              onChange={(e) => setChannelId(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm text-gray-900"
-            >
-              {source !== 'football' && <option value="">Mặc định (kênh active đầu tiên)</option>}
-              {channels.map((channel) => (
-                <option key={channel.channel_id} value={channel.channel_id}>
-                  {channel.title} — youtube — {channel.channel_id}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <p className="mt-1 rounded-lg border border-dashed border-gray-300 px-2 py-1.5 text-xs text-gray-400">
-              Chưa có danh sách kênh cho nền tảng "{platform}" (hiện chỉ YouTube có tích hợp danh sách kênh).
-            </p>
-          )}
+          <select
+            value={channelId}
+            onChange={(e) => setChannelId(e.target.value)}
+            className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm text-gray-900"
+          >
+            {platform === 'facebook' ? <option value="">Chọn Page Facebook</option> : null}
+            {platform !== 'facebook' && source !== 'football' && <option value="">Mặc định (kênh active đầu tiên)</option>}
+            {(platform === 'facebook' ? pages : channels).map((channel) => (
+              <option key={channel.channel_id} value={channel.channel_id}>
+                {channel.title} — {platform} — {channel.channel_id}
+              </option>
+            ))}
+          </select>
         </label>
 
         {source === 'football' ? (
@@ -116,7 +113,7 @@ export default function AutoPublishScheduleCreate() {
 
         <button
           onClick={handleCreate}
-          disabled={saving || (source === 'football' && !channelId)}
+          disabled={saving || ((source === 'football' || platform === 'facebook') && !channelId)}
           className="mt-4 rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
         >
           {saving ? 'Đang tạo…' : 'Tạo schedule'}

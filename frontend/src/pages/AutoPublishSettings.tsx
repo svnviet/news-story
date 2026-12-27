@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, deleteAutoPublishSchedule, listAutoPublishSchedules, listAutoPublishTemplates, listYoutubeChannels, updateAutoPublishSchedule } from '../api'
+import { ApiError, deleteAutoPublishSchedule, listAutoPublishSchedules, listAutoPublishTemplates, listFacebookChannels, listYoutubeChannels, updateAutoPublishSchedule } from '../api'
 import type { AvailableTemplate, ScheduleConfig, YoutubeChannel } from '../types'
 import StatusBadge from '../components/StatusBadge'
 import { templateName } from './autoPublishShared'
@@ -102,7 +102,9 @@ export default function AutoPublishSettings() {
 
   useEffect(() => {
     loadSchedules()
-    listYoutubeChannels().then(setChannels).catch(() => setChannels([]))
+    Promise.all([listYoutubeChannels(), listFacebookChannels().catch(() => [])])
+      .then(([youtube, facebook]) => setChannels([...youtube, ...facebook]))
+      .catch(() => setChannels([]))
     listAutoPublishTemplates().then(setTemplates).catch(() => setTemplates([]))
   }, [])
 

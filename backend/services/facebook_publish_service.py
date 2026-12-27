@@ -79,40 +79,76 @@ class FacebookPublishService:
         }
 
     def upload(self, cluster_id, *, channel_id=None, video_generation_id=None) -> dict:
+        prepared, publication = self.reserve(
+            cluster_id, channel_id=channel_id, video_generation_id=video_generation_id
+        )
+
+        def run():
+            job_id = self.send(cluster_id, prepared, publication)
+            if job_id:
+                self.poll(publication["publication_id"], job_id)
+
+        self._start(run)
+        return publication
+
+    def reserve(self, cluster_id, *, channel_id=None, video_generation_id=None, **schedule):
+        """QA gate, then claim the one Facebook publication of this video."""
         prepared = self.prepare(cluster_id, video_generation_id)
         if not prepared["qa"]["passed"]:
             raise VideoNotReady(
                 "Video chưa đạt điều kiện đăng Reel: " + "; ".join(prepared["qa"]["errors"])
             )
-        channel_id = channel_id or Config.FACEBOOK_CHANNEL_ID
         publication = self.publications.reserve(
             cluster_id, PLATFORM,
             video_generation_id=prepared["video_generation_id"],
-            destination_id=channel_id,
+            destination_id=channel_id or Config.FACEBOOK_CHANNEL_ID,
+            **schedule,
         )
         if not publication:
             raise PublicationAlreadyExists("This video is already being published to facebook")
+        return prepared, publication
 
-        def run():
-            try:
-                job_id = self.client.create_job(
-                    cluster_id=cluster_id,
-                    video_key=prepared["video_key"],
-                    title=prepared["title"],
-                    description=prepared["description"],
-                    file_url=prepared["file_url"],
-                    channel_id=channel_id,
-                )
-                self.publications.mark_uploading(publication["publication_id"], job_id)
-                self.client.submit(job_id)
-            except Exception as exc:
-                logger.warning("facebook publish of %s failed: %s", cluster_id, exc)
-                self.publications.mark_failed(publication["publication_id"], exc)
-                return
-            self.poll(publication["publication_id"], job_id)
+    def send(self, cluster_id, prepared, publication):
+        """Creates and starts the yb-integration job; None if that failed
+        (the publication is then marked failed)."""
+        publication_id = publication["publication_id"]
+        try:
+            job_id = self.client.create_job(
+                cluster_id=cluster_id,
+                video_key=prepared["video_key"],
+                title=prepared["title"],
+                description=prepared["description"],
+                file_url=prepared["file_url"],
+                channel_id=publication["destination_id"],
+            )
+            self.publications.mark_uploading(publication_id, job_id)
+            self.client.submit(job_id)
+        except Exception as exc:
+            logger.warning("facebook publish of %s failed: %s", cluster_id, exc)
+            self.publications.mark_failed(publication_id, exc)
+            return None
+        return job_id
 
-        self._start(run)
-        return publication
+    def check(self, publication_id, job_id) -> tuple[str, str | None]:
+        """One status check: ("published", url), ("failed", reason) or
+        ("uploading", None). Records the outcome on the publication."""
+        self.client.check_status(job_id)
+        job = self.client.get_job(job_id)
+        if job["status"] == PUBLISHED:
+            video = job.get("published_video") or {}
+            self.publications.mark_published(
+                publication_id,
+                external_post_id=video.get("external_post_id"),
+                public_url=video.get("public_url"),
+            )
+            return "published", video.get("public_url")
+        if job["status"] in FAILED_STATUSES:
+            error = f"yb-integration job {job_id}: status={job['status']}"
+            self.publications.mark_failed(publication_id, error)
+            return "failed", error
+        if job["status"] == "READY":
+            self.client.nudge(job_id)
+        return "uploading", None
 
     def poll(self, publication_id, job_id) -> None:
         """A timeout or an unreachable yb-integration leaves the row
@@ -120,21 +156,8 @@ class FacebookPublishService:
         deadline = time.monotonic() + self.poll_timeout_seconds
         while time.monotonic() < deadline:
             try:
-                self.client.check_status(job_id)
-                job = self.client.get_job(job_id)
-                if job["status"] == PUBLISHED:
-                    video = job.get("published_video") or {}
-                    self.publications.mark_published(
-                        publication_id,
-                        external_post_id=video.get("external_post_id"),
-                        public_url=video.get("public_url"),
-                    )
+                if self.check(publication_id, job_id)[0] != "uploading":
                     return
-                if job["status"] in FAILED_STATUSES:
-                    self.publications.mark_failed(publication_id, f"status={job['status']}")
-                    return
-                if job["status"] == "READY":
-                    self.client.nudge(job_id)
             except Exception as exc:
                 logger.warning("facebook job %s poll failed: %s", job_id, exc)
             time.sleep(self.poll_interval_seconds)
@@ -143,6 +166,8 @@ class FacebookPublishService:
         for row in self.publications.collection.find(
             {"platform": PLATFORM, "status": {"$in": ["reserved", "uploading"]}}
         ):
+            if row.get("upload_job_id") and row.get("schedule_id"):
+                continue  # the auto-publish worker follows its slot
             if row.get("upload_job_id"):
                 self._start(lambda r=row: self.poll(r["publication_id"], r["upload_job_id"]))
             else:
