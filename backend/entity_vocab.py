@@ -1,6 +1,6 @@
 """Entity dictionary upkeep and the weekly quality check.
 
-    set -a; . ./.env; set +a
+    cd backend        # settings load .env; do not source it in the shell
     python entity_vocab.py seed
     python entity_vocab.py mine --days 7
     python entity_vocab.py review-export review.json
