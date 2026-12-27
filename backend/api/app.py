@@ -16,6 +16,8 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from svn_obskit.middleware.fastapi import ObservabilityMiddleware
+from pipeline.entity import vocabulary
+from repositories.entity_dictionary_repository import EntityDictionaryRepository
 from repositories.video_job_repository import VideoJobRepository
 from services import otel_logs
 from services.export_service import ExportService
@@ -61,6 +63,7 @@ config = Config()
 
 db = get_db("core")
 story_services = StoryApiServices(db)
+vocabulary.configure(EntityDictionaryRepository(get_db("core")).reviewed)
 story_services.clustering_feedback.ensure_indexes()
 
 

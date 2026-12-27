@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 from bson import ObjectId
 from pipeline.entity import EntityPipeline
+from pipeline.entity.vocabulary import TYPES, get_vocabulary
 from pipeline.geocoding.geo_resolver import GeoResolver
 from pipeline.preprocessing import VietnameseKeywordExtractor, VietnameseNormalizer
 from pipeline.preprocessing.evidence_builder import EvidenceUnitBuilder
@@ -226,7 +227,23 @@ class ArticleExtractionService:
                     if current_type in (None, label_type):
                         current_type = label_type
                         current.append(token)
-        return list(found.values())
+        return self._apply_vocabulary(text, found)
+
+    def _apply_vocabulary(self, text: str, found: dict) -> list[dict]:
+        names = {kind: [] for kind in TYPES}
+        for entity in found.values():
+            names.setdefault(entity["type"], []).append(entity["canonical"])
+        allowed = get_vocabulary().apply(text, names)
+        by_name = {(e["type"], e["canonical"]): e for e in found.values()}
+        result = {}
+        for kind, values in allowed.items():
+            for value in values:
+                entity = by_name.get((kind, value))
+                if entity:
+                    result[entity["entity_key"]] = entity
+                else:  # added or renamed by the dictionary
+                    self._add_entity(result, value, kind, 0.95, "entity_dictionary")
+        return list(result.values())
 
     def _add_entity(self, found, text, entity_type, score, method, geo=None):
         normalized = self._slug(text)
