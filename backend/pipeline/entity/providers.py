@@ -2,6 +2,7 @@ import re
 import unicodedata
 
 from domain.evidence import EvidenceUnit
+from pipeline.entity import context_rules
 from pipeline.geocoding.geo_resolver import GeoResolver
 from settings import entity_lexicon as lex
 from settings.constants import (
@@ -75,6 +76,8 @@ class DictionaryProvider:
             score = 0.99 if location.get("source") == "project_aliases" else 0.88
             for alias in aliases:
                 for match in re.finditer(rf"(?<!\w){re.escape(alias)}(?!\w)", text):
+                    if not context_rules.is_country(match.group().casefold(), text, match.start()):
+                        continue
                     candidates.append(
                         RawCandidate(
                             text=match.group(),
