@@ -1,6 +1,7 @@
 import re
 
 from domain.source_item import EntitySet
+from pipeline.entity.vocabulary import get_vocabulary
 from settings.constants import (
     ORGANIZATION_KEYWORDS,
     PERSON_TITLE_PREFIXES,
@@ -59,11 +60,19 @@ class EntityExtractor:
             for location in locations
             if location.casefold() not in person_names
         ]
+        names = get_vocabulary().apply(
+            text,
+            {
+                "PERSON": self._unique(people),
+                "ORGANIZATION": self._unique(organizations),
+                "LOCATION": self._unique(locations),
+            },
+        )
         return EntitySet(
-            people=self._unique(people),
+            people=names["PERSON"],
             person_honorifics=person_honorifics,
-            organizations=self._unique(organizations),
-            locations=self._unique(locations),
+            organizations=names["ORGANIZATION"],
+            locations=names["LOCATION"],
             numbers=self._unique(self._number.findall(text)),
             dates=self._unique(self._date.findall(text)),
             documents=self._unique(

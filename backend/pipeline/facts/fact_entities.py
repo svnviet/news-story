@@ -33,6 +33,7 @@ from settings.constants import VN_SURNAMES
 from settings.entity_lexicon import KNOWN_ORGS, ORG_ACRONYMS
 
 from .place_guard import canonical_place
+from pipeline.entity.vocabulary import TYPES, get_vocabulary
 
 logger = logging.getLogger(__name__)
 
@@ -129,12 +130,31 @@ class FactEntityAnnotator:
             mentions = [self._mentions(sentence) for sentence in sentences]
             people = _People(self._known_people(mentions), " \n ".join(sentences))
             holders = self._office_holders(mentions, people)
-            entities = [self._entities(found, people, holders) for found in mentions]
+            entities = [
+                self._with_vocabulary(sentence, self._entities(found, people, holders))
+                for sentence, found in zip(sentences, mentions)
+            ]
         except Exception:
             logger.exception("fact entity extraction failed; sheet kept without entities")
             return
         for fact, found in zip(batch, entities):
             fact["entities"] = found
+
+    @staticmethod
+    def _with_vocabulary(sentence: str, entities: list[dict]) -> list[dict]:
+        """Drop what the reviewed dictionary rejects, add the terms it knows."""
+        names = {kind: [] for kind in TYPES}
+        for entity in entities:
+            names.setdefault(entity["type"], []).append(entity["name"])
+        vocabulary = get_vocabulary()
+        by_name = {(e["type"], e["name"]): e for e in entities}
+        result = []
+        for kind, values in vocabulary.apply(sentence, names).items():
+            for name in values:
+                result.append(
+                    by_name.get((kind, name)) or {"type": kind, "text": name, "name": name}
+                )
+        return result
 
     # -- extraction ---------------------------------------------------------
 
