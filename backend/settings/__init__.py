@@ -108,6 +108,8 @@ class Config:
     YB_INTEGRATION_URL = os.environ.get(
         "YB_INTEGRATION_URL", default="http://127.0.0.1:8002"
     )
+    # yb-integration's publish button for the Tin360 Facebook Page.
+    FACEBOOK_CHANNEL_ID = os.environ.get("FACEBOOK_CHANNEL_ID", default="fb-tin360")
     # news-collection's Flask app -- used by NewsCollectionClient to build the
     # /news/<source_item_key> landing-page link attached to cluster memberships
     # (see clients/news_collection_client.py, services/dashboard_service.py).

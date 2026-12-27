@@ -31,6 +31,8 @@ from repositories import (
     ClusterPublicationRepository,
     ScriptImageMappingRepository,
 )
+from services.facebook_publish_service import FacebookPublishService
+from services.video_errors import PublicationAlreadyExists, VideoNotReady
 from services.video_workflow_tracer import run_context
 from settings import Config
 from settings.exceptions import ClusterNotFound
@@ -51,14 +53,6 @@ LONG_FORM_MIN_SECONDS_THRESHOLD = 60
 log = logging.getLogger("story_api.video_publish")
 
 
-class VideoNotReady(Exception):
-    pass
-
-
-class PublicationAlreadyExists(Exception):
-    pass
-
-
 class VideoPublishService:
     def __init__(self, pipeline, db):
         self.pipeline = pipeline
@@ -68,6 +62,7 @@ class VideoPublishService:
         self.youtube_client = pipeline.youtube_client
         self.publications = ClusterPublicationRepository(db)
         self.publications.ensure_indexes()
+        self.facebook = FacebookPublishService(pipeline, self.publications)
         self.image_selections = ClusterImageSelectionRepository(db)
         self.image_selections.ensure_indexes()
         self.script_image_mappings = ScriptImageMappingRepository(db)
@@ -1037,12 +1032,8 @@ class VideoPublishService:
             ).start()
         return job
 
-    # Platforms with an actual working upload integration. yb-integration
-    # (self.youtube_client) is YouTube-only end to end -- its whole data
-    # model is OAuth accounts/channels/YouTube category codes -- so
-    # Facebook/TikTok need their own client + credentials + (most likely)
-    # their own service before a value can be added here.
-    SUPPORTED_UPLOAD_PLATFORMS = {"youtube"}
+    # Both go through yb-integration; facebook is Reels only.
+    SUPPORTED_UPLOAD_PLATFORMS = {"youtube", "facebook"}
 
     def _auto_seo(self, cluster, job, cluster_id):
         description, tags = build_youtube_metadata(
@@ -1128,6 +1119,10 @@ class VideoPublishService:
         """Uploads the cluster's current video, or, with video_generation_id,
         any finished video from its history -- each to its own channel."""
         platform = (platform or "youtube").strip().lower()
+        if platform == "facebook":
+            return self.facebook.upload(
+                cluster_id, channel_id=channel_id, video_generation_id=video_generation_id
+            )
         if platform not in self.SUPPORTED_UPLOAD_PLATFORMS:
             raise VideoNotReady(
                 f"Upload to '{platform}' isn't available yet -- it needs its "
@@ -1340,6 +1335,7 @@ class VideoPublishService:
         durable/resumable on their own side (polling re-reads their current
         state, doesn't resubmit), so simply re-attaching a poller is
         sufficient; nothing needs to be recreated."""
+        self.facebook.resume_pending()
         for job in self.jobs.collection.find({"status": "GENERATING"}):
             project_id = job.get("vimo_project_id")
             if project_id:
