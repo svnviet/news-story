@@ -49,6 +49,37 @@ class EntityQualityService:
                 record.update(status="approved", source="auto")
         return {"articles": seen, "proposed": len(records), "new": self.dictionary.propose(records)}
 
+    def mine_stored(self, extractions, min_count: int) -> dict:
+        """Queue the names already extracted and stored, for review. Always as
+        candidates: nothing here changes extraction until a reviewer decides."""
+        rows = list(extractions.aggregate([
+            {"$unwind": "$entities"},
+            {"$group": {
+                "_id": {"type": "$entities.type", "name": "$entities.canonical"},
+                "count": {"$sum": 1},
+                "first": {"$min": "$_id"},
+                "last": {"$max": "$_id"},
+            }},
+            {"$match": {"count": {"$gte": min_count}}},
+        ], allowDiskUse=True))
+        rows = [r for r in rows
+                if r["_id"].get("type") in TYPES and 0 < len(r["_id"].get("name") or "") <= 120]
+        ids = list({r[key] for r in rows for key in ("first", "last")})
+        sentences = {}
+        for start in range(0, len(ids), 1000):
+            for doc in extractions.find({"_id": {"$in": ids[start:start + 1000]}}, {"evidence_units.text": 1}):
+                sentences[doc["_id"]] = [u.get("text") or "" for u in doc.get("evidence_units") or []]
+        records = []
+        for row in rows:
+            name, examples = row["_id"]["name"], []
+            for key in ("first", "last"):
+                found = next((s for s in sentences.get(row[key], []) if name in s), None)
+                if found and found[:300] not in examples:
+                    examples.append(found[:300])
+            records.append({"name": name, "type": row["_id"]["type"], "count": row["count"],
+                            "examples": examples, "source": "stored"})
+        return {"names": len(records), "new": self.dictionary.propose(records)}
+
     def export_review(self, limit: int) -> list[dict]:
         return [
             {**record, "status": "", "canonical": ""} for record in self.dictionary.candidates(limit)

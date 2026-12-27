@@ -3,6 +3,7 @@
     cd backend        # settings load .env; do not source it in the shell
     python entity_vocab.py seed
     python entity_vocab.py mine --days 7
+    python entity_vocab.py mine-stored --min-count 5    # names already stored in the database
     python entity_vocab.py review-export review.json
     python entity_vocab.py review-apply review.json --reviewer llm
     python entity_vocab.py report --days 7 --sample 40 --out sample.json
@@ -35,6 +36,8 @@ def main(argv=None):
     mine = commands.add_parser("mine")
     mine.add_argument("--days", type=int, default=7)
     mine.add_argument("--min-count", type=int, default=8)
+    stored = commands.add_parser("mine-stored")
+    stored.add_argument("--min-count", type=int, default=5)
     export = commands.add_parser("review-export")
     export.add_argument("file")
     export.add_argument("--limit", type=int, default=200)
@@ -82,6 +85,8 @@ def main(argv=None):
         result = {"new": service.seed()}
     elif args.command == "mine":
         result = service.mine(args.days, args.min_count)
+    elif args.command == "mine-stored":
+        result = service.mine_stored(db.article_extractions, args.min_count)
     elif args.command == "review-export":
         rows = service.export_review(args.limit)
         write(args.file, rows)
