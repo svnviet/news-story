@@ -5,6 +5,7 @@ import random
 import re
 
 from pipeline.entity.vocabulary import TYPES
+from settings.entity_seed import LOCATION_ALIASES
 
 
 def spans_of(text: str, entities: list[dict]) -> list[dict] | None:
@@ -22,6 +23,11 @@ def spans_of(text: str, entities: list[dict]) -> list[dict] | None:
             if not any(m.start() < s["end"] and s["start"] < m.end() for s in spans)
         ]
     return sorted(spans, key=lambda s: s["start"])
+
+
+def _key(kind: str, name: str) -> tuple[str, str]:
+    """One spelling per place on both sides."""
+    return kind, LOCATION_ALIASES.get(name, name) if kind == "LOCATION" else name
 
 
 class EntityCorpusService:
@@ -72,8 +78,8 @@ class EntityCorpusService:
         totals = {kind: [0, 0, 0] for kind in TYPES}  # found right, found, expected
         rows = self.corpus.labeled(split)
         for row in rows:
-            gold = {(s["type"], s["text"]) for s in row["gold"]}
-            found = {(e["type"], e["canonical"]) for e in self.extract(row["text"])}
+            gold = {_key(s["type"], s["text"]) for s in row["gold"]}
+            found = {_key(e["type"], e["canonical"]) for e in self.extract(row["text"])}
             for kind in TYPES:
                 expected = {n for k, n in gold if k == kind}
                 got = {n for k, n in found if k == kind}
