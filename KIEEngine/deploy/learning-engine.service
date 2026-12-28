@@ -1,0 +1,12 @@
+[Unit]
+Description=Learning Engine (127.0.0.1:8020)
+StartLimitIntervalSec=0
+[Service]
+WorkingDirectory=/mnt/c/Users/viet/news-story/LearningEngine
+EnvironmentFile=/mnt/c/Users/viet/news-story/LearningEngine/.env
+Environment=HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false
+ExecStart=/mnt/c/Users/viet/news-story/LearningEngine/.venv/bin/uvicorn learning.app:create_app --factory --host 127.0.0.1 --port 8020
+Restart=on-failure
+RestartSec=5
+[Install]
+WantedBy=default.target

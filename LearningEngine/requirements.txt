@@ -1,0 +1,7 @@
+fastapi
+uvicorn
+psycopg[binary,pool]
+svn-obskit[otel,metrics]==0.2.0
+# tests
+pytest
+httpx

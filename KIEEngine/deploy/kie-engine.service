@@ -1,0 +1,12 @@
+[Unit]
+Description=Knowledge Intelligence Engine (127.0.0.1:8010)
+StartLimitIntervalSec=0
+[Service]
+WorkingDirectory=/mnt/c/Users/viet/news-story/KIEEngine
+EnvironmentFile=/mnt/c/Users/viet/news-story/KIEEngine/.env
+Environment=HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false
+ExecStart=/mnt/c/Users/viet/news-story/KIEEngine/.venv/bin/uvicorn kie.api.app:create_app --factory --host 127.0.0.1 --port 8010
+Restart=on-failure
+RestartSec=5
+[Install]
+WantedBy=default.target

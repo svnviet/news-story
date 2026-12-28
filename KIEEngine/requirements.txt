@@ -1,0 +1,12 @@
+fastapi
+uvicorn
+psycopg[binary,pool]
+# reading the pipeline's MongoDB (kie.import_mongo)
+pymongo
+svn-obskit[otel,metrics]==0.2.0
+# tests
+pytest
+mongomock
+httpx
+# optional, for Semantic Intelligence:
+# sentence-transformers

@@ -1,0 +1,12 @@
+[Unit]
+Description=KIE daily refresh from story-api
+After=kie-engine.service learning-engine.service
+[Service]
+Type=oneshot
+WorkingDirectory=/mnt/c/Users/viet/news-story/KIEEngine
+EnvironmentFile=/mnt/c/Users/viet/news-story/KIEEngine/.env
+Environment=HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false
+Nice=10
+TimeoutStartSec=2h
+ExecStart=/usr/bin/env OBSKIT_INSTANCE_ID=kie-engine-refresh /mnt/c/Users/viet/news-story/KIEEngine/.venv/bin/python -m kie.pipeline.refresh
+ExecStartPost=/bin/sh -c 'cd /mnt/c/Users/viet/news-story/LearningEngine && set -a && . ./.env && .venv/bin/python -m learning.compare'

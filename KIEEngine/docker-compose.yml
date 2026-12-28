@@ -1,0 +1,22 @@
+# The engine's own PostgreSQL (with pgvector), local only.
+name: kie
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: kie-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kie
+      POSTGRES_USER: kie
+      POSTGRES_PASSWORD: ${KIE_POSTGRES_PASSWORD:?set KIE_POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5440:5432"
+    volumes:
+      - kie-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kie -d kie"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+volumes:
+  kie-postgres-data:
