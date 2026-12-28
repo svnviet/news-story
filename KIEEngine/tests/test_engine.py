@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 
@@ -44,7 +45,7 @@ def database():
 def engine(database):
     database.execute("TRUNCATE phrases, concepts, knowledge_nodes, entities, context_words, context_classes, "
                      "context_rules, context_cases, knowledge_claims, knowledge_releases, source_documents, sync_state, "
-                     "embedding_models CASCADE")
+                     "embedding_models, fact_annotations CASCADE")
     source = mongomock.MongoClient().db
     source.entity_dictionary.insert_many([
         {"name": "Bộ Giáo dục và Đào tạo", "type": "ORGANIZATION", "status": "approved"},
@@ -235,3 +236,28 @@ def test_processors_read_verdicts_and_write_sightings(client, engine):
     assert engine.db.one("SELECT count FROM entities WHERE name = 'Sở Mới'")["count"] == 3
     names = {r["name"]: r["status"] for r in client.get("/v1/entities/reviewed", headers=KEY).json()}
     assert names["Bộ"] == "rejected" and "Sở Mới" not in names
+
+
+def test_a_model_labels_facts_but_never_overrules_a_person(client, engine):
+    from kie.pipeline.build import harvest_entities
+    text = "Ông Trần Văn Bảy đến thăm Công ty Sao Mai tại tỉnh Cà Mau vào sáng nay, theo ghi nhận."
+    docs = [{"cluster_id": "c1", "title": "t", "entities": {"people": ["Sao Mai"]},
+             "facts": [{"fact_id": "f1", "text": text, "entities": []}]}]
+    engine.db.execute("INSERT INTO source_documents (cluster_id, title, entities, facts) VALUES "
+                      "('c1', 't', %s::jsonb, %s::jsonb)", (json.dumps(docs[0]["entities"]), json.dumps(docs[0]["facts"])))
+    assert harvest_entities(engine.db, docs)["new"] == 1
+    assert harvest_entities(engine.db, docs)["new"] == 0
+    assert client.get("/v1/review/facts", headers=KEY).json()[0]["fact_id"] == "f1"
+    client.post("/v1/review/label", headers=KEY, json={"kind": "entity", "key": "Sao Mai", "type": "PERSON",
+                                                      "judgment": "FALSE", "reviewer": "v"})
+    model = {"cluster_id": "c1", "fact_id": "f1", "reviewer": "claude"}
+    invented = [{"name": "Đà Lạt", "type": "LOCATION"}]
+    assert client.post("/v1/review/facts", headers=KEY, json={**model, "entities": invented}).status_code == 422
+    names = [{"name": "Trần Văn Bảy", "type": "PERSON"}, {"name": "Sao Mai", "type": "PERSON"}]
+    done = client.post("/v1/review/facts", headers=KEY, json={**model, "entities": names}).json()
+    assert done["new"] == 1 and done["kept_earlier_verdict"] == ["Sao Mai"]
+    assert client.get("/v1/review/facts", headers=KEY).json() == []
+    response = client.post("/v1/review/label", headers=KEY, json={
+        "kind": "entity", "key": "Sao Mai", "type": "PERSON", "judgment": "TRUE", "reviewer": "claude",
+        "reviewer_type": "MODEL"})
+    assert response.status_code == 422

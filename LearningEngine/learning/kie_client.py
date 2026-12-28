@@ -26,12 +26,19 @@ class KieClient:
         except urllib.error.URLError as exc:
             raise KieError("KIE is not reachable") from exc
 
-    def queue(self, kind, status, limit, query):
-        params = urllib.parse.urlencode({"kind": kind, "status": status, "limit": limit, "q": query})
+    def queue(self, kind, status, limit, query, fresh=False):
+        params = urllib.parse.urlencode({"kind": kind, "status": status, "limit": limit, "q": query,
+                                         "fresh": str(fresh).lower()})
         return self._call("GET", f"/v1/review/queue?{params}")
 
     def label(self, body: dict):
         return self._call("POST", "/v1/review/label", body)
+
+    def facts(self, limit, unnamed):
+        return self._call("GET", f"/v1/review/facts?limit={int(limit)}&unnamed={str(unnamed).lower()}")
+
+    def annotate_fact(self, body: dict):
+        return self._call("POST", "/v1/review/facts", body)
 
     def grade_story_api(self):
         return self._call("POST", "/v1/evaluation/story-api")

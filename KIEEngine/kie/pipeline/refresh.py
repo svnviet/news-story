@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 STEPS = {
     "sync": ["kie.pipeline.run_sync"],
     "fill": ["kie.pipeline.build", "fill"],
+    "harvest": ["kie.pipeline.build", "harvest"],
     "profile": ["kie.pipeline.build", "profile"],
     "evaluate": ["kie.pipeline.build", "evaluate", "--note", "scheduled"],
 }
