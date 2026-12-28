@@ -50,6 +50,37 @@ def fill_reference(db) -> int:
     return len(rows)
 
 
+def harvest_entities(db, docs) -> dict:
+    """Names story-api's extractor already classified, in clusters and facts, kept as
+    unreviewed candidates. Counts are clusters, so running twice changes nothing;
+    a verdict already given is never touched."""
+    fields = {"people": "PERSON", "organizations": "ORGANIZATION", "locations": "LOCATION"}
+    found: dict = {}
+    for doc in docs:
+        texts = [doc["title"]] + [f.get("text") or "" for f in doc["facts"]]
+        named = {(kind, name) for field, kind in fields.items() for name in (doc["entities"] or {}).get(field) or []}
+        named |= {(e.get("type"), e.get("name")) for f in doc["facts"] for e in f.get("entities") or []}
+        for kind, name in named:
+            if kind not in fields.values() or not isinstance(name, str) or not 0 < len(name) <= 120:
+                continue
+            item = found.setdefault((name, kind), [0, []])
+            item[0] += 1
+            if len(item[1]) < 3:
+                sentence = next((t for t in texts if name in t), "")[:300]
+                if sentence and sentence not in item[1]:
+                    item[1].append(sentence)
+    before = db.one("SELECT count(*) AS n FROM entities")["n"]
+    with db.transaction() as connection, connection.cursor() as cursor:
+        cursor.executemany(
+            """
+            INSERT INTO entities AS e (name, type, source, count, found_by, examples)
+            VALUES (%s, %s, 'story-api-ner', %s, ARRAY['story-api'], %s::text[])
+            ON CONFLICT (name, type) DO UPDATE SET count = GREATEST(e.count, EXCLUDED.count),
+                examples = CASE WHEN cardinality(e.examples) = 0 THEN EXCLUDED.examples ELSE e.examples END
+            """, [(name, kind, count, examples) for (name, kind), (count, examples) in found.items()])
+    return {"names": len(found), "new": db.one("SELECT count(*) AS n FROM entities")["n"] - before}
+
+
 def fill_phrases(db, docs) -> int:
     """Frequency is the number of clusters saying the phrase, so filling twice does not double it."""
     found = mine(docs)
@@ -198,7 +229,7 @@ def release(db, note: str, metrics: dict) -> int:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("fill", "export", "annotate", "profile", "evaluate"))
+    parser.add_argument("command", choices=("fill", "harvest", "export", "annotate", "profile", "evaluate"))
     parser.add_argument("file", nargs="?")
     parser.add_argument("--limit", type=int, default=300)
     parser.add_argument("--reviewer", default="MODEL", choices=("MODEL", "HUMAN"))
@@ -210,6 +241,8 @@ def main():
         docs = documents(db)
         result = {"documents": len(docs), "reference_names": fill_reference(db), "phrases": fill_phrases(db, docs),
                   **fill_embeddings(db)}
+    elif args.command == "harvest":
+        result = harvest_entities(db, documents(db))
     elif args.command == "export":
         rows = export_tasks(db, args.limit)
         Path(args.file).write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")

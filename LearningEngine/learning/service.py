@@ -5,15 +5,23 @@ class LearningService:
     def __init__(self, kie, store):
         self.kie, self.store = kie, store
 
-    def queue(self, kind, status="candidate", limit=50, query=""):
-        return self.kie.queue(kind, status, limit, query)
+    def queue(self, kind, status="candidate", limit=50, query="", fresh=False):
+        return self.kie.queue(kind, status, limit, query, fresh)
 
-    def label(self, kind, key, judgment, reviewer, entity_type="", canonical=""):
+    def facts(self, limit=20, unnamed=True):
+        return self.kie.facts(limit, unnamed)
+
+    def annotate_fact(self, body: dict):
+        return self.kie.annotate_fact(body)
+
+    def label(self, kind, key, judgment, reviewer, entity_type="", canonical="", reviewer_type="HUMAN"):
         """KIE takes the label first; only an accepted label is recorded."""
         result = self.kie.label({"kind": kind, "key": key, "judgment": judgment, "reviewer": reviewer,
-                                 "type": entity_type, "canonical": canonical})
+                                 "type": entity_type, "canonical": canonical,
+                                 "reviewer_type": reviewer_type})
         self.store.add_label({"kind": kind, "item_key": key, "text": result["text"], "type": entity_type,
-                              "canonical": canonical, "judgment": judgment, "reviewer": reviewer})
+                              "canonical": canonical, "judgment": judgment, "reviewer": reviewer,
+                              "reviewer_type": reviewer_type})
         return result
 
     @staticmethod

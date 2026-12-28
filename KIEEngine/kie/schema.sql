@@ -260,3 +260,15 @@ CREATE TABLE IF NOT EXISTS knowledge_release_items (
     item_id text NOT NULL,
     PRIMARY KEY (version, kind, item_id)
 );
+
+-- facts a reviewer has read, with the names they contain: labelled sentences for later evaluation
+CREATE TABLE IF NOT EXISTS fact_annotations (
+    cluster_id    text NOT NULL,
+    fact_id       text NOT NULL,
+    text          text NOT NULL,
+    entities      jsonb NOT NULL,
+    reviewer      text NOT NULL,
+    reviewer_type text NOT NULL CHECK (reviewer_type IN ('HUMAN', 'MODEL')),
+    created_at    timestamptz NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (cluster_id, fact_id)
+);

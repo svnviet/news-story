@@ -61,6 +61,15 @@ class LabelIn(BaseModel):
     reviewer: str = Field(max_length=100)
     type: str = ""
     canonical: str = Field("", max_length=200)
+    reviewer_type: str = "HUMAN"
+
+
+class FactIn(BaseModel):
+    cluster_id: str = Field(max_length=200)
+    fact_id: str = Field(max_length=200)
+    entities: list[dict] = Field(max_length=60)
+    reviewer: str = Field(max_length=100)
+    reviewer_type: str = "MODEL"
 
 
 class ObservationsIn(BaseModel):
@@ -225,12 +234,22 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
         return {"status": engine.evaluation.judge(claim_id, body.judgment, "HUMAN", body.reviewer_id, body.reason)}
 
     @app.get("/v1/review/queue", dependencies=guard)
-    def queue(kind: str, status: str = "candidate", limit: int = 50, q: str = ""):
-        return engine.review.queue(kind, status, limit, q)
+    def queue(kind: str, status: str = "candidate", limit: int = 50, q: str = "", fresh: bool = False):
+        return engine.review.queue(kind, status, limit, q, fresh)
 
     @app.post("/v1/review/label", dependencies=guard)
     def label(body: LabelIn):
-        return engine.review.label(body.kind, body.key, body.judgment, body.reviewer, body.type, body.canonical)
+        return engine.review.label(body.kind, body.key, body.judgment, body.reviewer, body.type, body.canonical,
+                                   body.reviewer_type)
+
+    @app.get("/v1/review/facts", dependencies=guard)
+    def facts(limit: int = 20, unnamed: bool = True):
+        return engine.review.facts(limit, unnamed)
+
+    @app.post("/v1/review/facts", dependencies=guard)
+    def annotate_fact(body: FactIn):
+        return engine.review.annotate_fact(body.cluster_id, body.fact_id, body.entities, body.reviewer,
+                                           body.reviewer_type)
 
     @app.post("/v1/evaluation/story-api", dependencies=guard)
     def grade_story_api():

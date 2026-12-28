@@ -21,6 +21,15 @@ class LabelIn(BaseModel):
     reviewer: str = Field(min_length=1, max_length=100)
     type: str = ""
     canonical: str = Field("", max_length=200)
+    reviewer_type: str = "HUMAN"
+
+
+class FactIn(BaseModel):
+    cluster_id: str = Field(max_length=200)
+    fact_id: str = Field(max_length=200)
+    entities: list[dict] = Field(max_length=60)
+    reviewer: str = Field(min_length=1, max_length=100)
+    reviewer_type: str = "MODEL"
 
 
 def create_app(service: LearningService | None = None, key: str | None = None) -> FastAPI:
@@ -52,12 +61,21 @@ def create_app(service: LearningService | None = None, key: str | None = None) -
         return (Path(__file__).with_name("page.html")).read_text(encoding="utf-8")
 
     @app.get("/api/queue", dependencies=guard)
-    def queue(kind: str = "entity", status: str = "candidate", limit: int = 50, q: str = ""):
-        return service.queue(kind, status, limit, q)
+    def queue(kind: str = "entity", status: str = "candidate", limit: int = 50, q: str = "", fresh: bool = False):
+        return service.queue(kind, status, limit, q, fresh)
+
+    @app.get("/api/facts", dependencies=guard)
+    def facts(limit: int = 20, unnamed: bool = True):
+        return service.facts(limit, unnamed)
+
+    @app.post("/api/facts", dependencies=guard)
+    def annotate_fact(body: FactIn):
+        return service.annotate_fact(body.model_dump())
 
     @app.post("/api/labels", dependencies=guard)
     def label(body: LabelIn):
-        return service.label(body.kind, body.key, body.judgment, body.reviewer, body.type, body.canonical)
+        return service.label(body.kind, body.key, body.judgment, body.reviewer, body.type, body.canonical,
+                             body.reviewer_type)
 
     @app.get("/api/labels", dependencies=guard)
     def history(limit: int = 100):
