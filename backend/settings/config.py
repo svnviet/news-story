@@ -239,6 +239,9 @@ LEGAL_CASE_WINDOW_DAYS = _int_env("SI_LEGAL_CASE_WINDOW_DAYS", 14)
 # Send article_title + images[{url, caption, credit}] with each StoryPlan image
 # source. Leave off until the video service accepts the fields
 # (docs/vimo-story-plan-image-captions.md).
+# Knowledge Intelligence Engine. Empty: story-api uses its own dictionary only.
+KIE_URL = os.environ.get("KIE_URL", "").strip()
+KIE_API_KEY = os.environ.get("KIE_API_KEY", "").strip()
 STORY_PLAN_IMAGE_CAPTIONS = os.environ.get(
     "SI_STORY_PLAN_IMAGE_CAPTIONS", "false"
 ).strip().lower() in ("1", "true", "yes", "on")

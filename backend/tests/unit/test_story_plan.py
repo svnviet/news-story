@@ -2,7 +2,9 @@ import mongomock
 from pipeline.video.story_plan import build_story_plan
 
 
-def test_story_plan_is_a_lossless_editorial_plan_projection():
+def test_story_plan_is_a_lossless_editorial_plan_projection(monkeypatch):
+    # the default payload, whatever this host's SI_STORY_PLAN_IMAGE_CAPTIONS says
+    monkeypatch.setattr("pipeline.video.story_plan.STORY_PLAN_IMAGE_CAPTIONS", False)
     db = mongomock.MongoClient().db
     db.source_items.insert_many(
         [

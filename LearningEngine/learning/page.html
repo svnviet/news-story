@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><title>Learning Engine</title>
+<style>
+body{font:14px system-ui,sans-serif;margin:16px;max-width:1100px}
+nav button{margin-right:6px}nav button.on{font-weight:700}
+table{border-collapse:collapse;width:100%;margin-top:12px}td,th{border-bottom:1px solid #ddd;padding:6px;vertical-align:top;text-align:left}
+td.ex{color:#555;font-size:12px}input,select{font:inherit;padding:3px}button{font:inherit;padding:3px 8px;cursor:pointer}
+#msg{color:#b00;margin:8px 0}
+</style></head><body>
+<h2>Learning Engine</h2>
+<p><input id="key" type="password" placeholder="LEARNING_API_KEY"> <input id="who" placeholder="Tên người gán"></p>
+<nav><button data-tab="entity">Thực thể</button><button data-tab="phrase">Cụm từ</button>
+<button data-tab="compare">Đối chiếu story-api</button><button data-tab="history">Lịch sử</button></nav>
+<p id="tools"><select id="status"><option value="candidate">chờ gán</option><option value="approved">đã đúng</option>
+<option value="rejected">đã sai</option></select> <input id="q" placeholder="lọc"> <button id="load">Tải</button></p>
+<div id="msg"></div><div id="out"></div>
+<script>
+const $ = id => document.getElementById(id);
+let tab = "entity";
+$("key").value = sessionStorage.key || ""; $("who").value = localStorage.who || "";
+async function api(path, body) {
+  sessionStorage.key = $("key").value; localStorage.who = $("who").value;
+  const r = await fetch(path, {method: body ? "POST" : "GET", body: body ? JSON.stringify(body) : undefined,
+    headers: {"X-Learning-Key": $("key").value, "Content-Type": "application/json"}});
+  if (!r.ok) throw new Error(r.status + " " + (await r.json().catch(() => ({}))).detail);
+  return r.json();
+}
+// text is always set as textContent: names and sentences come from articles
+function el(tag, text, cls) { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
+function table(head, rows) {
+  const t = el("table"), h = t.insertRow(); head.forEach(x => h.appendChild(el("th", x)));
+  rows.forEach(cells => { const r = t.insertRow(); cells.forEach(c => r.appendChild(c instanceof Node ? c : el("td", c))); });
+  return t;
+}
+function run(f) { $("msg").textContent = ""; f().catch(e => $("msg").textContent = e.message); }
+async function queue() {
+  const items = await api(`/api/queue?kind=${tab}&status=${$("status").value}&q=${encodeURIComponent($("q").value)}`);
+  const rows = items.map(item => {
+    const act = el("td"), canon = el("input"); canon.placeholder = "tên chuẩn (nếu là alias)"; canon.value = item.canonical || "";
+    if (tab === "entity") act.append(canon, " ");
+    for (const [label, judgment] of [["Đúng", "TRUE"], ["Sai", "FALSE"], ["Chưa rõ", "UNCERTAIN"]]) {
+      const b = el("button", label);
+      b.onclick = () => run(async () => {
+        if (!$("who").value) throw new Error("Điền tên người gán trước");
+        const done = await api("/api/labels", {kind: tab, key: item.key, judgment, reviewer: $("who").value,
+          type: item.type || "", canonical: tab === "entity" ? canon.value : ""});
+        act.replaceChildren(el("b", "đã lưu: " + done.status));
+      });
+      act.append(b, " ");
+    }
+    return [item.text, item.type || "", item.frequency, el("td", (item.examples || []).join("\n— "), "ex"), act];
+  });
+  $("out").replaceChildren(table(["Tên / cụm từ", "Loại", "Tần suất", "Câu dẫn chứng", "Gán nhãn"], rows));
+}
+function comparison(data) {
+  const run_ = el("button", "Chạy đối chiếu mới");
+  run_.onclick = () => run(async () => { run_.textContent = "Đang chạy…"; comparison(await api("/api/comparison", {})); });
+  $("out").replaceChildren(run_, el("p", data.at ? `${data.clusters} cluster, ${data.at}` : "Chưa có lần đối chiếu nào"),
+    table(["Chỉ số", "Lần này", "Lần trước"], data.figures.map(f => [f.name, f.now, f.before ?? ""])),
+    table(["Lỗi hay gặp", "Số cluster", "Ví dụ"], data.top_errors.map(e => [e.error, e.clusters, e.example_cluster])));
+}
+async function show() {
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  $("tools").hidden = !(tab === "entity" || tab === "phrase");
+  if (tab === "compare") return comparison(await api("/api/comparison"));
+  if (tab === "history") {
+    const rows = await api("/api/labels");
+    return $("out").replaceChildren(table(["Lúc", "Loại", "Nội dung", "Nhãn", "Tên chuẩn", "Người gán"],
+      rows.map(r => [r.created_at, r.kind, r.text, r.judgment, r.canonical, r.reviewer])));
+  }
+  await queue();
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => { tab = b.dataset.tab; run(show); });
+$("load").onclick = () => run(show);
+</script></body></html>

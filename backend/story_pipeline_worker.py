@@ -3,10 +3,11 @@
 import argparse
 
 from pipeline.story_pipeline_worker import StoryPipelineWorker
-from pipeline.entity import context_rules, observer, vocabulary
+from pipeline.entity import context_rules
 from repositories import ensure_indexes
 from repositories.context_rule_repository import ContextRuleRepository
 from repositories.entity_dictionary_repository import EntityDictionaryRepository
+from services import knowledge_bridge
 from services.scheduled_job_submitter import ScheduledJobSubmitter
 from settings.db import get_db
 
@@ -21,8 +22,7 @@ def parse_args():
 def main():
     args = parse_args()
     db = get_db("core")
-    vocabulary.configure(EntityDictionaryRepository(db).reviewed)
-    observer.configure(EntityDictionaryRepository(db).observe)
+    knowledge_bridge.connect(EntityDictionaryRepository(db))
     context_rules.configure(ContextRuleRepository(db).load, ContextRuleRepository(db).observe)
     ensure_indexes(db)
     submitted = ScheduledJobSubmitter(db).submit_pending_items(args.limit)
