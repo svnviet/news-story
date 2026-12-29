@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Template Creator</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 960px; margin: 24px auto; padding: 0 16px; }
+  section { margin: 20px 0; }
+  textarea { width: 100%; box-sizing: border-box; height: 420px; font: 13px/1.4 monospace; }
+  button { padding: 6px 14px; margin: 4px 4px 4px 0; cursor: pointer; }
+  #message { color: #b00; white-space: pre-wrap; }
+</style>
+<h1>Template Creator</h1>
+<section>
+  <input id="key" type="password" placeholder="Key (TEMPLATE_CREATOR_API_KEY)">
+  <input id="file" type="file" accept="video/*">
+  <button id="upload">Tải lên và phân tích</button>
+  <div id="message"></div>
+</section>
+<section id="list"></section>
+<section id="detail"></section>
+<script>
+const $ = id => document.getElementById(id);
+let open = null;
+$("key").value = sessionStorage.getItem("key") || "";
+$("key").onchange = () => { sessionStorage.setItem("key", $("key").value); refresh(); };
+
+async function call(path, options = {}) {
+  const response = await fetch(path, { ...options, headers: { ...options.headers, "X-Creator-Key": $("key").value } });
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).detail || response.statusText);
+  return response;
+}
+function node(tag, text, props = {}) {
+  return Object.assign(document.createElement(tag), { textContent: text, ...props });
+}
+async function run(action) {
+  $("message").textContent = "";
+  try { await action(); } catch (error) { $("message").textContent = error.message; }
+}
+async function refresh() {
+  if (!$("key").value) return;
+  const jobs = await (await call("/api/jobs")).json();
+  $("list").replaceChildren(node("h2", "Video đã gửi"), ...jobs.map(job =>
+    node("button", `${job.filename} — ${job.status}`, { onclick: () => run(() => show(job.id)) })));
+  return jobs;
+}
+async function show(id) {
+  const job = await (await call(`/api/jobs/${id}`)).json();
+  open = job;
+  const out = [node("h2", `${job.filename} — ${job.status}`)];
+  if (job.error) out.push(node("p", job.error));
+  const m = job.measures;
+  if (m) {
+    out.push(node("p", `${m.duration_seconds}s · ${m.width}x${m.height} · ${m.word_count} từ · ${m.words_per_second} từ/giây`));
+    const speech = node("details", "", { open: true });
+    speech.append(node("summary", "Lời đọc"), ...m.transcript.map(s => node("div", `[${s.start}s] ${s.text}`)));
+    out.push(speech);
+  }
+  if (job.analysis_error) out.push(node("p", "Chưa có phân tích của Claude, bản nháp chỉ dựa trên số đo: " + job.analysis_error));
+  const a = job.analysis;
+  if (a) {
+    out.push(node("h3", `Loại tin: ${a.news_type}`), node("h4", "Cấu trúc hook"),
+      ...(a.hook || []).map(b => node("div", `${b.start_seconds}–${b.end_seconds}s  ${b.technique}: ${b.sentence_pattern}`)),
+      node("p", a.notes_for_reviewer),
+      ...a.sections.map(s => node("div", `${s.start_seconds}–${s.end_seconds}s  ${s.role} (${s.max_items})`)));
+  }
+  if (job.draft) {
+    const text = node("textarea", "", { value: job.draft, readOnly: job.status !== "review" });
+    out.push(node("h3", "Template"), text);
+    if (job.status === "review") {
+      const decide = (action, body) => run(async () => {
+        await call(`/api/jobs/${id}/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body });
+        await show(id); await refresh();
+      });
+      out.push(node("button", "Thêm template", { onclick: () => confirm("Thêm template này vào story-api?") &&
+          decide("add", JSON.stringify({ yaml: text.value })) }),
+        node("button", "Từ chối", { onclick: () => decide("reject") }),
+        node("button", "Phân tích lại", { onclick: () => decide("retry") }));
+    }
+  }
+  if (job.status === "failed") out.push(node("button", "Phân tích lại", { onclick: () => run(async () => {
+    await call(`/api/jobs/${id}/retry`, { method: "POST" }); await show(id); }) }));
+  $("detail").replaceChildren(...out);
+}
+$("upload").onclick = () => run(async () => {
+  const file = $("file").files[0];
+  if (!file) throw new Error("Chọn video trước");
+  const body = new FormData();
+  body.append("video", file);
+  $("upload").disabled = true;
+  try {
+    const job = await (await call("/api/jobs", { method: "POST", body })).json();
+    await show(job.id); await refresh();
+  } finally { $("upload").disabled = false; }
+});
+setInterval(() => run(async () => {
+  if (open && open.status === "processing") { await show(open.id); await refresh(); }
+}), 4000);
+run(refresh);
+</script>
+</html>
