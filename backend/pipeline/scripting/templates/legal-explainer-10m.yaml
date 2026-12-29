@@ -1,0 +1,54 @@
+template_id: legal-explainer-10m
+name: Pháp luật - giải mã vụ án 10 phút
+format: youtube_long
+duration:
+  mode: content_adaptive
+  preferred_seconds: 634
+  min_seconds: 539
+  max_seconds: 729
+  enforce: false
+article_type: in_depth_feature
+sections:
+  hook:
+    required: true
+    max_items: 1
+    instruction: 'Mở thẳng bằng con số lớn nhất, không chào kênh. Chưa giải thích gì ở câu này. Theo thứ tự: Dồn
+      con số lớn ("{số lượng vật chứng} với tổng giá trị {số tiền}, kéo theo {hệ quả bằng tiền}.") → Gắn nguồn chính
+      thức ("Đó là những con số cốt lõi trong hồ sơ {cơ quan} công bố ngày {ngày}.") → Bẻ sang tên quen thuộc ("Vụ
+      việc còn gây chú ý bởi {tổ chức} liên quan từng {mối liên hệ với người nổi tiếng}.") → Đối trọng và câu hỏi
+      ngỏ ("{Người nổi tiếng} khẳng định {phủ nhận}, đặt ra vấn đề {câu hỏi trách nhiệm}.")'
+  main_event:
+    required: true
+    max_items: 1
+    instruction: Nêu cơ quan, ngày công bố, quyết định tố tụng và số người liên quan.
+  key_details:
+    required: true
+    max_items: 10
+    instruction: Biện pháp tố tụng với từng người, kêu gọi trình báo, sau đó phản hồi của bên bị nhắc tên, giữ nguyên
+      cách nói 'khẳng định'.
+  explanation:
+    required: false
+    max_items: 14
+    instruction: 'Phân tích pháp lý có tên người phân tích: suy đoán vô tội, điều luật và khung phạt, phân biệt
+      các con số dễ bị hiểu nhầm, trách nhiệm hình sự và dân sự.'
+  timeline:
+    required: false
+    max_items: 15
+    instruction: 'Mở bằng câu chuyển ''Để hiểu rõ bản chất vụ việc, cần nhìn từ điểm khởi phát'', rồi kể theo thời
+      gian: phát hiện, động cơ, người điều hành, cách thực hiện, đường đi dòng tiền.'
+  conflicting_information:
+    required: false
+    max_items: 6
+    instruction: Đặt lời giải thích cạnh các mốc và thông tin khác; nêu rõ điểm nào cần giấy tờ để đối chiếu, không
+      suy đoán.
+  unknown:
+    required: false
+    max_items: 3
+    instruction: Liệt kê những gì điều tra còn phải làm rõ.
+  closing:
+    required: false
+    max_items: 1
+    instruction: 'Rút ra hai bài học song song: một cho quản lý, một cho cá nhân. Không xin đăng ký kênh.'
+resolution:
+  width: 1920
+  height: 1080
