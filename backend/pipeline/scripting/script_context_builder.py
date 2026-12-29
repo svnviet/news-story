@@ -1,5 +1,6 @@
 from pipeline.facts.fact_quality_validator import FactQualityValidator
 
+from .content_choice import content_rules
 from .duration_validator import ScriptDurationValidator
 from .fact_relevance_filter import FactRelevanceFilter
 from .vietnamese_time_formatter import VietnameseTimeFormatter
@@ -308,6 +309,8 @@ class ScriptContextBuilder:
                 estimated_seconds - MAIN_EVENT_LENGTH_PENALTY_THRESHOLD_SECONDS
             ) * MAIN_EVENT_LENGTH_PENALTY_PER_SECOND
         if not sentence.rstrip().endswith((".", "!", "?", "…")):
+            score -= MAIN_EVENT_HEADLINE_ECHO_PENALTY
+        if any(marker in normalized_sentence for marker in content_rules()["back_reference_markers"]):
             score -= MAIN_EVENT_HEADLINE_ECHO_PENALTY
         return (score, overlap, -len(sentence))
 

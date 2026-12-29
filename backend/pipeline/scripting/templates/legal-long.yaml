@@ -126,3 +126,8 @@ sections:
       Một câu ngắn, tối đa khoảng 15 từ. Chỉ kết thúc bằng uncertainty hoặc
       next development cụ thể -- không dùng câu chung chung kiểu "sẽ tiếp
       tục cập nhật".
+
+# template_id "auto" picks this file for news matching use_for (content_choice.py).
+use_for:
+  categories: [phap-luat]
+  min_facts: 30
