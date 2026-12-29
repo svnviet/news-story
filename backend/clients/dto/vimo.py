@@ -234,6 +234,10 @@ class VideoProjectOutput(StrictDto):
     # Optional: older/in-flight outputs (or a vimo-ai build before this was
     # added) may still omit it -- see OutputScene.
     scenes: list[OutputScene] | None = None
+    # vimo-ai started returning this on GET /output (e.g. {"interval_ms": 1200,
+    # "count": 57, ...}) without a version bump; with extra="forbid" every
+    # output read failed and auto-publish slots stuck in "generating".
+    overview: dict[str, Any] | None = None
 
 
 class VisualIntent(StrictDto):
@@ -250,7 +254,8 @@ class ScriptScene(StrictDto):
     narration: str = Field(min_length=1)
     headline: str = Field(min_length=1, max_length=60)
     subtitle: str = Field(min_length=1, max_length=100)
-    fact_ids: list[str] = Field(min_length=1)
+    # May be empty: news-story does not check a scene's grounding (owner's decision).
+    fact_ids: list[str] = Field(default_factory=list)
     # No upper bound: mirrors vimo-ai's contracts/src/video.contracts.ts,
     # which dropped max(20) -- a per-scene cap crashed dense clusters
     # outright (schema-parse failures skip vimo-ai's repair-retry path).
