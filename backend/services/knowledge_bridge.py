@@ -8,8 +8,9 @@ alone is used and extraction goes on.
 import logging
 
 from clients.kie_client import KieClient
-from pipeline.entity import observer, vocabulary
-from settings.config import KIE_API_KEY, KIE_URL
+from pipeline.clustering import link_evidence
+from pipeline.entity import mention_patterns, mention_sink, observer, vocabulary
+from settings.config import KIE_API_KEY, KIE_URL, LINK_COMMON_SEEN
 
 logger = logging.getLogger(__name__)
 
@@ -39,5 +40,37 @@ def connect(dictionary, url: str = KIE_URL, api_key: str = KIE_API_KEY) -> None:
         observer.configure(dictionary.observe)
         return
     kie = KieClient(url, api_key)
+    mention_sink.configure(kie.save_mentions)
+    link_evidence.configure(lambda: kie.common_names(LINK_COMMON_SEEN))
+    mention_sink.configure_assertions(kie.save_assertions)
+    mention_patterns.configure(kie.mention_patterns)
     vocabulary.configure(lambda: reviewed_from(dictionary, kie))
     observer.configure(lambda records: observe_to(dictionary, kie, records))
+
+
+_down_until = 0.0
+
+
+def context_verdicts(items: list[dict], kie=None) -> dict:
+    """``{(type, name): [verdict, ...]}`` for names KIE holds context rules for. Empty when KIE
+    is down: the caller then keeps story-api's own decision. After a failure KIE is not asked
+    again for a minute, so a dead KIE costs one timeout, not one per article."""
+    global _down_until
+    import time
+
+    if not items or time.monotonic() < _down_until:
+        return {}
+    kie = kie or _default_kie()
+    if kie is None:
+        return {}
+    try:
+        rows = kie.decide_batch(items)
+    except Exception as exc:
+        _down_until = time.monotonic() + 60
+        logger.warning("KIE context rules not read, using story-api's own rules: %s", type(exc).__name__)
+        return {}
+    return {(r["type"], r["name"]): [v["verdict"] for v in r["verdicts"]] for r in rows}
+
+
+def _default_kie():
+    return KieClient(KIE_URL, KIE_API_KEY, timeout=1.0) if KIE_URL and KIE_API_KEY else None

@@ -96,6 +96,12 @@ EXTENDED_WINDOW_CATEGORIES = {
     "kinh-doanh",
 }
 MAX_CANDIDATES = _int_env("SI_MAX_CANDIDATES", 200)
+# One story: two shared fact sentences or two rare names (pipeline/clustering/link_evidence.py).
+LINK_MIN_SENTENCES = _int_env("SI_LINK_MIN_SENTENCES", 2)
+LINK_MIN_NAMES = _int_env("SI_LINK_MIN_NAMES", 2)
+LINK_SHARE = float(os.getenv("SI_LINK_SHARE", "0.3"))
+# A name KIE has seen more often than this is too common to link on.
+LINK_COMMON_SEEN = _int_env("SI_LINK_COMMON_SEEN", 100)
 
 # Keyword-indexed candidate retrieval (CandidateFinder). The recency path above
 # only ever sees the MAX_CANDIDATES most recently active clusters of a
@@ -242,6 +248,11 @@ LEGAL_CASE_WINDOW_DAYS = _int_env("SI_LEGAL_CASE_WINDOW_DAYS", 14)
 # Knowledge Intelligence Engine. Empty: story-api uses its own dictionary only.
 KIE_URL = os.environ.get("KIE_URL", "").strip()
 KIE_API_KEY = os.environ.get("KIE_API_KEY", "").strip()
+# Send StoryPlan.narrative_template (a suggested outline) for templates that define
+# narrative_outline. Off until the video and script services accept the field.
+STORY_PLAN_NARRATIVE_TEMPLATE = os.environ.get(
+    "SI_STORY_PLAN_NARRATIVE_TEMPLATE", "false"
+).strip().lower() in ("1", "true", "yes", "on")
 STORY_PLAN_IMAGE_CAPTIONS = os.environ.get(
     "SI_STORY_PLAN_IMAGE_CAPTIONS", "false"
 ).strip().lower() in ("1", "true", "yes", "on")

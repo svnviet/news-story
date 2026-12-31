@@ -5,6 +5,10 @@ from pipeline.clustering.recompute import ClusterRecomputeService
 from repositories import ensure_indexes
 
 
+SHARED = ("Văn phòng Chính phủ cho biết phiên họp tập trung bàn việc giải ngân vốn đầu tư công của cả nước. "
+          "Các bộ ngành được yêu cầu báo cáo tiến độ từng dự án trọng điểm trước ngày cuối cùng của tháng.")
+
+
 def seed(db):
     now = datetime.now(timezone.utc)
     articles = [
@@ -29,7 +33,7 @@ def seed(db):
                 "source_id": source,
                 "canonical_url": f"https://example.test/{identifier}",
                 "title_raw": title,
-                "summary_raw": "Thông tin mới trong phiên họp hôm nay.",
+                "summary_raw": SHARED,
                 "category_id": "thoi-su",
                 "published_at": published_at,
             }

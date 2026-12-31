@@ -212,7 +212,8 @@ def test_nearby_articles_about_same_person_are_combined_into_one_cluster():
                 "source_id": source,
                 "canonical_url": f"https://example.test/{identifier}",
                 "title_raw": title,
-                "summary_raw": "Thông tin mới được công bố trong phiên họp hôm nay.",
+                "summary_raw": "Văn phòng Chính phủ cho biết phiên họp tập trung bàn việc giải ngân vốn đầu tư công của cả nước. "
+                "Các bộ ngành được yêu cầu báo cáo tiến độ từng dự án trọng điểm trước ngày cuối cùng của tháng.",
                 "category_id": "thoi-su",
                 "published_at": published_at,
             }

@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from dataclasses import asdict, dataclass
 from datetime import datetime
 
@@ -225,7 +226,9 @@ class SimilarityCalculator:
         ):
             score = min(1.0, score + min(0.06, 0.02 * len(shared_topic_bigrams)))
 
-        contradictions = self._contradictions(left_text, right_text, le, re)
+        contradictions = self._contradictions(
+            left.title_raw, right.title_raw, le, re
+        )
         if left.category_id == right.category_id == "the-thao":
             left_matchup = self._sports_matchup(left_text)
             right_matchup = self._sports_matchup(right_text)
@@ -299,7 +302,7 @@ class SimilarityCalculator:
 
     @staticmethod
     def _contradictions(
-        left_text: str, right_text: str, left_entities, right_entities
+        left_title: str, right_title: str, left_entities, right_entities
     ) -> list[str]:
         contradictions = []
         left_locations = {
@@ -317,11 +320,16 @@ class SimilarityCalculator:
         ):
             contradictions.append("LOCATION_CONFLICT")
         opposite_actions = (
-            ({"tăng", "tang"}, {"giảm", "giam"}, "ACTION_INCREASE_DECREASE"),
-            ({"thắng", "thang"}, {"thua"}, "ACTION_WIN_LOSE"),
-            ({"mở", "mo"}, {"đóng", "dong"}, "ACTION_OPEN_CLOSE"),
+            ({"tăng"}, {"giảm"}, "ACTION_INCREASE_DECREASE"),
+            ({"thắng"}, {"thua"}, "ACTION_WIN_LOSE"),
+            ({"mở"}, {"đóng"}, "ACTION_OPEN_CLOSE"),
         )
-        left_words, right_words = set(left_text.split()), set(right_text.split())
+        # Accents decide the word: without them "đồng" reads as "đóng",
+        # "giám" as "giảm" and "tháng" as "thắng".
+        left_words, right_words = (
+            set(re.findall(r"\w+", unicodedata.normalize("NFC", text or "").casefold()))
+            for text in (left_title, right_title)
+        )
         for positive, negative, code in opposite_actions:
             if (left_words & positive and right_words & negative) or (
                 left_words & negative and right_words & positive

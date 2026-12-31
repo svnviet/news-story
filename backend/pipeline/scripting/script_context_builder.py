@@ -146,6 +146,7 @@ class ScriptContextBuilder:
         content_context: dict | None = None,
         words_per_second: float | None = None,
         require_main_event_overlap: bool = True,
+        keep_all_facts: bool = False,
     ) -> dict:
         words_per_second = words_per_second or ScriptDurationValidator.WORDS_PER_SECOND
         source_names = {
@@ -159,6 +160,7 @@ class ScriptContextBuilder:
         confirmed, single = self.relevance_filter.filter(
             fact_sheet.get("confirmed_facts", []),
             fact_sheet.get("single_source_facts", []),
+            cap_supporting=not keep_all_facts,
         )
         # short-news-v2 only: main_event/key_details/explanation, derived
         # purely from data already on every fact -- confirmed vs
@@ -180,7 +182,7 @@ class ScriptContextBuilder:
         low_value_excluded = [
             {"fact_id": fact.get("fact_id"), "reason": "low_content_value"}
             for fact in candidates
-            if not _has_content_value(fact)
+            if not keep_all_facts and not _has_content_value(fact)
         ]
         irrelevant_excluded = []
         if eligible_candidates:
@@ -194,7 +196,7 @@ class ScriptContextBuilder:
             def _supports_main_event(fact):
                 # Content-value failures are already recorded in
                 # low_value_excluded above -- don't log them twice here.
-                if not _has_content_value(fact):
+                if not keep_all_facts and not _has_content_value(fact):
                     return False
                 if not require_main_event_overlap or self._is_relevant_to_main_event(
                     fact, main_event

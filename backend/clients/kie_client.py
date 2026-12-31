@@ -11,12 +11,29 @@ class KieClient:
     def _call(self, path: str, body=None):
         request = urllib.request.Request(
             self.base_url + path, data=None if body is None else json.dumps(body).encode(),
-            headers={"X-KIE-Key": self.api_key, "Content-Type": "application/json"})
+            headers={"X-API-Key": self.api_key, "Content-Type": "application/json"})
         with urllib.request.urlopen(request, timeout=self.timeout) as response:
             return json.load(response)
 
     def reviewed_entities(self) -> list[dict]:
         return self._call("/v1/entities/reviewed")
+
+    def decide_batch(self, items: list[dict]) -> list[dict]:
+        return self._call("/v1/entity-rules/batch", {"items": items})
+
+    def save_mentions(self, document: str, pipeline_version: str, mentions: list[dict]) -> None:
+        self._call("/v1/mentions", {"document": document, "pipeline_version": pipeline_version,
+                                    "mentions": mentions[:2000]})
+
+    def save_assertions(self, document: str, pipeline_version: str, assertions: list[dict]) -> None:
+        self._call("/v1/assertions", {"document": document, "pipeline_version": pipeline_version,
+                                      "assertions": assertions[:500]})
+
+    def mention_patterns(self) -> list[dict]:
+        return self._call("/v1/mention-patterns?status=active")
+
+    def common_names(self, seen: int) -> list[str]:
+        return self._call(f"/v1/entities/common?seen={int(seen)}")
 
     def observe_entities(self, records: list[dict]) -> None:
         self._call("/v1/entities/observations", {"source": "story-api", "records": records})

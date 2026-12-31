@@ -24,6 +24,7 @@ from pipeline.video.youtube_metadata import (
     thumbnail_url_for,
     video_title_for,
 )
+from repositories.script_outline_case_repository import ScriptOutlineCaseRepository
 from repositories import (
     ClusterImageCandidatesRepository,
     ClusterImageRepository,
@@ -32,9 +33,11 @@ from repositories import (
     ScriptImageMappingRepository,
 )
 from services.facebook_publish_service import FacebookPublishService
+from services.outline_feedback_service import OutlineFeedbackService
 from services.video_errors import PublicationAlreadyExists, VideoNotReady
 from services.video_workflow_tracer import run_context
 from settings import Config
+from settings.db import get_db
 from settings.exceptions import ClusterNotFound
 
 
@@ -71,6 +74,9 @@ class VideoPublishService:
         self.image_candidates.ensure_indexes()
         self.cluster_images = ClusterImageRepository(db)
         self.cluster_images.ensure_indexes()
+        self.outline_feedback = OutlineFeedbackService(
+            self.vimo_client, ScriptOutlineCaseRepository(get_db("ml"))
+        )
 
     def _generate_script_plan(self, cluster_id, *, selected_fact_ids=None, template_id=None):
         fact_sheet = self.pipeline.facts.repository.get_latest(cluster_id)
@@ -333,6 +339,8 @@ class VideoPublishService:
                 if script:
                     self.jobs.record_script(cluster_id, script, video_generation_id)
                 self.jobs.mark_script_ready(cluster_id, video_generation_id)
+                preview = (self.jobs.get(cluster_id) or {}).get("story_plan_preview") or {}
+                self.outline_feedback.collect(cluster_id, project_id, preview.get("story_plan"))
                 if auto_approve:
                     self._approve(cluster_id, continue_inline=True)
             else:

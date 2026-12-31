@@ -53,7 +53,7 @@ def _require_reel_template(template_id: str) -> None:
     resolution = doc.get("resolution") or {}
     landscape = (resolution.get("width") or 0) > (resolution.get("height") or 0)
     max_seconds = (doc.get("duration") or {}).get("max_seconds") or 0
-    if not doc or landscape or max_seconds > 90:
+    if not doc or "duration" not in doc or landscape or max_seconds > 90:
         raise HTTPException(
             422, f"Template {template_id!r} can't make a Facebook Reel (vertical, max 90s)"
         )

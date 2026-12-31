@@ -86,7 +86,8 @@ class EntityExtractor:
         for prefix in sorted(PERSON_TITLE_PREFIXES, key=len, reverse=True):
             # Word chars only (no ".") so a run of capitalized words can't bleed
             # across a sentence-ending period into the next sentence's capital.
-            pattern = rf"\b{re.escape(prefix)}\s+((?:[A-ZĐ][\wÀ-ỹ-]*\s*){{1,6}})"
+            # Spaces only, never a line break: a title and its summary are different sentences.
+            pattern = rf"\b{re.escape(prefix)}[^\S\n]+((?:[A-ZĐ][\wÀ-ỹ-]*[^\S\n]*){{1,6}})"
             for match in re.finditer(pattern, text):
                 if is_institution_after_title(text, match.start(1)):
                     continue
@@ -125,7 +126,7 @@ class EntityExtractor:
         continuation = rf"(?:[A-ZĐ][\wÀ-ỹ-]*|{connectors})\b"
         result = []
         for prefix in sorted(prefixes, key=len, reverse=True):
-            pattern = rf"\b({re.escape(prefix)}(?:\s+{continuation}){{0,6}})"
+            pattern = rf"\b({re.escape(prefix)}(?:[^\S\n]+{continuation}){{0,6}})"
             for match in re.findall(pattern, text):
                 value = match.strip(" ,.;:")
                 result.append(value if include_prefix else value[len(prefix) :].strip())

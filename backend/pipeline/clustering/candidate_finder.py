@@ -28,20 +28,21 @@ def index_window_hours(category_id) -> int:
 
 
 class CandidateFinder:
-    """Two candidate sources, merged:
+    """Three candidate sources, merged:
 
     1. recency: the MAX_CANDIDATES most recently active clusters of the same
        category (catches synonym headlines that share no token);
     2. keyword index: clusters from any category sharing title tokens with the
        article inside a per-category window (a month for legal/policy, a week
        otherwise). Cross-category hits are flagged ``_cross_category`` so the
-       matcher only accepts them for near-identical titles.
+       matcher only accepts them for near-identical titles;
+    3. article keys: clusters sharing a rare name or a copied sentence.
     """
 
     def __init__(self, cluster_repository):
         self.clusters = cluster_repository
 
-    def find(self, item: SourceItem, exclude_cluster_ids=(), include_later=False) -> list[dict]:
+    def find(self, item: SourceItem, exclude_cluster_ids=(), include_later=False, keys=()) -> list[dict]:
         excluded = set(exclude_cluster_ids)
         hours = (
             CANDIDATE_WINDOW_HOURS_EXTENDED
@@ -60,6 +61,14 @@ class CandidateFinder:
         if hasattr(self.clusters, "find_token_candidates"):
             for cluster in self._index_candidates(item, excluded, include_later):
                 found.setdefault(cluster["cluster_id"], cluster)
+        if keys and hasattr(self.clusters, "find_key_candidates"):
+            window = timedelta(hours=index_window_hours(item.category_id))
+            for cluster in self.clusters.find_key_candidates(
+                list(keys), item.published_at - window,
+                until=(item.published_at + window) if include_later else None, limit=INDEX_MAX_CANDIDATES,
+            ):
+                if cluster["cluster_id"] not in excluded:
+                    found.setdefault(cluster["cluster_id"], cluster)
         return list(found.values())
 
     def _index_candidates(self, item: SourceItem, excluded, include_later) -> list[dict]:

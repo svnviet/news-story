@@ -50,6 +50,24 @@ class ImageSource(StrictDto):
         return self
 
 
+NarrativeRole = Literal[
+    "hook", "background", "main_event", "reaction", "impact", "analysis", "outlook", "closing"
+]
+
+
+class NarrativeSection(StrictDto):
+    section_id: str
+    role: NarrativeRole
+    fact_ids: list[str] = Field(min_length=1)
+
+
+class NarrativeTemplate(StrictDto):
+    """A suggested outline: the script service may move, merge or drop sections."""
+
+    template_id: str
+    sections: list[NarrativeSection] = Field(min_length=1)
+
+
 class StoryPlan(StrictDto):
     story_plan_id: str
     story_plan_version: int
@@ -60,6 +78,7 @@ class StoryPlan(StrictDto):
     # Ordered by priority, highest first; the order is the priority.
     facts: list[StoryFact] = Field(min_length=1)
     image_sources: list[ImageSource] = Field(default_factory=list)
+    narrative_template: NarrativeTemplate | None = None
 
     @field_serializer("target_duration_seconds")
     def _duration_as_int(self, value: float) -> int:
@@ -98,6 +117,12 @@ class StoryPlan(StrictDto):
         fact_ids = [fact.fact_id for fact in self.facts]
         if len(fact_ids) != len(set(fact_ids)):
             raise ValueError("facts[].fact_id must be unique")
+        if self.narrative_template:
+            sections = self.narrative_template.sections
+            if len({s.section_id for s in sections}) != len(sections):
+                raise ValueError("narrative_template.sections[].section_id must be unique")
+            if {i for s in sections for i in s.fact_ids} - set(fact_ids):
+                raise ValueError("narrative_template cites a fact that is not in facts[]")
         return self
 
 

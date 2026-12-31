@@ -51,6 +51,9 @@ def test_matching_news_joins_the_cluster_already_bound_to_google_trend():
             ),
         ]
     )
+    copied = ("Đơn vị quản lý cho biết sẽ phân luồng từ xa và đóng tạm một số lối vào khi lượng xe tăng đột biến. "
+              "Tài xế được khuyến cáo chủ động chọn lộ trình khác trong khung giờ cao điểm của ngày nghỉ lễ.")
+    db.source_items.update_many({}, {"$set": {"summary_raw": copied}})
     service = ClusterService(
         SourceItemRepository(db), ClusterRepository(db), MembershipRepository(db)
     )
@@ -58,8 +61,7 @@ def test_matching_news_joins_the_cluster_already_bound_to_google_trend():
     first = service.process_source_item("a")
     second = service.process_source_item("b")
 
-    # These two headlines are genuinely the same event (organic similarity
-    # alone clears the merge bar) -- the trend tie is incidental here, not
+    # The two articles carry the same sentences -- the trend tie is incidental here, not
     # what caused the merge. See test_trend_match_alone_never_merges_
     # organically_dissimilar_articles below for the case that used to be
     # a false-positive merge.

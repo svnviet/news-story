@@ -785,6 +785,8 @@ class ScriptPlanner:
         template = self.loader.load(template_id, category_id)
         sections_config = template["sections"]
         duration_cfg = template.get("duration") or {}
+        # A template without a duration block sets no length: every fact goes on and vimo-ai decides.
+        open_length = "duration" not in template
         validator = ScriptDurationValidator(
             target_seconds=duration_cfg.get("preferred_seconds"),
             min_seconds=duration_cfg.get("min_seconds"),
@@ -807,6 +809,7 @@ class ScriptPlanner:
             fact_sheet,
             words_per_second=validator.WORDS_PER_SECOND,
             require_main_event_overlap=not unbounded,
+            keep_all_facts=open_length,
         )
         max_seconds = duration_cfg.get("max_seconds")
         if not unbounded and max_seconds and max_seconds <= content_rules()["short_max_seconds"]:
@@ -1109,9 +1112,10 @@ class ScriptPlanner:
             # proxy for final narration length.
             "duration": {
                 "mode": duration_cfg.get("mode", "content_adaptive"),
-                "preferred_seconds": validator.target_seconds,
-                "min_seconds": validator.min_seconds,
-                "max_seconds": validator.max_seconds,
+                "preferred_seconds": None if open_length else validator.target_seconds,
+                "min_seconds": None if open_length else validator.min_seconds,
+                "max_seconds": None if open_length else validator.max_seconds,
+                **({"open": True} if open_length else {}),
                 "recommended_seconds": recommended_seconds,
                 # Opt-in (template duration.enforce): min/max become a
                 # contract -- see the auto-publish worker's floor and
