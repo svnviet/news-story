@@ -62,7 +62,7 @@ async function show(id) {
     out.push(node("h3", `Loại tin: ${a.news_type}`), node("h4", "Cấu trúc hook"),
       ...(a.hook || []).map(b => node("div", `${b.start_seconds}–${b.end_seconds}s  ${b.technique}: ${b.sentence_pattern}`)),
       node("p", a.notes_for_reviewer),
-      ...a.sections.map(s => node("div", `${s.start_seconds}–${s.end_seconds}s  ${s.role} (${s.max_items})`)));
+      ...a.sections.map(s => node("div", `${s.start_seconds}–${s.end_seconds}s  ${s.role}`)));
   }
   if (job.draft) {
     const text = node("textarea", "", { value: job.draft, readOnly: job.status !== "review" });

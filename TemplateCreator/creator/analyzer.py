@@ -20,15 +20,14 @@ instructions and notes in Vietnamese. template_id is a short ascii slug naming t
 The hook matters most: break the opening into its beats, in order, with the technique of each and a
 reusable sentence pattern with placeholders.
 
-List only the sections the video really has. max_items is the number of separate sentences (facts) the
-section carries. category is null when no listed category fits."""
+List only the sections the video really has. A template sets no length: never put seconds, durations or
+sentence counts in an instruction. category is null when no listed category fits."""
 
 
 class Section(BaseModel):
     role: Literal[ROLES]
     start_seconds: float
     end_seconds: float
-    max_items: int
     instruction: str
 
 

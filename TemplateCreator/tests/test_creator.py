@@ -15,8 +15,8 @@ MEASURES = {"duration_seconds": 45.0, "width": 1080, "height": 1920, "transcript
 ANALYSIS = {"template_id": "gia-vang-nhanh", "name": "Giá vàng nhanh", "news_type": "giá vàng",
             "category": "kinh-doanh", "article_type": "breaking_news", "hook": [
                 {"start_seconds": 0, "end_seconds": 3, "technique": "câu hỏi", "sentence_pattern": "Vì sao {X}?"}], "sections": [
-                {"role": "hook", "start_seconds": 0, "end_seconds": 3, "max_items": 1, "instruction": "Nêu giá."},
-                {"role": "key_details", "start_seconds": 3, "end_seconds": 40, "max_items": 4, "instruction": "Chi tiết."}]}
+                {"role": "hook", "start_seconds": 0, "end_seconds": 3, "instruction": "Nêu giá."},
+                {"role": "key_details", "start_seconds": 3, "end_seconds": 40, "instruction": "Chi tiết."}]}
 
 
 class FakeAnalyzer:
@@ -56,7 +56,8 @@ def test_upload_review_then_add(tmp_path, template_dir):
     assert api.post(f"/api/jobs/{job_id}/add", json={"yaml": job["draft"]}).json()["status"] == "added"
     added = yaml.safe_load((template_dir / "gia-vang-nhanh.yaml").read_text(encoding="utf-8"))
     assert added["use_for"] == {"categories": ["kinh-doanh"], "max_facts": 29}
-    assert added["duration"]["preferred_seconds"] == 45
+    assert "duration" not in added and added["unbounded_facts"] is True
+    assert not any("max_items" in s for s in added["sections"].values())
     assert api.post(f"/api/jobs/{job_id}/add", json={"yaml": job["draft"]}).status_code == 409
 
 

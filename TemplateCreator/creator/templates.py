@@ -29,10 +29,8 @@ def draft(measures: dict, analysis: dict | None) -> str:
     sections = {}
     for role in ROLES:
         section = found.get(role)
-        count = max(1, section["max_items"]) if section else int(role in NEEDED)
         sections[role] = {
             "required": role in ("hook", "main_event", "key_details"),
-            "max_items": count,
             "instruction": section["instruction"] if section else "Chỉ dùng khi cụm tin có thông tin này.",
         }
     if beats:
@@ -42,10 +40,9 @@ def draft(measures: dict, analysis: dict | None) -> str:
         "template_id": analysis.get("template_id") or "new-template",
         "name": analysis.get("name") or "Template mới",
         "format": "youtube_long" if landscape else "youtube_short",
-        "duration": {"mode": "content_adaptive", "preferred_seconds": seconds,
-                     "min_seconds": round(seconds * 0.85), "max_seconds": round(seconds * 1.15),
-                     "enforce": short},
         "article_type": analysis.get("article_type") or ("breaking_news" if short else "standard_report"),
+        # no duration and no per-section caps: every fact goes to vimo-ai, which decides the length
+        "unbounded_facts": True,
         "sections": sections,
     }
     if landscape:
@@ -72,17 +69,21 @@ def check(text: str, directory: Path) -> dict:
         errors.append(f"template_id '{template_id}' đã tồn tại")
     if not template.get("name"):
         errors.append("thiếu name")
-    duration = template.get("duration") or {}
-    seconds = [duration.get(k) for k in ("min_seconds", "preferred_seconds", "max_seconds")]
-    if not all(isinstance(v, (int, float)) for v in seconds) or not 0 < seconds[0] <= seconds[1] <= seconds[2]:
-        errors.append("duration: cần 0 < min_seconds <= preferred_seconds <= max_seconds")
+    if "duration" in template:
+        errors.append("template không được có duration")
+    if template.get("unbounded_facts") is not True:
+        errors.append("cần unbounded_facts: true")
+    if template.get("format") not in ("youtube_short", "youtube_long"):
+        errors.append("format: youtube_short hoặc youtube_long")
     sections = template.get("sections") or {}
     for role in set(sections) - set(ROLES):
         errors.append(f"section lạ: {role}")
     for role in NEEDED:
-        if not (sections.get(role) or {}).get("max_items"):
-            errors.append(f"section {role}: cần max_items >= 1")
+        if role not in sections:
+            errors.append(f"thiếu section {role}")
     for role, section in sections.items():
+        if "max_items" in (section or {}):
+            errors.append(f"section {role}: bỏ max_items")
         if not (section or {}).get("instruction"):
             errors.append(f"section {role}: thiếu instruction")
     if "use_for" in template:
