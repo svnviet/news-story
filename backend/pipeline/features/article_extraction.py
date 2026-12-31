@@ -66,6 +66,7 @@ ACTION_MAP = {
     "mua": ("buy", "market_activity"),
 }
 ARTICLE_EXTRACTION_TTL_DAYS = 30
+_KIE_MAX_MENTIONS = 2000  # most KIE accepts for one article
 GENERIC_KEYWORDS = {
     "thông tin",
     "sản phẩm",
@@ -76,15 +77,27 @@ GENERIC_KEYWORDS = {
 }
 
 
+def _parts(text: str, size: int = 5000):
+    """``text`` in pieces KIE accepts, cut at a line or a space so that no name is split."""
+    while len(text) > size:
+        cut = max(text.rfind("\n", 0, size), text.rfind(" ", 0, size))
+        cut = cut if cut > 0 else size
+        yield text[:cut]
+        text = text[cut:].lstrip()
+    if text:
+        yield text
+
+
 def send_to_kie(document: str, entities, units, events, mentions) -> bool:
     """The article's mentions and then what it asserts about them; whether the mentions arrived.
     Never breaks extraction."""
     version = f"article-v{ARTICLE_EXTRACTION_VERSION}"
     try:
         rows = mention_rows(entities, units, get_vocabulary().approved, get_patterns())
+        rows = rows[:_KIE_MAX_MENTIONS]  # a parent comes before its child, so a cut list stays valid
         if not mention_sink.record(document, version, rows):
             return False
-        assertions = article_assertions(rows[:2000], units, events, mentions, ACTION_MAP)
+        assertions = article_assertions(rows, units, events, mentions, ACTION_MAP)
         if assertions:
             mention_sink.record_assertions(document, version, assertions)
     except Exception:
@@ -130,8 +143,8 @@ class ArticleExtractionService:
         title = (item.get("title_raw") or "").strip()
         summary = (item.get("summary_raw") or "").strip()[:500]
         content = (snapshot or {}).get("text_content") or ""
-        lead = content.strip()[:1500]
-        extraction_text = self._plain("\n".join(value for value in (title, summary, lead) if value))
+        body = content.strip()
+        extraction_text = self._plain("\n".join(value for value in (title, summary, body) if value))
         digest = hashlib.sha256(extraction_text.encode("utf-8")).hexdigest()
         existing = self.collection.find_one(
             {
@@ -146,9 +159,10 @@ class ArticleExtractionService:
         extraction_id = ObjectId()
         evidence_units = self.evidence_builder.build(
             source_item_id=item["_id"],
-            sections=[("title", title), ("summary", summary), ("body", lead)],
+            sections=[("title", title), ("summary", summary), ("body", body)],
             article_extraction_id=extraction_id,
             cluster_id=item.get("cluster_id"),
+            max_units=None,
         )
         entity_mentions = self._mentions(evidence_units)
         entities = self._entities(extraction_text, entity_mentions)
@@ -163,13 +177,13 @@ class ArticleExtractionService:
             )
         products = self._products(extraction_text, title)
         keywords = self._keywords(extraction_text, title, entities, products)
-        event = self._event(title, summary, lead, entities, products)
+        event = self._event(title, summary, body, entities, products)
         document = {
             "_id": extraction_id,
             "source_item_id": item["_id"],
             "snapshot_id": (snapshot or {}).get("_id"),
             "input": {
-                "source": "detail" if lead else "rss",
+                "source": "detail" if body else "rss",
                 "input_hash": digest,
                 "title": title,
                 "text_length": len(extraction_text),
@@ -192,7 +206,7 @@ class ArticleExtractionService:
                 "extractor": "underthesea-rules",
                 "extractor_version": ARTICLE_EXTRACTION_VERSION,
                 "status": "completed",
-                "warnings": [] if lead else ["RSS_ONLY"],
+                "warnings": [] if body else ["RSS_ONLY"],
                 "dependency_parser": "unavailable",
             },
             "published_at": item.get("published_at"),
@@ -216,7 +230,7 @@ class ArticleExtractionService:
         if mentions is None:
             mentions = self._mentions(self.evidence_builder.build(
                 source_item_id=ObjectId(), article_extraction_id=ObjectId(), cluster_id=None,
-                sections=[("body", text)]))
+                sections=[("body", text)], max_units=None))
         found = {}
         enriched = self.normalizer.normalize(text)
         for entity_type, values in (
@@ -302,7 +316,10 @@ class ArticleExtractionService:
     @staticmethod
     def _drop_by_context(text: str, names: dict) -> dict:
         """A name goes only when KIE's rules say FALSE for every place it is written here."""
-        items = [{"name": n, "type": kind, "text": text[:5000]} for kind, values in names.items() for n in values]
+        # each name is asked about in every part of the text that writes it
+        items = [{"name": n, "type": kind, "text": part}
+                 for part in _parts(text) for kind, values in names.items() for n in values
+                 if n.casefold() in part.casefold()]
         if not items:
             return names
         verdicts = context_verdicts(items)

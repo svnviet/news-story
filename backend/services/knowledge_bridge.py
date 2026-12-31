@@ -64,12 +64,16 @@ def context_verdicts(items: list[dict], kie=None) -> dict:
     if kie is None:
         return {}
     try:
-        rows = kie.decide_batch(items)
+        rows = [row for start in range(0, len(items), 200)  # most KIE takes at once
+                for row in kie.decide_batch(items[start:start + 200])]
     except Exception as exc:
         _down_until = time.monotonic() + 60
         logger.warning("KIE context rules not read, using story-api's own rules: %s", type(exc).__name__)
         return {}
-    return {(r["type"], r["name"]): [v["verdict"] for v in r["verdicts"]] for r in rows}
+    found: dict = {}
+    for r in rows:  # a name asked about in several parts of one text has several rows
+        found.setdefault((r["type"], r["name"]), []).extend(v["verdict"] for v in r["verdicts"])
+    return found
 
 
 def _default_kie():
