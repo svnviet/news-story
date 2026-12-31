@@ -1,6 +1,7 @@
 # Kiến trúc hệ thống news-story
 
 Chi tiết từng trường hợp kèm ví dụ: [architecture-detail.md](architecture-detail.md).
+Luồng NLP từ văn bản tự do đến dữ liệu có cấu trúc: [architecture-nlp.md](architecture-nlp.md).
 
 Cập nhật 31/12/2026, đọc từ code và dịch vụ đang chạy trên nhánh `feat/template-creator` (nhiều phần chưa commit).
 
