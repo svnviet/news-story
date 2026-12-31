@@ -477,14 +477,14 @@ class ClusterService:
             return AUTO_MERGE_THRESHOLD
         steps_beyond_start = member_count - CLUSTER_SIZE_RAMP_START_COUNT
         bump = CLUSTER_SIZE_RAMP_INITIAL_STEP + CLUSTER_SIZE_RAMP_STEP * steps_beyond_start
-        return min(AUTO_MERGE_THRESHOLD + bump, CLUSTER_SIZE_RAMP_MAX)
+        return round(min(AUTO_MERGE_THRESHOLD + bump, CLUSTER_SIZE_RAMP_MAX), 4)
 
     @staticmethod
     def _fact_bar(member_count: int, merge_threshold: float) -> float:
         """The score a member's best partner needs for its facts to count."""
         if member_count < FACT_BAR_START_COUNT:
             return merge_threshold
-        return min(merge_threshold + FACT_BAR_MARGIN, max(FACT_BAR_MAX, merge_threshold))
+        return round(min(merge_threshold + FACT_BAR_MARGIN, max(FACT_BAR_MAX, merge_threshold)), 4)
 
     @staticmethod
     def select_fact_members(best: dict, member_count: int, merge_threshold: float) -> tuple[list, float, bool]:

@@ -23,8 +23,8 @@ MIN_CONTAINED_TOKENS = 8
 
 _NOT_FIGURES = re.compile(
     r"(?<![\d/])\d{1,2}/\d{1,2}(?:/\d{2,4})?(?!\d)|\d{1,2}-\d{1,2}-\d{4}"
-    r"|(?:ngày|sáng|trưa|chiều|tối|đêm)\s+\d{1,2}(?:[.\-]\d{1,2}){0,2}"
-    r"|tháng\s+\d{1,2}|năm\s+\d{4}|\bsn\s+\d{4}|\d{1,3}\s+tuổi",
+    r"|(?:ngày|sáng|trưa|chiều|tối|đêm)\s+\d{1,2}(?:[./\-]\d{1,4}){0,5}"
+    r"|tháng\s+\d{1,2}(?:/\d{4})?|năm\s+\d{4}|\bsn\s+\d{4}|\d{1,3}\s+tuổi",
     re.IGNORECASE,
 )
 _THOUSANDS = re.compile(r"(?<![\d.,])\d{1,3}(?:\.\d{3})+(?!\d)")

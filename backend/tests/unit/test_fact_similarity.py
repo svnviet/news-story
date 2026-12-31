@@ -14,6 +14,8 @@ from pipeline.facts.fact_similarity import canonical_names, figures, figures_con
         ("Ngày 19/12, công an điều tra", "Công an điều tra Vinh, 46 tuổi", False),
         ("Ngày 16/4/2025 đổi tên", "doanh nghiệp đổi tên", False),
         ("thu 201 hóa đơn", "thu 201 hóa đơn trị giá 665 tỷ", False),
+        ("Ngày 12/8, công an khởi tố", "Ngày 12/9, công an khởi tố", False),
+        ("Tháng 8/2026 thu 5 tỷ", "Tháng 9/2027 thu 5 tỷ", False),
     ],
 )
 def test_only_contradicting_figures_block_a_merge(left, right, conflict):
@@ -38,3 +40,7 @@ def test_reviewed_aliases_are_read_as_the_canonical_name():
 
 def test_a_law_number_is_not_read_as_a_date():
     assert "2026" in figures("Theo Luật số 53/2026/QH16")
+
+
+def test_a_date_range_leaves_no_figure():
+    assert figures("từ ngày 1/8-31/10 thu hút hơn 1.500 khách") == {"1500"}
