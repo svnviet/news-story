@@ -1,0 +1,112 @@
+[
+ {
+  "clusters": [
+   "6f851bc9",
+   "2023056a"
+  ],
+  "label": "same_event",
+  "observed": "split",
+  "cause": "parallel cluster of the same news; size-raised threshold",
+  "labelled_by": "MODEL"
+ },
+ {
+  "clusters": [
+   "6f851bc9",
+   "a43ca421"
+  ],
+  "label": "same_event",
+  "observed": "split",
+  "cause": "parallel cluster; cross-category gate",
+  "labelled_by": "MODEL"
+ },
+ {
+  "clusters": [
+   "6f851bc9",
+   "bf150f93"
+  ],
+  "label": "same_event",
+  "observed": "split",
+  "cause": "accent-folded ACTION_OPEN_CLOSE; cross-category gate",
+  "labelled_by": "MODEL"
+ },
+ {
+  "clusters": [
+   "6f851bc9",
+   "82df3aef"
+  ],
+  "label": "same_case",
+  "observed": "split",
+  "cause": "size-raised threshold on replay",
+  "labelled_by": "MODEL"
+ },
+ {
+  "clusters": [
+   "6f851bc9",
+   "d3d14f4b"
+  ],
+  "label": "same_case",
+  "observed": "split",
+  "cause": "reaction or commentary; whether it belongs in one cluster is undecided",
+  "labelled_by": "MODEL"
+ },
+ {
+  "clusters": [
+   "6f851bc9",
+   "b8c845bc"
+  ],
+  "label": "same_case",
+  "observed": "split",
+  "cause": "reaction or commentary; whether it belongs in one cluster is undecided",
+  "labelled_by": "MODEL"
+ },
+ {
+  "clusters": [
+   "6f851bc9",
+   "6ca62f35"
+  ],
+  "label": "same_case",
+  "observed": "split",
+  "cause": "reaction or commentary; whether it belongs in one cluster is undecided",
+  "labelled_by": "MODEL"
+ },
+ {
+  "items": [
+   "6b30e72ff2920075841f82c3",
+   "6b30fc49f2920075842438d4"
+  ],
+  "label": "same_event",
+  "observed": "split_after_first_labels",
+  "cause": "entity score changed with the vocabulary",
+  "labelled_by": "MODEL"
+ },
+ {
+  "items": [
+   "6b31b318f2920075844a30be",
+   "6b31e450f29200758454ce03"
+  ],
+  "label": "same_event",
+  "observed": "split_after_first_labels",
+  "cause": "entity score changed with the vocabulary",
+  "labelled_by": "MODEL"
+ },
+ {
+  "items": [
+   "6b306fa1f29200758404d3f2",
+   "6b308bc3f2920075840b3fc2"
+  ],
+  "label": "same_event",
+  "observed": "split_after_first_labels",
+  "cause": "entity score changed with the vocabulary",
+  "labelled_by": "MODEL"
+ },
+ {
+  "items": [
+   "6b31dda8f29200758453c42a",
+   "6b309a4df2920075840ecfa2"
+  ],
+  "label": "different_event",
+  "observed": "merged_after_first_labels",
+  "cause": "entity score changed with the vocabulary",
+  "labelled_by": "MODEL"
+ }
+]

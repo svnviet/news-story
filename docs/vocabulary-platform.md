@@ -45,6 +45,8 @@ Chưa kiểm tra: tài khoản MongoDB của app có quyền tạo database mớ
 
 ## 3b. Sửa lỗi bằng cách thêm dữ liệu
 
+Vòng đời của từng lỗi (phát hiện, gán nhãn, sửa, chạy lại, mở lại) và phần còn thiếu so với mục này: `error-case-design.md`.
+
 Cùng một từ đúng trong câu này, sai trong câu khác. Vì vậy không chỉ lưu "từ X là gì" mà lưu **X là gì trong ngữ cảnh nào**. Code chỉ có một bộ đọc luật cố định; luật, nhóm từ và câu kiểm chứng đều là dữ liệu.
 
 | Collection | Nội dung |

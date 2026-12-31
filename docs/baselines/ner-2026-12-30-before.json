@@ -1,0 +1,171 @@
+{
+ "article": {
+  "dev": {
+   "PERSON": {
+    "gold": 152,
+    "predicted": 132,
+    "precision": 56.1,
+    "recall": 48.7,
+    "f1": 52.1
+   },
+   "ORGANIZATION": {
+    "gold": 178,
+    "predicted": 80,
+    "precision": 58.8,
+    "recall": 26.4,
+    "f1": 36.4
+   },
+   "LOCATION": {
+    "gold": 225,
+    "predicted": 158,
+    "precision": 89.9,
+    "recall": 63.6,
+    "f1": 74.5
+   },
+   "ALL": {
+    "gold": 555,
+    "predicted": 370,
+    "precision": 71.1,
+    "recall": 47.6,
+    "f1": 57.0
+   }
+  },
+  "test": {
+   "PERSON": {
+    "gold": 108,
+    "predicted": 136,
+    "precision": 55.9,
+    "recall": 70.4,
+    "f1": 62.3
+   },
+   "ORGANIZATION": {
+    "gold": 218,
+    "predicted": 102,
+    "precision": 63.7,
+    "recall": 29.8,
+    "f1": 40.6
+   },
+   "LOCATION": {
+    "gold": 177,
+    "predicted": 124,
+    "precision": 91.1,
+    "recall": 63.8,
+    "f1": 75.1
+   },
+   "ALL": {
+    "gold": 503,
+    "predicted": 362,
+    "precision": 70.2,
+    "recall": 50.5,
+    "f1": 58.7
+   }
+  },
+  "dev_errors": {
+   "false_negative:missed:LOCATION": 66,
+   "false_negative:wrong_boundary:ORGANIZATION": 62,
+   "false_negative:missed:ORGANIZATION": 58,
+   "false_negative:missed:PERSON": 50,
+   "false_negative:wrong_boundary:PERSON": 26,
+   "false_positive:wrong_boundary:PERSON": 23,
+   "false_positive:wrong_boundary:ORGANIZATION": 21,
+   "false_positive:not_a_name:PERSON": 17,
+   "false_negative:wrong_boundary:LOCATION": 14,
+   "false_negative:wrong_type:ORGANIZATION": 11,
+   "false_positive:wrong_type:PERSON": 11,
+   "false_positive:not_a_name:ORGANIZATION": 10,
+   "false_positive:not_a_name:LOCATION": 8,
+   "false_positive:wrong_boundary:LOCATION": 7,
+   "false_positive:photo_credit:PERSON": 7,
+   "false_negative:wrong_type:LOCATION": 2,
+   "false_negative:wrong_type:PERSON": 2,
+   "false_positive:photo_credit:ORGANIZATION": 1,
+   "false_positive:wrong_type:LOCATION": 1,
+   "false_positive:wrong_type:ORGANIZATION": 1
+  }
+ },
+ "mention": {
+  "dev": {
+   "PERSON": {
+    "gold": 152,
+    "predicted": 197,
+    "precision": 64.0,
+    "recall": 82.9,
+    "f1": 72.2
+   },
+   "ORGANIZATION": {
+    "gold": 178,
+    "predicted": 155,
+    "precision": 60.6,
+    "recall": 52.8,
+    "f1": 56.5
+   },
+   "LOCATION": {
+    "gold": 225,
+    "predicted": 275,
+    "precision": 58.5,
+    "recall": 71.6,
+    "f1": 64.4
+   },
+   "ALL": {
+    "gold": 555,
+    "predicted": 627,
+    "precision": 60.8,
+    "recall": 68.6,
+    "f1": 64.5
+   }
+  },
+  "test": {
+   "PERSON": {
+    "gold": 108,
+    "predicted": 195,
+    "precision": 45.6,
+    "recall": 82.4,
+    "f1": 58.7
+   },
+   "ORGANIZATION": {
+    "gold": 218,
+    "predicted": 170,
+    "precision": 56.5,
+    "recall": 44.0,
+    "f1": 49.5
+   },
+   "LOCATION": {
+    "gold": 177,
+    "predicted": 307,
+    "precision": 44.3,
+    "recall": 76.8,
+    "f1": 56.2
+   },
+   "ALL": {
+    "gold": 503,
+    "predicted": 672,
+    "precision": 47.8,
+    "recall": 63.8,
+    "f1": 54.6
+   }
+  },
+  "dev_errors": {
+   "false_positive:not_a_name:LOCATION": 54,
+   "false_positive:wrong_boundary:ORGANIZATION": 43,
+   "false_negative:wrong_boundary:LOCATION": 40,
+   "false_negative:wrong_boundary:ORGANIZATION": 39,
+   "false_positive:wrong_boundary:LOCATION": 34,
+   "false_positive:not_a_name:PERSON": 27,
+   "false_positive:wrong_type:LOCATION": 25,
+   "false_negative:wrong_type:ORGANIZATION": 25,
+   "false_positive:wrong_boundary:PERSON": 24,
+   "false_negative:missed:LOCATION": 22,
+   "false_negative:missed:ORGANIZATION": 20,
+   "false_positive:not_a_name:ORGANIZATION": 16,
+   "false_positive:wrong_type:PERSON": 12,
+   "false_negative:missed:PERSON": 12,
+   "false_positive:photo_credit:PERSON": 8,
+   "false_negative:wrong_boundary:PERSON": 7,
+   "false_negative:wrong_type:PERSON": 7,
+   "false_negative:wrong_type:LOCATION": 2,
+   "false_positive:photo_credit:ORGANIZATION": 1,
+   "false_positive:wrong_type:ORGANIZATION": 1,
+   "false_positive:photo_credit:LOCATION": 1
+  }
+ }
+}

@@ -1,0 +1,370 @@
+{
+ "seed": 20261229,
+ "threshold": 0.52,
+ "sample": {
+  "since": "2026-12-26T11:55:21",
+  "articles": 1200,
+  "available": 5450
+ },
+ "vocabulary": {
+  "local": 431,
+  "kie_before": 696,
+  "kie_after": 2578,
+  "merged_before": 696,
+  "merged_after": 2578
+ },
+ "clustering": {
+  "entities": {
+   "per_article_before": 0.472,
+   "per_article_after": 0.548,
+   "articles_changed": 124,
+   "articles_changed_pct": 10.33,
+   "top_added": [
+    [
+     "ORGANIZATION",
+     "Man United",
+     5
+    ],
+    [
+     "ORGANIZATION",
+     "Hezbollah",
+     4
+    ],
+    [
+     "LOCATION",
+     "Ukraina",
+     4
+    ],
+    [
+     "LOCATION",
+     "Phú Quốc",
+     4
+    ],
+    [
+     "ORGANIZATION",
+     "Man Utd",
+     4
+    ],
+    [
+     "ORGANIZATION",
+     "Arsenal",
+     3
+    ],
+    [
+     "LOCATION",
+     "Australia",
+     3
+    ],
+    [
+     "PERSON",
+     "Hari Won",
+     3
+    ],
+    [
+     "LOCATION",
+     "Phần Lan",
+     3
+    ],
+    [
+     "PERSON",
+     "Tô Lâm",
+     3
+    ],
+    [
+     "ORGANIZATION",
+     "Chelsea",
+     3
+    ],
+    [
+     "LOCATION",
+     "Thổ Nhĩ Kỳ",
+     3
+    ],
+    [
+     "PERSON",
+     "HoSE",
+     3
+    ],
+    [
+     "PERSON",
+     "Nguyễn Thị Phương Thảo",
+     2
+    ],
+    [
+     "PERSON",
+     "Shark Bình",
+     2
+    ],
+    [
+     "ORGANIZATION",
+     "Hyundai",
+     2
+    ],
+    [
+     "LOCATION",
+     "Cameroon",
+     2
+    ],
+    [
+     "PERSON",
+     "Song Hye Kyo",
+     2
+    ],
+    [
+     "PERSON",
+     "Kim Sang-sik",
+     2
+    ],
+    [
+     "ORGANIZATION",
+     "Apple",
+     2
+    ],
+    [
+     "LOCATION",
+     "Lào",
+     2
+    ],
+    [
+     "PERSON",
+     "Elon Musk",
+     2
+    ],
+    [
+     "ORGANIZATION",
+     "Toyota",
+     2
+    ],
+    [
+     "ORGANIZATION",
+     "Real Madrid",
+     2
+    ],
+    [
+     "ORGANIZATION",
+     "Tottenham",
+     2
+    ]
+   ],
+   "top_removed": [
+    [
+     "PERSON",
+     "Khu",
+     6
+    ],
+    [
+     "PERSON",
+     "Chiến",
+     4
+    ],
+    [
+     "PERSON",
+     "Musk",
+     2
+    ],
+    [
+     "ORGANIZATION",
+     "Công ty Thủy",
+     2
+    ],
+    [
+     "PERSON",
+     "Hồ Chí Minh",
+     2
+    ],
+    [
+     "PERSON",
+     "Duy",
+     2
+    ],
+    [
+     "PERSON",
+     "Quảng Tây",
+     2
+    ],
+    [
+     "PERSON",
+     "Messi",
+     1
+    ],
+    [
+     "PERSON",
+     "Rashford",
+     1
+    ],
+    [
+     "ORGANIZATION",
+     "Trường Phổ",
+     1
+    ],
+    [
+     "PERSON",
+     "VPBank",
+     1
+    ]
+   ]
+  },
+  "together_today": {
+   "before": {
+    "pairs": 236,
+    "would_merge": 222,
+    "would_merge_pct": 94.07,
+    "mean_score": 0.7701,
+    "mean_entity_similarity": 0.3347,
+    "location_conflicts": 1
+   },
+   "after": {
+    "pairs": 236,
+    "would_merge": 219,
+    "would_merge_pct": 92.8,
+    "mean_score": 0.7662,
+    "mean_entity_similarity": 0.3252,
+    "location_conflicts": 1
+   },
+   "newly_merge": 0,
+   "no_longer_merge": 3,
+   "flipped_item_ids": [
+    {
+     "items": [
+      "6b30e72ff2920075841f82c3",
+      "6b30fc49f2920075842438d4"
+     ],
+     "score_before": 0.5406,
+     "score_after": 0.4827,
+     "merges_after": false
+    },
+    {
+     "items": [
+      "6b31b318f2920075844a30be",
+      "6b31e450f29200758454ce03"
+     ],
+     "score_before": 0.7376,
+     "score_after": 0.6068,
+     "merges_after": false
+    },
+    {
+     "items": [
+      "6b306fa1f29200758404d3f2",
+      "6b308bc3f2920075840b3fc2"
+     ],
+     "score_before": 0.5675,
+     "score_after": 0.482,
+     "merges_after": false
+    }
+   ]
+  },
+  "apart_today": {
+   "before": {
+    "pairs": 1500,
+    "would_merge": 26,
+    "would_merge_pct": 1.73,
+    "mean_score": 0.3426,
+    "mean_entity_similarity": 0.1288,
+    "location_conflicts": 140
+   },
+   "after": {
+    "pairs": 1500,
+    "would_merge": 27,
+    "would_merge_pct": 1.8,
+    "mean_score": 0.3434,
+    "mean_entity_similarity": 0.1403,
+    "location_conflicts": 155
+   },
+   "newly_merge": 1,
+   "no_longer_merge": 0,
+   "flipped_item_ids": [
+    {
+     "items": [
+      "6b31dda8f29200758453c42a",
+      "6b309a4df2920075840ecfa2"
+     ],
+     "score_before": 0.477,
+     "score_after": 0.5325,
+     "merges_after": true
+    }
+   ]
+  }
+ },
+ "extraction_context_rules": {
+  "articles": 200,
+  "names_without_context_rules": 1275,
+  "names_with_context_rules": 1275,
+  "articles_changed": 0,
+  "top_dropped": []
+ },
+ "facts": {
+  "clusters": 60,
+  "cluster_ids": [
+   "b51efb5a-7a26-4790-bde7-6d40de9acd46",
+   "779eedf4-428b-485c-a60c-3a30e32849b9",
+   "5ad932e6-dd63-4f58-97a4-b654d919d9b4",
+   "e6bade7e-f3d4-492d-b8f5-59b696dbe684",
+   "b1c49ff0-bb3f-4319-9bcd-af5240649658",
+   "f11f92b9-abf3-4c87-935f-6c02d9c29897",
+   "adeeaec8-74e5-4ee2-aa51-b02e1a82cd3d",
+   "0441d523-ced3-4bc2-8c76-333e45021fca",
+   "7115908f-82d6-48b9-bf99-79b86490d838",
+   "70381a7a-11c8-4bd6-9606-aa67f6c6e565",
+   "a65d9d34-c42e-493c-b4ce-83c883cfc4ca",
+   "56eff6e0-31ea-4113-8ce4-91a4ac0bbb4f",
+   "d33396c1-2001-4c50-9c79-1d25d359d083",
+   "5fddfb65-4434-49db-bff9-1ccbc763c3da",
+   "29fbef70-d8a8-4433-9d52-58b237c10eee",
+   "1edae41b-d8ae-4ff3-9370-96e8282d590a",
+   "b124ce35-7aee-4c83-a705-c0bfd321b078",
+   "9eaad1e4-0a57-42d9-b7bb-389c8e5cac43",
+   "2940a74b-cd4b-4ae7-ab15-8724d1bb3774",
+   "7c3ff7c3-7c81-4645-919a-802052f00834",
+   "fcd1274e-4a44-4316-b8c6-fa963aca1609",
+   "53850608-051f-4095-887c-0bed222788c3",
+   "2ef2b2bf-8cc0-4d8c-af4d-97c61e90432b",
+   "25503c94-a4cc-4b71-bcdf-2461e0f08fc6",
+   "66e78bfc-fb84-4b3f-b569-3a21f2d71caf",
+   "f40e2ede-6426-43ad-81cf-31d10efc3a19",
+   "0f46919a-bfc6-410c-8106-4b45513bfea6",
+   "891d1d88-12bb-4420-b5d4-86b58af16cb8",
+   "33dc33ca-86e5-4e08-9ccb-3e031d307284",
+   "98a0f8a4-7f67-4fcf-9d15-46a56b53ab08",
+   "84ec17d9-67e8-4658-9af5-a5c86b285496",
+   "7947d66c-d47d-4fb4-8b6f-f205df130871",
+   "23d4ad80-33c1-4a40-b810-a23d02fd1a6d",
+   "5ff1f5cf-2251-4755-b71e-d7b8d01f0b7b",
+   "960c6f12-4af3-4eb0-b8bd-28bd2883e26c",
+   "47d9fc0e-3396-4a94-aa0b-748aa616ff2e",
+   "2dc7921d-a6ca-437a-8f72-cee37169e815",
+   "81dfd623-95e4-47a5-b9e8-553197410014",
+   "526ac428-fe28-4c8e-87c0-68fb23a0802c",
+   "624741bc-bb6c-491f-a143-61480856aadf",
+   "99f71e6c-f1c8-4b52-bdcc-d4a1766e3ee5",
+   "ae10c7af-4e5c-4667-8c27-f209cd53b9ec",
+   "169b032f-398d-4a2f-ada9-de94225bf94f",
+   "368db380-1bdf-435e-9047-4c9beb80bc28",
+   "570d1ce6-a719-455b-8dba-45e572e197f8",
+   "7f6d26ce-9559-4220-9faa-49bd1009cff6",
+   "ddd849ee-b358-4da1-b6ce-c7e6c5b04bf3",
+   "99749707-b362-4c29-9c0b-520fbd8754ca",
+   "b25812f5-e7ee-402f-87ea-207ed4f5ce19",
+   "404f1bcd-51b5-47c2-a055-88bd3ab4bdc6",
+   "ce1003c8-682f-4f8c-be88-33feaa071464",
+   "4e7b256a-2b36-4873-a6df-c6a72cf0abb3",
+   "d7ca8916-696e-480c-b3af-2d1709c71a92",
+   "40ed7910-b5fe-4bbb-b375-7ca9c4726750",
+   "ddc5dd57-be88-4e7d-8a25-24e50c914c40",
+   "e6412d75-ae4c-4465-afe2-d4d9b847f3b5",
+   "17cec609-bbd4-4944-b5f3-fe56413381b1",
+   "ef328325-1e8f-4294-b8e7-12543daa095b",
+   "13cedda4-6e38-4767-ad09-12f8c3c537a9",
+   "fa4bf109-db4e-47dc-a294-104b83774722"
+  ],
+  "before": {
+   "multi_source_facts": 1255,
+   "single_source_facts": 3384,
+   "facts": 4639
+  },
+  "after": {
+   "multi_source_facts": 1298,
+   "single_source_facts": 2827,
+   "facts": 4125
+  }
+ }
+}
