@@ -9,7 +9,7 @@ Phần 1–5 là **hiện trạng** (đọc từ code, ví dụ đã chạy th�
 
 ```mermaid
 flowchart TD
-  T[Văn bản tự do: tiêu đề, tóm tắt, đầu bài] --> L1[1. Tách câu: evidence unit]
+  T[Văn bản tự do: tiêu đề, tóm tắt, thân bài] --> L1[1. Tách câu: evidence unit]
   L1 --> L2[2. Tìm tên: mention]
   D[(Tri thức: tên đã duyệt, bí danh, luật ngữ cảnh, pattern)] --> L2
   L2 --> L3[3. Chuẩn hóa: thực thể]
@@ -47,7 +47,8 @@ Bài tự đặt, chạy qua pipeline thật, không ghi vào database:
 | body | 0 | Theo cơ quan điều tra, ông Trần Văn Bình đã chiếm đoạt… |
 | body | 1 | Anh ấy bị bắt tại TP Vinh. |
 
-Chỉ lấy tiêu đề, tóm tắt (500 ký tự) và 1.500 ký tự đầu thân bài. Câu dài được cắt thành khúc.
+Lấy tiêu đề, tóm tắt (500 ký tự) và **toàn bộ thân bài** (trước 31/12/2026 chỉ 1.500 ký tự đầu). Câu dài được cắt thành khúc.
+KIE nhận tối đa 2.000 mention mỗi bài; phần vượt không được gửi.
 
 ### Tầng 2 — Tìm tên (`pipeline/entity/`)
 
@@ -193,3 +194,132 @@ Và từ thân bài: `AMOUNT = 5 tỷ VND, so sánh "hơn"`, "Anh ấy" → Tr�
 ### 6.4 Đo
 
 Cùng một bộ bài, trước và sau mỗi bước: precision, recall cho từng loại mệnh đề và từng vai.
+
+## 7. Vòng lặp học và tái sử dụng tri thức
+
+"Học" ở đây là: **mỗi câu trả lời đúng một lần được dùng lại cho các bài sau**, trước hết bằng dữ liệu
+(tên, bí danh, pattern, luật), sau mới đến model.
+
+### 7.1 Vòng lặp tổng thể
+
+```mermaid
+flowchart LR
+  A[Bài mới] --> B[Trích xuất bằng tri thức hiện hành]
+  B -->|tên mới, mention chưa chắc| C[1. Thu thập]
+  C --> Q[2. Hàng đợi duyệt, ưu tiên theo ảnh hưởng]
+  Q --> J[3. Phán đoán: model, người]
+  J --> G[4. Khái quát: tên, bí danh, pattern, luật]
+  G --> V[5. Kiểm chứng trên bộ chuẩn]
+  V -->|đạt| R[6. Phát hành có phiên bản]
+  V -->|không đạt| Q
+  R --> B
+  B --> M[7. Giám sát]
+  M -->|xấu đi| X[Gỡ bản phát hành]
+  X --> R
+```
+
+### 7.2 Hiện trạng từng khâu (31/12/2026)
+
+| Khâu | Đang có | Thiếu |
+|---|---|---|
+| 1. Thu thập | `observer` gửi tên lạ (kèm tối đa 3 câu ví dụ); mention chưa chắc: `INNER_NAME` 20.853, `CAPITALS_ONLY` 884, `TWO_TYPES` 142 | động từ sự kiện mới, chức danh mới, câu không trích được gì |
+| 2. Hàng đợi | Learning Engine liệt kê | chưa xếp theo mức ảnh hưởng, chưa lấy mẫu ngẫu nhiên |
+| 3. Phán đoán | 5.490 `answer`, toàn bộ của model, trên 1.606 bài | **chưa có đánh giá của người** trên mention |
+| 4. Khái quát | code đề xuất pattern, bấm tay | 0 pattern đã lưu; chưa đề xuất bí danh, luật |
+| 5. Kiểm chứng | điều kiện bật pattern; xuất bộ regression | chưa có bộ chuẩn do người gắn làm cổng |
+| 6. Phát hành | có bảng `knowledge_releases` | tri thức có hiệu lực ngay khi duyệt, không theo phiên bản |
+| 7. Giám sát | so sánh hằng ngày lúc 02:30 (11 lần) | không tự cảnh báo, không tự gỡ |
+
+Một số đo từ lần so sánh gần nhất: 506.878 trên 671.496 fact (khoảng 75%) **không có tên nào**.
+
+### 7.3 Tái sử dụng: tri thức nào, ai dùng, khi nào có hiệu lực
+
+| Tri thức | Kho | Người dùng | Hiệu lực |
+|---|---|---|---|
+| Tên đã duyệt / đã loại | `entities` | trích tên, lọc | 10 phút |
+| Bí danh → tên chuẩn | `entities.canonical` | trích tên, so câu fact, `entity_link` | 10 phút |
+| Tên phổ biến | đếm trong `entities` | gom cụm | 10 phút |
+| Đánh giá theo chỗ viết | `nlp.answer` | liên kết thực thể, regression | ngay; không mất khi trích lại bài |
+| Pattern xung quanh tên | `nlp.pattern` | `mention_patterns.apply` | 10 phút sau khi bật (hiện chưa có pattern nào) |
+| Luật lọc theo từng tên | `entity_rules` | `_drop_by_context` | 12 luật, **đang tắt cả** |
+| Từ mơ hồ (Anh, Pháp, Nga) | MongoDB `entity_context_*` | trích địa điểm | 10 phút |
+
+Một câu trả lời được dùng lại ở ba mức:
+
+| Mức | Ví dụ | Phạm vi |
+|---|---|---|
+| Đúng chỗ viết | "chữ Đức ở câu 2 bài X không phải tên" | một chỗ |
+| Đúng tên | "Herbalife Việt Nam là tổ chức" | mọi bài có tên đó |
+| Đúng ngữ cảnh | "đứng trước `( SN` là người" | **cả tên chưa từng gặp** |
+
+Mức thứ ba là phần "học" thật, và hiện chưa chạy.
+
+### 7.4 Chạy thử đề xuất pattern trên dữ liệu hiện có
+
+Chỉ đọc, không lưu:
+
+| Kết quả | Số |
+|---|---|
+| Pattern ứng viên | 628 |
+| Đủ điều kiện bật (≥ 3 bài, ≥ 2 tên, không có đánh giá trái) | 166 |
+| Trong đó **làm đổi** dự đoán | 16 |
+| Có người đánh giá ủng hộ | 0 |
+
+| Pattern | Đổi | Bằng chứng | Nhận xét |
+|---|---|---|---|
+| theo sau là "( SN" → người | không đổi | 28 bài, 33 tên | đúng nhưng chỉ xác nhận dự đoán |
+| đứng sau "chiếc" → không phải tên | người → NONE | 5 bài, 6 tên | hợp lý |
+| theo sau là "2027" → không phải tên | người → NONE | 15 bài, 10 tên | **đáng ngờ**: học theo một năm cụ thể |
+| đứng sau "đảng ," → không phải tên | người → NONE | 5 bài, 3 tên | **đáng ngờ**: tên người hay đứng sau cụm này |
+
+Kết luận: **không bật tự động**. Điều kiện hiện tại chỉ bảo đảm "chưa ai nói ngược", không bảo đảm đúng.
+
+### 7.5 Thiết kế đích (đề xuất, chưa làm)
+
+**Mức tin cậy của tri thức**
+
+| Mức | Nguồn | Được làm gì |
+|---|---|---|
+| `candidate` | máy phát hiện | chỉ thống kê |
+| `model` | model duyệt | dùng cho thay đổi ít rủi ro (thêm tên, bí danh chưa có xung đột) |
+| `human` | người duyệt | dùng mọi nơi, không bị model ghi đè |
+| `reference` | danh mục chính thức | cao nhất |
+
+**Cổng trước khi một pattern hoặc luật được bật**
+
+1. Đủ bằng chứng như hiện nay, **cộng** ít nhất một đánh giá của người.
+2. Phải làm đổi dự đoán; pattern chỉ xác nhận thì không lưu.
+3. Không chứa số hoặc ngày cụ thể.
+4. Chạy thử trên bộ chuẩn và trên 1.000 bài gần nhất: không làm giảm precision; liệt kê các chỗ sẽ đổi.
+5. Người bấm bật.
+
+**Ưu tiên hàng đợi**
+
+`ảnh hưởng = số bài chứa × độ chưa chắc × trọng số loại`, cộng 5% mẫu ngẫu nhiên. Mẫu ngẫu nhiên
+dùng để đo tỉ lệ sai của cả những chỗ máy tưởng là chắc, kể cả nhãn do model gán.
+
+**Phát hành**
+
+Gom thay đổi thành bản `knowledge_releases`; story-api ghi số bản vào mỗi lần trích (`run.pipeline_version`
+hoặc cột mới). Bản mới làm chỉ số xấu đi thì quay về bản trước.
+
+**Mở rộng sang "ai làm gì"**
+
+| Học gì | Từ đâu | Tái sử dụng |
+|---|---|---|
+| Động từ → loại sự kiện | người duyệt động từ hay gặp mà chưa có trong danh sách | thay `ACTION_MAP` trong code |
+| Chức danh và vị trí của nó | mention người có chức danh chưa bắt được | tăng `HOLDS_ROLE` |
+| Khuôn câu sự kiện ("X khởi tố Y") | mệnh đề đã được duyệt | luật chạy trước model |
+| Ví dụ cho model | câu trả lời của người | đưa kèm yêu cầu khi gọi LLM |
+| Model riêng | đủ vài nghìn nhãn người | thay dần LLM cho việc lặp lại |
+
+### 7.6 Lộ trình
+
+| Bước | Việc | Xong khi |
+|---|---|---|
+| 1 | Người gắn 200 câu chuẩn; duyệt 100 mention ngẫu nhiên | có tỉ lệ đúng của nhãn model |
+| 2 | Thêm cổng 2 và 3, duyệt 16 pattern | pattern đầu tiên được bật và đo được |
+| 3 | Xếp hàng đợi theo ảnh hưởng | mỗi giờ duyệt đổi được nhiều mention hơn |
+| 4 | Phát hành có phiên bản và gỡ được | quay lại được trong một lệnh |
+| 5 | Học động từ, chức danh | số sự kiện và quan hệ tăng, precision giữ nguyên |
+| 6 | LLM cho mệnh đề, rồi model riêng | so được chi phí và chất lượng |
