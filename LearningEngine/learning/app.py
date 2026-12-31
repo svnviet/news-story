@@ -32,6 +32,20 @@ class FactIn(BaseModel):
     reviewer_type: str = "MODEL"
 
 
+class MentionAnswerIn(BaseModel):
+    text: str = Field("", max_length=300)
+    type: str | None = Field(None, max_length=40)
+    role: str | None = Field(None, max_length=40)
+    reviewer: str = Field(min_length=1, max_length=100)
+    reviewer_type: str = Field(pattern="^(HUMAN|MODEL)$")  # no default: a model must not pass as a person
+
+
+class PatternStatusIn(BaseModel):
+    status: str = Field(pattern="^(active|disabled|candidate)$")
+    reviewer: str = Field(min_length=1, max_length=100)
+    reviewer_type: str = Field("HUMAN", pattern="^(HUMAN|MODEL)$")
+
+
 def create_app(service: LearningService | None = None, key: str | None = None) -> FastAPI:
     key = key if key is not None else os.environ.get("LEARNING_API_KEY", "")
     if not key:
@@ -50,7 +64,8 @@ def create_app(service: LearningService | None = None, key: str | None = None) -
 
     @app.exception_handler(KieError)
     def kie_failed(_: Request, exc: KieError):
-        return JSONResponse({"detail": str(exc)}, status_code=502)
+        refused = exc.status in (404, 409, 422)  # the caller's to fix, not a broken KIE
+        return JSONResponse({"detail": str(exc)}, status_code=exc.status if refused else 502)
 
     @app.get("/healthz")
     def healthz():
@@ -80,6 +95,35 @@ def create_app(service: LearningService | None = None, key: str | None = None) -
     @app.get("/api/labels", dependencies=guard)
     def history(limit: int = 100):
         return service.store.labels(max(1, min(limit, 500)))
+
+    @app.get("/api/mentions", dependencies=guard)
+    def mention_queue(reviewer_type: str = "HUMAN", limit: int = 50):
+        return service.mention_queue(reviewer_type, max(1, min(limit, 500)))
+
+    @app.post("/api/mentions/{mention_id}", dependencies=guard)
+    def answer_mention(mention_id: int, body: MentionAnswerIn):
+        return service.answer_mention(mention_id, body.text, body.type, body.role, body.reviewer,
+                                      body.reviewer_type)
+
+    @app.get("/api/errors", dependencies=guard)
+    def error_cases(limit: int = 100):
+        return service.error_cases(max(1, min(limit, 500)))
+
+    @app.get("/api/regression", dependencies=guard)
+    def regression_set():
+        return service.regression_set()
+
+    @app.post("/api/patterns/learn", dependencies=guard)
+    def learn_patterns():
+        return service.learn_patterns()
+
+    @app.get("/api/patterns", dependencies=guard)
+    def patterns(status: str = ""):
+        return service.patterns(status)
+
+    @app.post("/api/patterns/{pattern_id}", dependencies=guard)
+    def pattern_status(pattern_id: int, body: PatternStatusIn):
+        return service.set_pattern_status(pattern_id, body.status, body.reviewer, body.reviewer_type)
 
     @app.get("/api/comparison", dependencies=guard)
     def comparison():

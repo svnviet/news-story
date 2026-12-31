@@ -9,6 +9,9 @@ class EntityService:
     def __init__(self, repository):
         self.repository = repository
 
+    def common_names(self, seen: int) -> list[str]:
+        return self.repository.common(seen)
+
     def reviewed(self) -> list[dict]:
         return self.repository.reviewed()
 
