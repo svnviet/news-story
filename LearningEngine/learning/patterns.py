@@ -13,8 +13,15 @@ MIN_NAMES = 2
 PROPOSER = "learning-engine"
 
 
+def _number(token: str) -> str:
+    """A pattern is about "a number" or "a year", never about the one it happened to be learnt from."""
+    if not token.isdigit():
+        return token
+    return "_year_" if 1900 <= int(token) <= 2099 else "_number_"
+
+
 def _tokens(text: str | None) -> list[str]:
-    return re.findall(r"\w+|[^\w\s]", unicodedata.normalize("NFC", text or "").casefold())
+    return [_number(t) for t in re.findall(r"\w+|[^\w\s]", unicodedata.normalize("NFC", text or "").casefold())]
 
 
 def _beside(tokens: list[str]) -> list[str]:
@@ -41,6 +48,11 @@ def _conditions(row: dict):
         yield "", "", " ".join(right)
 
 
+def _changes(row: dict) -> bool:
+    """The answer differs from what was predicted; a pattern that only agrees teaches nothing."""
+    return row["answer_type"] != row.get("type") or bool(row["answer_role"]) and row["answer_role"] != row.get("role")
+
+
 def candidates(answers: list[dict]) -> list[dict]:
     """``answers`` are reviewed mentions, one per mention; what KIE takes as new patterns."""
     groups = defaultdict(list)
@@ -54,8 +66,9 @@ def candidates(answers: list[dict]) -> list[dict]:
         if len(votes) > 1 and votes[0][1] == votes[1][1]:
             continue
         kind, role = votes[0][0]
-        if len({tuple(_tokens(r["text"])) for r in rows if (r["answer_type"], r["answer_role"]) == (kind, role)}) \
-                >= MIN_NAMES:
+        agreeing = [r for r in rows if (r["answer_type"], r["answer_role"]) == (kind, role)]
+        if len({tuple(_tokens(r["text"])) for r in agreeing}) >= MIN_NAMES \
+                and any(_changes(r) for r in agreeing):
             found.append({"left": left, "right": right, "parent_head": parent_head, "inner_type": inner_type,
                           "type": kind, "role": role, "proposed_by": PROPOSER})
     return found

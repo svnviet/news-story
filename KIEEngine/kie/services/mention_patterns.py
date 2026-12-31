@@ -17,9 +17,16 @@ class Unproven(Exception):
     pass
 
 
+def _number(token: str) -> str:
+    """A pattern is about "a number" or "a year", never about the one it happened to be learnt from."""
+    if not token.isdigit():
+        return token
+    return "_year_" if 1900 <= int(token) <= 2099 else "_number_"
+
+
 def tokens(text: str | None) -> list[str]:
     """Punctuation counts: "Ảnh:" is not "hình ảnh". story-api matches the same way."""
-    return _TOKEN.findall(unicodedata.normalize("NFC", text or "").casefold())
+    return [_number(t) for t in _TOKEN.findall(unicodedata.normalize("NFC", text or "").casefold())]
 
 
 def matches(pattern: dict, occurrence: dict) -> bool:

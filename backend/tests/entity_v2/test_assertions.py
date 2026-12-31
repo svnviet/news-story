@@ -7,9 +7,12 @@ from pipeline.entity import mention_sink
 from pipeline.entity.mention_rows import mention_rows
 from pipeline.facts.fact_sheet_service import send_fact_assertions
 from pipeline.features.article_extraction import send_to_kie
+import pytest
+
 from pipeline.features.assertions import article_assertions, fact_assertions
 
 PHRASES = {"khai mạc": ("open", "meeting")}
+WORDS = {"PASSIVE": {"bị": "", "được": ""}, "PASSIVE_AGENT": {"bởi": ""}}
 
 
 def unit(text, section="title", index=0, evidence_id="e1"):
@@ -29,9 +32,9 @@ def test_an_event_points_to_the_names_on_each_side_of_its_action():
     rows = mention_rows([entity("ORGANIZATION", "Bộ Công Thương"), entity("ORGANIZATION", "Tập đoàn Hoa Sen"),
                          entity("LOCATION", "Huế")], units)
     events = [{"event_type": "meeting", "action": "open", "evidence": [{"field": "title", "text": units[0].text}]}]
-    (made,) = article_assertions(rows, units, events, [], PHRASES)
+    (made,) = article_assertions(rows, units, events, [], PHRASES, WORDS)
     assert (made["kind"], made["type"]) == ("EVENT", "MEETING")
-    assert args(made) == [("ACTION", "open"), ("SUBJECT", "Bộ Công Thương"), ("OBJECT", "Tập đoàn Hoa Sen"),
+    assert args(made) == [("ACTION", "open"), ("AGENT", "Bộ Công Thương"), ("PATIENT", "Tập đoàn Hoa Sen"),
                           ("LOCATION", "Huế")]
     assert made["arguments"][1]["mention"] == {"field": "title", "sentence": 0, "start": 0, "end": 14,
                                                "text": "Bộ Công Thương"}
@@ -111,3 +114,18 @@ def test_a_stored_fact_sheet_sends_its_structured_facts():
         mention_sink.configure_assertions(None)
     assert [(document, version, [a["type"] for a in found]) for document, version, found in sent] == [
         ("cluster:c1", "v5", ["MUC"])]
+
+
+@pytest.mark.parametrize("sentence, expected", [
+    ("Hội chợ Hoa Sen được Bộ Công Thương khai mạc.", [("PATIENT", "Hoa Sen"), ("AGENT", "Bộ Công Thương")]),
+    ("Hoa Sen được khai mạc bởi Bộ Công Thương.", [("PATIENT", "Hoa Sen"), ("AGENT", "Bộ Công Thương")]),
+    ("Hoa Sen được phép khai mạc cùng Bộ Công Thương.",
+     [("PARTICIPANT", "Hoa Sen"), ("PARTICIPANT", "Bộ Công Thương")]),
+    ("Dù bị mưa, Bộ Công Thương khai mạc Hoa Sen.", [("AGENT", "Bộ Công Thương"), ("PATIENT", "Hoa Sen")]),
+])
+def test_a_passive_sentence_turns_the_roles_around_and_an_unclear_one_claims_none(sentence, expected):
+    units = [unit(sentence)]
+    rows = mention_rows([entity("ORGANIZATION", "Bộ Công Thương"), entity("ORGANIZATION", "Hoa Sen")], units)
+    events = [{"event_type": "meeting", "action": "open", "evidence": [{"field": "title", "text": sentence}]}]
+    (made,) = article_assertions(rows, units, events, [], PHRASES, WORDS)
+    assert args(made)[1:] == expected

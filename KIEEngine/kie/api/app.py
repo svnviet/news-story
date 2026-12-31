@@ -22,6 +22,7 @@ from ..services.semantic import SemanticUnavailable
 from ..repositories.assertion import AssertionRepository
 from ..repositories.link import LinkRepository
 from ..repositories.mention import MentionRepository
+from ..repositories.word import WordRepository
 from ..services.error_cases import ErrorCases
 from ..services.mention_patterns import MentionPatterns, Unproven
 
@@ -190,6 +191,13 @@ class PatternStatusIn(BaseModel):
     status: Literal["candidate", "active", "disabled"]
     reviewer_type: Reviewer
     reviewer: str = Field(min_length=1, max_length=100)
+
+
+class WordIn(BaseModel):
+    kind: Literal["ACTION", "NOT_ACTION", "NEGATION", "PASSIVE", "PASSIVE_AGENT", "HONORIFIC"]
+    word: str = Field(min_length=1, max_length=60)
+    value: str = Field("", max_length=100)
+    added_by: str = Field(min_length=1, max_length=100)
 
 
 class RuleIn(BaseModel):
@@ -464,6 +472,14 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     @app.get("/v1/mentions/answers", dependencies=guard)
     def mention_answers(limit: int = 1000, offset: int = 0):
         return MentionRepository(engine.db).answers(max(1, min(limit, 5000)), max(0, offset))
+
+    @app.get("/v1/words", dependencies=guard)
+    def list_words():
+        return WordRepository(engine.db).active()
+
+    @app.post("/v1/words", dependencies=guard)
+    def add_words(body: Annotated[list[WordIn], Field(max_length=1000)]):
+        return {"added": WordRepository(engine.db).add([w.model_dump() for w in body])}
 
     @app.get("/v1/mention-patterns", dependencies=guard)
     def list_patterns(status: str | None = None):

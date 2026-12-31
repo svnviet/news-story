@@ -13,6 +13,7 @@ from pipeline.entity.mention_patterns import get_patterns
 from pipeline.entity.mention_rows import mention_rows
 from pipeline.entity.name_filters import keep_names, strip_degrees
 from pipeline.features.assertions import article_assertions
+from pipeline.entity.words import actions, get_words
 from services.knowledge_bridge import context_verdicts
 from pipeline.entity.vocabulary import TYPES, get_vocabulary
 from pipeline.geocoding.geo_resolver import GeoResolver
@@ -97,7 +98,7 @@ def send_to_kie(document: str, entities, units, events, mentions) -> bool:
         rows = rows[:_KIE_MAX_MENTIONS]  # a parent comes before its child, so a cut list stays valid
         if not mention_sink.record(document, version, rows):
             return False
-        assertions = article_assertions(rows, units, events, mentions, ACTION_MAP)
+        assertions = article_assertions(rows, units, events, mentions, actions(ACTION_MAP), get_words())
         if assertions:
             mention_sink.record_assertions(document, version, assertions)
     except Exception:
@@ -440,7 +441,7 @@ class ArticleExtractionService:
         for field, value in (("title", title), ("summary", summary)):
             normalized = unicodedata.normalize("NFC", value).casefold()
             for phrase, (action, event_type) in sorted(
-                ACTION_MAP.items(), key=lambda pair: len(pair[0]), reverse=True
+                actions(ACTION_MAP).items(), key=lambda pair: len(pair[0]), reverse=True
             ):
                 needle = unicodedata.normalize("NFC", phrase).casefold()
                 match = re.search(rf"(?<!\w){re.escape(needle)}(?!\w)", normalized)

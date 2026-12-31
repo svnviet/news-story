@@ -9,7 +9,7 @@ import logging
 
 from clients.kie_client import KieClient
 from pipeline.clustering import link_evidence
-from pipeline.entity import mention_patterns, mention_sink, observer, vocabulary
+from pipeline.entity import mention_patterns, mention_sink, observer, vocabulary, words
 from settings.config import KIE_API_KEY, KIE_URL, LINK_COMMON_SEEN
 
 logger = logging.getLogger(__name__)
@@ -44,6 +44,7 @@ def connect(dictionary, url: str = KIE_URL, api_key: str = KIE_API_KEY) -> None:
     link_evidence.configure(lambda: kie.common_names(LINK_COMMON_SEEN))
     mention_sink.configure_assertions(kie.save_assertions)
     mention_patterns.configure(kie.mention_patterns)
+    words.configure(kie.words)
     vocabulary.configure(lambda: reviewed_from(dictionary, kie))
     observer.configure(lambda records: observe_to(dictionary, kie, records))
 

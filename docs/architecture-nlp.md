@@ -47,8 +47,9 @@ Bài tự đặt, chạy qua pipeline thật, không ghi vào database:
 | body | 0 | Theo cơ quan điều tra, ông Trần Văn Bình đã chiếm đoạt… |
 | body | 1 | Anh ấy bị bắt tại TP Vinh. |
 
-Lấy tiêu đề, tóm tắt (500 ký tự) và **toàn bộ thân bài** (trước 31/12/2026 chỉ 1.500 ký tự đầu). Câu dài được cắt thành khúc.
-KIE nhận tối đa 2.000 mention mỗi bài; phần vượt không được gửi.
+Lấy tiêu đề, tóm tắt (500 ký tự) và **1.500 ký tự đầu thân bài**. Câu dài được cắt thành khúc.
+Ngày 31/12/2026 đã thử đọc toàn bộ thân bài (commit `c63ca27`): số thực thể tăng, nhưng thời gian một việc
+gom cụm tăng từ khoảng 40 lên 90 giây, nên máy chủ đã quay về mức cũ. Chưa rõ nguyên nhân.
 
 ### Tầng 2 — Tìm tên (`pipeline/entity/`)
 
@@ -289,7 +290,7 @@ Kết luận: **không bật tự động**. Điều kiện hiện tại chỉ b
 
 1. Đủ bằng chứng như hiện nay, **cộng** ít nhất một đánh giá của người.
 2. Phải làm đổi dự đoán; pattern chỉ xác nhận thì không lưu.
-3. Không chứa số hoặc ngày cụ thể.
+3. Không học theo một số cụ thể: số, năm, ngày được khái quát thành `NUMBER`, `YEAR`, `DATE` rồi mới đo.
 4. Chạy thử trên bộ chuẩn và trên 1.000 bài gần nhất: không làm giảm precision; liệt kê các chỗ sẽ đổi.
 5. Người bấm bật.
 
@@ -323,3 +324,212 @@ hoặc cột mới). Bản mới làm chỉ số xấu đi thì quay về bản 
 | 4 | Phát hành có phiên bản và gỡ được | quay lại được trong một lệnh |
 | 5 | Học động từ, chức danh | số sự kiện và quan hệ tăng, precision giữ nguyên |
 | 6 | LLM cho mệnh đề, rồi model riêng | so được chi phí và chất lượng |
+
+### 7.7 Gom trường hợp giống nhau trước khi duyệt
+
+**Đang có:** `error_cases` gom câu trả lời theo (loại đoán, loại đúng) kèm chữ đứng cạnh. Chỉ gom **sau** khi đã trả lời.
+`SemanticService` có trong KIE nhưng tắt vì chưa cấu hình model.
+
+**Bổ sung:** gom **trước** khi duyệt, mỗi loại trường hợp một khóa riêng:
+
+| Loại | Khóa gom | Bước sau |
+|---|---|---|
+| Từ vựng | dạng chuẩn hóa (hoa thường, dấu, viết tắt) | không cần embedding |
+| Thực thể | tên, chữ đầu tên dài, chữ hai bên | gộp biến thể |
+| Câu sự kiện | từ kích hoạt, chủ động hay bị động, thứ tự loại thực thể | embedding, khi khóa cấu trúc không đủ |
+
+Người duyệt một nhóm: xem 3-5 ví dụ khác nhau nhất. Kết quả **không** tự áp cho cả nhóm; mỗi câu chỉ được
+tính khi khớp pattern đã qua cổng. Embedding chỉ bật sau khi đo được nó gom đúng hơn khóa cấu trúc, và đo
+được thời gian, bộ nhớ trên máy chủ.
+
+### 7.8 Biến nhãn thành tri thức (promotion)
+
+Hiện trả lời một mention chỉ ghi `nlp.answer`; không tự tạo tên, bí danh hay luật.
+
+| Nhãn được xác nhận | Tri thức tạo ra | Kho | Điều kiện |
+|---|---|---|---|
+| Tên mới | thực thể | `entities` | 1 người, hoặc model trên ≥ 3 bài |
+| Cách viết khác | bí danh | `entities.canonical` | không trỏ tới hai tên; luôn cần người nếu là chữ viết tắt |
+| Không phải tên | tên bị loại (theo tên + loại) | `entities` | đúng mọi ngữ cảnh; nếu không thì tạo luật ngữ cảnh |
+| Nghĩa của từ mơ hồ | term sense, luật ngữ cảnh | `entity_context_*` | qua kiểm tra xung đột lúc thêm |
+| Cụm tương đương | quan hệ ngữ nghĩa | `concepts` | người duyệt |
+| Chữ xung quanh quyết định loại | mention pattern | `nlp.pattern` | các cổng ở 7.5 |
+| Động từ sự kiện | trigger | bảng mới, thay `ACTION_MAP` | ≥ 3 bài, có người duyệt |
+| Câu sự kiện | khuôn sự kiện | bảng mới | xem 7.9 |
+
+Mỗi tri thức ghi lại **câu trả lời nào sinh ra nó**. Khi một nhãn bị sửa, tìm được và gỡ được tri thức
+tương ứng. Cơ chế nằm trong Learning Engine, không cần service mới.
+
+### 7.9 Học vai trong sự kiện
+
+**Trước 31/12:** vai gán theo vị trí (trước động từ là `SUBJECT`, sau là `OBJECT`), nên câu bị động bị sai.
+
+**Đã sửa trong code** (chưa chạy trên production), `backend/pipeline/features/assertions.py`:
+
+| Câu | Vai gán |
+|---|---|
+| Công an ra mắt X | Công an = `AGENT`, X = `PATIENT` |
+| X được Công an ra mắt | X = `PATIENT`, Công an = `AGENT` |
+| X được ra mắt bởi Công an | X = `PATIENT`, Công an = `AGENT` |
+| X được phép đầu tư; X bị cơ quan điều tra khởi tố | chỉ ghi `PARTICIPANT`, không đoán |
+
+Câu bị động chỉ được đọc khi giữa "bị"/"được" và động từ không có gì ngoài tên. Vai của mệnh đề nằm trong
+nhóm `argument`, tách với vai của mention (`role`), nên tên trùng không lẫn trong database.
+
+**Bổ sung, theo thứ tự:**
+
+1. ~~Luật nhận câu bị động~~ (xong, xem bảng trên). Còn thiếu: bộ động từ pháp luật như "khởi tố".
+2. Lưu đánh giá mệnh đề (tương tự `nlp.answer`): trigger, tác nhân, đối tượng, thời gian, nơi, giá trị.
+3. Người duyệt 200 mệnh đề làm bộ chuẩn.
+4. Từ đó đề xuất khuôn `AGENT + khởi tố + PATIENT`, `PATIENT + bị + AGENT + khởi tố`.
+5. Câu không khớp khuôn mới gọi LLM.
+
+Vai mặc định của mention vẫn tên là `SUBJECT`, dễ gây hiểu nhầm khi đọc. Đổi thành `STANDALONE_MENTION`
+là đổi dữ liệu đã lưu, cần dry run và sao lưu; chưa làm.
+
+Thực thể chỉ xuất hiện ở mức câu (ví dụ TP Vinh) phải dùng được làm `LOCATION` của sự kiện, dù không vào
+danh sách thực thể của bài.
+
+### 7.10 Cách ly bản phát hành
+
+**Đang có:** lần đánh giá hằng ngày tạo `knowledge_releases`, chụp tên đã duyệt, cụm từ, khái niệm.
+**Không thành phần nào đọc bản chụp này.** Production đọc thẳng dữ liệu đang duyệt.
+
+| Tầng | Là gì | Ai đọc |
+|---|---|---|
+| Working | đang học, đang duyệt | Learning Engine |
+| Validated | đã qua cổng và bộ chuẩn | người bấm phát hành |
+| Published | bản chụp bất biến, có số | **chỉ production** |
+
+Bản chụp phải thêm: bí danh, tên bị loại, pattern, luật ngữ cảnh, trigger. API trả tri thức theo số bản;
+mỗi lần trích ghi số bản đã dùng; quay lại bằng cách đổi số bản đang phát hành.
+
+**Cổng phát hành** gồm cả chất lượng và **tốc độ**: chạy cả đường xử lý (trích và gom cụm) trên mẫu cố định,
+không chậm hơn bản trước quá mức cho phép. Đo riêng một bước là chưa đủ (bài học từ `c63ca27`).
+
+### 7.11 Rủi ro và thứ tự làm
+
+| Rủi ro | Xử lý |
+|---|---|
+| KIE từ chối cả yêu cầu khi quá 2.000 mention | đếm và cảnh báo; với mức 1.500 ký tự hiện tại hiếm khi chạm |
+| 5.490 `answer` đều của model | bộ chuẩn do người gắn làm trước mọi việc khác |
+| 506.878 fact không có tên | lấy mẫu phân loại: thiếu tên, hay câu vốn không có tên |
+| Tri thức sai lan rộng | truy vết nguồn (7.8) và gỡ bản phát hành (7.10) |
+
+Thứ tự này thay cho bảng ở 7.6:
+
+| Bước | Việc | Xong khi |
+|---|---|---|
+| 1 | Bộ chuẩn do người gắn: 200 câu thực thể, 200 mệnh đề | có precision, recall của hiện trạng |
+| 2 | Cách ly bản phát hành (7.10) | duyệt dữ liệu không đổi production cho tới khi phát hành |
+| 3 | Promotion cho tên, bí danh, pattern, có truy vết (7.8) | một nhãn đi tới production qua cổng |
+| 4 | Sửa vai câu bị động, lưu đánh giá mệnh đề (7.9) | đúng vai trên bộ chuẩn tăng |
+| 5 | Gom trường hợp theo khóa cấu trúc (7.7) | mỗi giờ duyệt phủ nhiều mention hơn |
+| 6 | Trigger và khuôn sự kiện, rồi embedding và LLM | tăng recall, không giảm precision, không chậm đi |
+
+### 7.12 Kết quả đo ngày 31/12/2026
+
+Đã sửa ba việc trong code, chưa khởi động lại dịch vụ nào:
+
+1. Vai sự kiện theo chủ động, bị động (7.9).
+2. Pattern khái quát số và năm thành `_number_`, `_year_` (Learning Engine, KIE, story-api đọc giống nhau).
+3. Chỉ đề xuất pattern làm **đổi** dự đoán.
+
+**Trích tên, bộ chuẩn 200 bài** (100 bài test, nhãn do model, chưa có người kiểm). Công cụ:
+`backend/measure_ner.py`; kết quả: `baselines/ner-2026-12-31.json`.
+
+| Đường | Precision | Recall | F1 | So với trước khi sửa |
+|---|---|---|---|---|
+| cluster | 85,6 | 55,7 | 67,5 | không đổi |
+| facts | 74,1 | 66,3 | 70,0 | không đổi |
+| article | 70,9 | 62,3 | 66,3 | không đổi |
+| mention | 47,9 | 63,9 | 54,8 | không đổi |
+
+Ba việc trên không đụng tới trích tên, nên điểm giữ nguyên là đúng như mong đợi.
+
+**Đề xuất pattern** trên 5.490 câu trả lời:
+
+| | Trước | Sau |
+|---|---|---|
+| Ứng viên | 628 | 104 |
+| Đủ điều kiện bật | 166 | 14 |
+| Trong đó làm đổi dự đoán | 16 | 14 |
+| Có người đánh giá | 0 | 0 |
+
+Pattern học theo năm "2027" không còn đủ điều kiện. Pattern "đảng ," vẫn còn: cổng người duyệt chưa làm.
+
+**Vai sự kiện** trên 414 bài thật (ưu tiên tiêu đề có "bị"/"được", nên không phải tỉ lệ chung):
+
+| | Trước | Sau |
+|---|---|---|
+| Sự kiện gửi được | 204 | 204 |
+| Vai cho người, tổ chức | `SUBJECT` 86, `OBJECT` 38 | `AGENT` 72, `PATIENT` 41, `PARTICIPANT` 11 |
+
+Chưa có bộ chuẩn mệnh đề nên **không biết vai đúng bao nhiêu phần trăm**. Xem mẫu thì lỗi lớn hơn nằm ở
+phát hiện sự kiện: "mua bán trái phép hóa đơn" thành sự kiện bán, "vua bán tải" cũng vậy.
+
+**Chưa làm:** bộ chuẩn do người gắn, cách ly bản phát hành, promotion, đánh giá mệnh đề, gom trường hợp.
+
+### 7.13 Duyệt mẫu ngày 31/12/2026 (model duyệt, không phải người)
+
+Mẫu ngẫu nhiên từ bài thật, chỉ đọc. Người duyệt là Claude Sonnet 5.6, nên **không dùng làm bộ chuẩn
+của người**. Chỉ chấm cái đã trích ra, chưa đo cái bị bỏ sót. File có nội dung bài nằm ngoài repo:
+`~/news-story-backups/review-2026-12-31/`.
+
+| Mention (100) | Đúng | Sai | Không chắc |
+|---|---|---|---|
+| Địa danh | 36 | 0 | 0 |
+| Tổ chức | 29 | 2 | 2 |
+| Người | 17 | 11 | 0 |
+| Gắn là "không phải tên" | 2 | 1 | 0 |
+
+Loại người sai nhiều nhất: thương hiệu, sản phẩm, địa điểm bị gắn là người (Abbott, Ensure Gold, Thảo
+Cầm Viên Sài Gòn, TP Hồ Chí Minh, Nam sinh "Bách Khoa"), và tên bị cắt ("Vương Ngọc Lan" còn "Ngọc Lan").
+Mention lấy tối đa 4 mỗi bài nên một lỗi có thể lặp: 11 lỗi người là 8 tên khác nhau.
+
+| Mệnh đề | Đúng | Sai |
+|---|---|---|
+| Sự kiện có thật, đúng loại (35) | 21 | 14 |
+| Vai người, tổ chức trong sự kiện (38 đối số) | 8 | 30 |
+| Chức vụ (15) | 4 | 6, thêm 5 chỉ là quân hàm hoặc học hàm |
+
+- Sự kiện sai do: động từ dùng theo nghĩa khác ("bán dâm", "chống bán phá giá", "người mua"), bỏ qua phủ
+  định ("chưa ban hành"), và đoạn liệt kê tiêu đề tin liên quan dính vào bài.
+- Chức vụ sai phần lớn vì "Ông", "Anh" bị coi là chức vụ.
+
+**Lỗi tìm thấy khi duyệt: số câu đánh lại từ 0 ở mỗi đoạn văn.** Mention và mệnh đề định vị câu bằng
+(trường, số câu), nên tên ở đoạn khác bị gộp vào. Chạy lại 42 bài với số câu duy nhất: 7 trên 54 quan hệ
+chức vụ đổi (gắn thêm tổ chức của đoạn khác, ví dụ Reuters thành tổ chức của một tổng thống); 35 sự kiện
+không đổi. Khóa lưu trong `nlp` cũng theo (trường, số câu). Đã sửa trong code, xem 7.14.
+
+### 7.14 Danh sách từ nằm trong KIE (đang chạy từ 31/12/2026)
+
+Bảng `nlp.word` (`KIEEngine/kie/words_schema.sql`), API `GET`/`POST /v1/words`, story-api đọc mỗi 10 phút (`pipeline/entity/words.py`).
+MongoDB không đổi.
+
+| Loại | Dùng để | Số từ chạy thử |
+|---|---|---|
+| `ACTION` | động từ thành sự kiện | 17 (chép từ code) |
+| `NOT_ACTION` | cụm mang nghĩa khác ("bán phá giá") | 7 |
+| `NEGATION` | phủ định đứng trước, cách tối đa 2 từ | 9 |
+| `PASSIVE`, `PASSIVE_AGENT` | câu bị động | 2, 1 |
+| `HONORIFIC` | xưng hô, không phải chức vụ | 8 |
+
+Khi KIE chưa có từ: động từ dùng danh sách trong code; không có phủ định, xưng hô thì như trước; không có
+từ bị động thì vai là `PARTICIPANT` (không đoán).
+
+Số câu trong khóa mention giờ đánh theo đơn vị trong cả trường, không đánh lại mỗi đoạn.
+
+Đo trên đúng mẫu ở 7.13:
+
+| | Trước | Sau |
+|---|---|---|
+| Sự kiện đúng / tổng | 21 / 35 | 21 / 29 |
+| Quan hệ chức vụ của 42 bài | 54 | 47 |
+
+6 sự kiện bị bỏ đều là sự kiện chấm sai; 4 "chức vụ" là "Ông", "Anh" bị bỏ. **Danh sách từ được chọn từ
+chính các lỗi của mẫu này, nên con số lạc quan**; cần một mẫu mới để biết mức thật. Vai ai làm, ai chịu
+và tên người bị gắn nhầm chưa sửa trong đợt này.
+
+Đã áp dụng: tạo bảng, nạp 44 từ, khởi động lại KIE và story-api. Tốc độ xử lý sau đó 1,30 job/phút,
+trung vị 37 giây (trước đó 1,43 và 36 giây; mẫu 16 và 30 job).

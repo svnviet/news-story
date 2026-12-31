@@ -19,8 +19,15 @@ _CONDITIONS = ("left", "right", "parent_head", "inner_type")
 _TOKEN = re.compile(r"\w+|[^\w\s]")
 
 
+def _number(token: str) -> str:
+    """A pattern is about "a number" or "a year", never about the one it happened to be learnt from."""
+    if not token.isdigit():
+        return token
+    return "_year_" if 1900 <= int(token) <= 2099 else "_number_"
+
+
 def _tokens(text: str | None) -> list[str]:
-    return _TOKEN.findall(unicodedata.normalize("NFC", text or "").casefold())
+    return [_number(t) for t in _TOKEN.findall(unicodedata.normalize("NFC", text or "").casefold())]
 
 
 def _matches(pattern: dict, row: dict, parent: str | None) -> bool:

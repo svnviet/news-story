@@ -128,13 +128,22 @@ def _unit_rows(entities, text: str, approved: dict, patterns) -> list[dict]:
     return found
 
 
+def numbered(units):
+    """``(number, unit)``: the number that, with the section, names a unit of the article. A unit's
+    own ``sentence_index`` starts again in each paragraph and is shared by the chunks of a sentence."""
+    seen: dict[str, int] = {}
+    for unit in units:
+        seen[unit.section] = seen.get(unit.section, -1) + 1
+        yield seen[unit.section], unit
+
+
 def mention_rows(entities: list[dict], units, approved: dict | None = None, patterns=()) -> list[dict]:
     """``entities`` of the article and its evidence ``units``; ``parent`` indexes an earlier row.
     ``approved`` is ``{name: (type, canonical)}``, ``patterns`` what KIE has learnt from reviews."""
     rows = []
-    for unit in units:
+    for number, unit in numbered(units):
         base = len(rows)
         for row in _unit_rows(entities, unit.text, approved or {}, patterns):
             parent = None if row["parent"] is None else base + row["parent"]
-            rows.append({"field": unit.section, "sentence": unit.sentence_index, **row, "parent": parent})
+            rows.append({"field": unit.section, "sentence": number, **row, "parent": parent})
     return rows

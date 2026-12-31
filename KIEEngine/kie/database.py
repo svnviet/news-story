@@ -17,7 +17,7 @@ class Database:
         folder = Path(__file__).parent
         with self.pool.connection() as connection:
             connection.execute("SELECT pg_advisory_xact_lock(hashtext('kie-schema'))")
-            for name in ("schema.sql", "nlp_schema.sql"):
+            for name in ("schema.sql", "nlp_schema.sql", "words_schema.sql"):
                 connection.execute((folder / name).read_text(encoding="utf-8"))
 
     def all(self, query: str, params=()) -> list[dict]:

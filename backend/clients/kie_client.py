@@ -32,6 +32,9 @@ class KieClient:
     def mention_patterns(self) -> list[dict]:
         return self._call("/v1/mention-patterns?status=active")
 
+    def words(self) -> list[dict]:
+        return self._call("/v1/words")
+
     def common_names(self, seen: int) -> list[str]:
         return self._call(f"/v1/entities/common?seen={int(seen)}")
 

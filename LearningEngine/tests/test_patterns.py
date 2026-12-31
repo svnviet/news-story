@@ -29,9 +29,16 @@ def test_the_majority_is_proposed_and_a_tie_is_not():
 
 
 def test_without_a_longer_name_the_word_beside_decides():
-    found = candidates([answer("An", left="Thưa ông", answer_role=None),
-                        answer("Bình", left="Ông", answer_role=None)])
-    assert found == [pattern(left="ông", role=None)]
+    found = candidates([answer("An", left="Thưa ông", answer_role=None, kind="ORGANIZATION"),
+                        answer("Bình", left="Ông", answer_role=None, kind="ORGANIZATION")])
+    assert found == [pattern(left="ông", role=None, inner_type="ORGANIZATION")]
+
+
+def test_a_year_is_learnt_as_any_year_and_agreement_alone_is_not_proposed():
+    found = candidates([answer("An", right="2026", answer_type="NONE", answer_role=None),
+                        answer("Bình", right="2027", answer_type="NONE", answer_role=None)])
+    assert found == [pattern(right="_year_", type="NONE", role=None)]
+    assert candidates([answer("An", left="ông", answer_role=None), answer("Bình", left="ông", answer_role=None)]) == []
 
 
 def test_punctuation_keeps_the_word_before_it_and_alone_decides_nothing():
