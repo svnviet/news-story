@@ -1,5 +1,7 @@
 # Kiến trúc hệ thống news-story
 
+Chi tiết từng trường hợp kèm ví dụ: [architecture-detail.md](architecture-detail.md).
+
 Cập nhật 31/12/2026, đọc từ code và dịch vụ đang chạy trên nhánh `feat/template-creator` (nhiều phần chưa commit).
 
 ## 1. Hệ thống làm gì
@@ -97,7 +99,7 @@ flowchart TD
 
 1. `CandidateFinder` lấy cụm ứng viên theo khóa (tên và câu fact) và từ tiêu đề.
 2. `SimilarityCalculator` chấm điểm và phát hiện mâu thuẫn. Điểm tiêu đề và chuyên mục chỉ để xếp hạng.
-3. `link_evidence` quyết định: hai bài liên kết khi có ít nhất 2 câu fact giống nhau hoặc 2 tên không phổ biến chung.
+3. `link_evidence` quyết định: hai bài liên kết khi có ít nhất 2 câu fact giống nhau hoặc 2 tên không phổ biến chung (hoặc gần như cùng tiêu đề); có mâu thuẫn thì không liên kết.
 4. Bài vào cụm khi liên kết với ít nhất 30% thành viên được so.
 
 Danh sách tên phổ biến lấy từ KIE, làm mới mỗi 10 phút.
@@ -153,7 +155,7 @@ Toàn văn bài báo chỉ ở MongoDB. KIE giữ chữ của mention và vài t
 
 | Vấn đề | Trạng thái |
 |---|---|
-| Snapshot chỉ có dòng "Your browser does not support the video tag" làm `content_similarity` = 1.0, gộp sai cụm | Đã tìm ra, chưa sửa |
+| Snapshot chỉ có dòng "Your browser does not support the video tag" làm `content_similarity` = 1.0; cụm cũ (luật cũ) bị gộp sai | Luật mới không gộp như vậy; cụm cũ còn nguyên, snapshot rác chưa lọc |
 | Một số bài cùng tiêu đề bị tách nhiều cụm (137 nhóm trong 60.000 bài mới nhất; là cận trên) | Chưa đo chính xác |
 | Hai bộ trích xuất tên song song | Chưa hợp nhất |
 | Nhãn tên phần lớn do model gán, người chưa kiểm | Cần lấy mẫu kiểm |
