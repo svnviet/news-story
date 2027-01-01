@@ -102,6 +102,10 @@ LINK_MIN_NAMES = _int_env("SI_LINK_MIN_NAMES", 2)
 LINK_SHARE = float(os.getenv("SI_LINK_SHARE", "0.3"))
 # A name KIE has seen more often than this is too common to link on.
 LINK_COMMON_SEEN = _int_env("SI_LINK_COMMON_SEEN", 100)
+# Merge pass (pipeline/clustering/merge_pass.py): articles further apart than this do not link two
+# clusters; a key or title word carried by more clusters than this does not propose a pair.
+MERGE_MAX_GAP_HOURS = _int_env("SI_MERGE_MAX_GAP_HOURS", 72)
+MERGE_RARE_TOKEN_MAX = _int_env("SI_MERGE_RARE_TOKEN_MAX", 40)
 
 # Keyword-indexed candidate retrieval (CandidateFinder). The recency path above
 # only ever sees the MAX_CANDIDATES most recently active clusters of a

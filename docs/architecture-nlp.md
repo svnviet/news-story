@@ -533,3 +533,29 @@ và tên người bị gắn nhầm chưa sửa trong đợt này.
 
 Đã áp dụng: tạo bảng, nạp 44 từ, khởi động lại KIE và story-api. Tốc độ xử lý sau đó 1,30 job/phút,
 trung vị 37 giây (trước đó 1,43 và 36 giây; mẫu 16 và 30 job).
+
+### 7.15 Đo cách gom cụm hiện tại, ngày 01/01/2027 (model gắn nhãn)
+
+Bài đăng từ 28/12 đã được gom (7.885 bài, 5.641 cụm, 1.240 cụm có từ 2 bài). Claude Sonnet 5.6 gắn nhãn
+200 cặp, không biết cặp thuộc nhóm nào, chỉ đọc tiêu đề và đầu tóm tắt. Nhãn: cùng sự việc, liên quan
+nhưng việc khác, khác hẳn. File nằm ngoài repo: `~/news-story-backups/cluster-gold-2027-01-01/`.
+
+| Cặp đang **chung cụm** (100) | Số cặp |
+|---|---|
+| Cùng sự việc | 73 |
+| Liên quan nhưng việc khác | 15 |
+| Khác hẳn | 12 |
+
+Gom nhầm chủ yếu ở bài có tiêu đề theo khuôn: xổ số khác ngày, nhận định trận khác, thời tiết khác ngày,
+lãi suất khác số tiền, "lời khuyên trồng ..." khác cây. Cặp lấy đều theo cụm, phần lớn là cụm 2 bài.
+
+| Cặp giống nhau nhưng **khác cụm** | Lấy mẫu | Cùng sự việc | Số cặp ứng viên |
+|---|---|---|---|
+| Giống cao (từ 0,55) | 34 | 34 | 59 |
+| Giống vừa (0,40–0,55) | 33 | 29 | 227 |
+| Giống thấp (0,25–0,40) | 33 | 23 | 897 |
+
+Ước tính khoảng 880 cặp cùng sự việc đang bị tách. Đây là mức tối thiểu: chỉ tính bài giống nhất trong
+48 giờ của mỗi bài, độ giống tính bằng TF-IDF tiêu đề và tóm tắt (độc lập với bộ gom). Trong 86 cặp bị
+tách của mẫu: 1 cặp đã nằm chung một cluster group; 49 cặp khác chuyên mục (chưa kiểm chứng đó có phải
+nguyên nhân). Bài còn trong hàng chờ gom không được tính.
