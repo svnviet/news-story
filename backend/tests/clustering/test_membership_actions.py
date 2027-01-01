@@ -16,6 +16,10 @@ from repositories.membership_repository import (
 from settings.exceptions import SourceItemNotFound
 
 
+SHARED = ("Văn phòng Chính phủ cho biết phiên họp tập trung bàn việc giải ngân vốn đầu tư công của cả nước. "
+          "Các bộ ngành được yêu cầu báo cáo tiến độ từng dự án trọng điểm trước ngày cuối cùng của tháng.")
+
+
 def _insert_items(db, articles):
     for identifier, source, title, published_at in articles:
         db.source_items.insert_one(
@@ -25,7 +29,7 @@ def _insert_items(db, articles):
                 "source_id": source,
                 "canonical_url": f"https://example.test/{identifier}",
                 "title_raw": title,
-                "summary_raw": "Thông tin mới được công bố trong phiên họp hôm nay.",
+                "summary_raw": SHARED if title.startswith("Thủ tướng") else "Ngành giao thông thông tin về sân bay.",
                 "category_id": "thoi-su",
                 "published_at": published_at,
             }

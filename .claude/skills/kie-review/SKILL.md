@@ -12,6 +12,35 @@ Everything goes through `LearningEngine/review_cli.py` (labels are recorded as `
 Label only what the examples make clear; use `UNCERTAIN` otherwise. A person's label and the reference
 list cannot be overruled.
 
+## A wrong-looking name: keep reading until one occurrence is right
+
+A `FALSE` label rejects the name everywhere, and no context rule can bring it back. So before giving it,
+judge the occurrences one by one, not only the queue example. From `KIEEngine`:
+
+    .venv/bin/python ~/.claude/skills/kie-review/occurrences.py show "Trần Mai" 30
+
+- An occurrence inside a longer name ("Trần Mai Ngọc" for "Trần Mai") is **not** an occurrence of this
+  name: it counts neither way.
+- The search reads cluster facts and the stored examples, not whole articles, so photo captions are
+  mostly missing: finding nothing right is not proof that nothing is.
+- **Stop at the first `TRUE` occurrence.** Do not reject the name: label it `UNCERTAIN` (or `TRUE` if the
+  other uses are rare noise), and add a rule for the wrong context only.
+- **All occurrences shown are wrong:** label `FALSE`. Say how many were read.
+- **Only one occurrence found** and it could be a real name: `UNCERTAIN`.
+- Cut names, titles and common words still get the check; it is quick when every occurrence reads the same.
+
+Adding a rule (neighbour words, lowercase):
+
+    occurrences.py rule "Trần Mai" PERSON FALSE "ảnh" "" "photo credit"
+
+Then check it with `decide` on the wrong sentence **and** on the `TRUE` sentence: it must reject the first
+and leave the second. The reader ignores punctuation, so "ảnh" also matches "hình ảnh Trần Mai"; if the
+neighbour words cannot separate the two, add no rule, leave `UNCERTAIN` and note the case for the user
+(`docs/error-case-design.md`).
+
+Photo credits ("Ảnh: ...") name the photographer, not someone in the story: the user wants them dropped
+in that context only.
+
 ## Steps
 
 1. Harvest names story-api already classified (safe to repeat; adds unreviewed candidates only):
@@ -19,8 +48,8 @@ list cannot be overruled.
 2. `./review_cli.py queue --limit 60` - rows are `[name, type, count, example]`.
    Write `decisions.json`: `{"kind":"entity","key":name,"type":type,"judgment":"TRUE|FALSE|UNCERTAIN"}`,
    with `"canonical"` for an alias. Then `./review_cli.py label decisions.json`.
-   - FALSE: a cut name ("Viện Nghiên"), a common word, or the wrong type ("Vietcombank" as PERSON).
-     A rejection is per name and type.
+   - FALSE: a cut name ("Viện Nghiên"), a common word, or the wrong type ("Vietcombank" as PERSON),
+     after the occurrence check above. A rejection is per name and type.
    - TRUE: a complete proper name of that type.
 3. `./review_cli.py facts --limit 30` - facts in which the extractor found no name.
    For **each** fact list every person, organization and location written in it (an empty list is

@@ -30,6 +30,7 @@ class EvidenceUnitBuilder:
         article_extraction_id=None,
         cluster_id: str | None = None,
         extractor_version: str = EVIDENCE_BUILDER_VERSION,
+        max_units: int | None = _MAX_UNITS,
     ) -> list[EvidenceUnit]:
         present = [(name, text) for name, text in sections if text]
         article_text = "\n".join(text for _, text in present)
@@ -80,7 +81,7 @@ class EvidenceUnitBuilder:
                         )
                 paragraph_index += 1
             cursor = section_start + len(text)
-        units = units[:_MAX_UNITS]
+        units = units[:max_units]  # None keeps every sentence
         self._chain(units)
         return units
 

@@ -88,6 +88,21 @@ class ClusterRepository:
             .limit(limit)
         )
 
+    def find_key_candidates(self, keys, since, until=None, limit=150):
+        """Live clusters sharing an article key (a rare name, a copied sentence), newest first.
+        Served by the (candidate_keys, last_activity_at) index."""
+        activity = {"$gte": since}
+        if until is not None:
+            activity["$lte"] = until
+        return list(
+            self.collection.find(
+                {"status": {"$in": ["developing", "active"]}, "last_activity_at": activity,
+                 "candidate_keys": {"$in": list(keys)}}
+            )
+            .sort("last_activity_at", -1)
+            .limit(limit)
+        )
+
     def token_document_frequencies(self, tokens, since, until=None):
         """{token: number of live clusters carrying it} among clusters active
         in [since, until], plus the window's total under the key None. One
@@ -192,6 +207,9 @@ class ClusterRepository:
         )
         self.collection.create_index(
             [("candidate_tokens", 1), ("last_activity_at", -1)]
+        )
+        self.collection.create_index(
+            [("candidate_keys", 1), ("last_activity_at", -1)]
         )
         self.collection.create_index([("trend.level", 1), ("trend.score", -1)])
         self.collection.create_index([("category_id", 1), ("last_activity_at", -1)])

@@ -18,7 +18,7 @@ from kie.pipeline.mine import mine
 from kie.pipeline.profile import scores
 from kie.pipeline.story_api import sync
 
-KEY = {"X-KIE-Key": "test"}
+KEY = {"X-API-Key": "test"}
 
 
 def _test_url() -> str:
@@ -46,6 +46,7 @@ def engine(database):
     database.execute("TRUNCATE phrases, concepts, knowledge_nodes, entities, context_words, context_classes, "
                      "context_rules, context_cases, knowledge_claims, knowledge_releases, source_documents, sync_state, "
                      "embedding_models, fact_annotations CASCADE")
+    database.execute("TRUNCATE entity_rules")
     source = mongomock.MongoClient().db
     source.entity_dictionary.insert_many([
         {"name": "Bộ Giáo dục và Đào tạo", "type": "ORGANIZATION", "status": "approved"},
@@ -261,3 +262,49 @@ def test_a_model_labels_facts_but_never_overrules_a_person(client, engine):
         "kind": "entity", "key": "Sao Mai", "type": "PERSON", "judgment": "TRUE", "reviewer": "claude",
         "reviewer_type": "MODEL"})
     assert response.status_code == 422
+
+
+def test_the_most_specific_rule_decides_and_conflicts_wait(engine):
+    from kie.services.entity_rules import EntityRules
+    rules = EntityRules(engine.db)
+    rules.add("Pháp", "LOCATION", "TRUE", "v", "HUMAN")
+    rules.add("Pháp", "LOCATION", "FALSE", "v", "HUMAN", left="tòa")
+    rules.add("Pháp", "LOCATION", "TRUE", "v", "HUMAN", left="tòa", right="xét")
+    rules.add("Pháp", "LOCATION", "FALSE", "v", "HUMAN", left="ảnh", right="chụp")
+    rules.add("Pháp", "LOCATION", "TRUE", "v", "HUMAN", left="ảnh")
+    rules.add("Pháp", "LOCATION", "FALSE", "v", "HUMAN", left="ảnh")
+    found = rules.decide("Pháp", "LOCATION",
+                         "Tòa Pháp xét xử vụ án; ông Pháp đến; ảnh Pháp chụp tại đây; ảnh Pháp đẹp.")
+    # two words around beat one word; a tie between a TRUE and a FALSE rule is UNCERTAIN
+    assert [v["verdict"] for v in found] == ["TRUE", "TRUE", "FALSE", "UNCERTAIN"]
+    assert rules.decide("Pháp", "LOCATION", "Nước Pháp tổ chức hội nghị.")[0]["verdict"] == "TRUE"
+    with pytest.raises(ValueError):
+        rules.add("Pháp", "LOCATION", "MAYBE", "v", "HUMAN")
+
+
+def test_spelling_variants_count_toward_the_held_name(engine):
+    from kie.services.entity_rules import EntityRules  # noqa: F401
+    engine.entity.repository.observe("Sở  Nội vụ", "ORGANIZATION", 2, ["a"], "story-api")
+    engine.entity.repository.observe("sở nội vụ", "ORGANIZATION", 3, ["b"], "story-api")
+    rows = engine.db.all("SELECT name, count FROM entities WHERE type = 'ORGANIZATION' AND lower(regexp_replace(name, '\\s+', ' ', 'g')) = 'sở nội vụ'")
+    assert len(rows) == 1 and rows[0]["count"] == 5
+
+
+def test_an_entity_can_be_read_and_labelled_through_the_api(client, engine):
+    engine.entity.resolve("Trần Văn Bảy", "PERSON", "Ông Trần Văn Bảy đến thăm tỉnh Cà Mau.")
+    listed = client.get("/v1/entities", headers=KEY, params={"status": "candidate", "type": "PERSON", "q": "bảy"})
+    assert [e["name"] for e in listed.json()] == ["Trần Văn Bảy"]
+    assert client.get("/v1/entities", headers=KEY, params={"status": "nope"}).status_code == 422
+    body = {"name": "Trần Văn Bảy", "type": "PERSON", "judgment": "TRUE", "reviewer": "claude",
+            "reviewer_type": "MODEL"}
+    labelled = client.post("/v1/entities/label", headers=KEY, json=body).json()
+    assert labelled["status"] == "approved" and labelled["judgments"][0]["reviewer_type"] == "MODEL"
+    read = client.get("/v1/entities/lookup", headers=KEY, params={"name": "Trần Văn Bảy", "type": "PERSON"})
+    assert read.json()["judgments"][0]["reviewer_id"] == "claude"
+    assert client.get("/v1/entities/lookup", headers=KEY, params={"name": "Ai Đó", "type": "PERSON"}).status_code == 404
+    person = {**body, "judgment": "FALSE", "reviewer": "nguoi", "reviewer_type": "HUMAN"}
+    assert client.post("/v1/entities/label", headers=KEY, json=person).json()["status"] == "rejected"
+    refused = client.post("/v1/entities/label", headers=KEY, json={**body, "judgment": "TRUE"})
+    assert refused.status_code == 422
+    assert client.get("/v1/entities/lookup", headers=KEY, params={"name": "Trần Văn Bảy", "type": "PERSON"}
+                      ).json()["status"] == "rejected"

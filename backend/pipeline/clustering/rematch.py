@@ -215,12 +215,7 @@ class ClusterRematchService:
             "title": item.title_raw,
             "target_title": target.get("canonical_title"),
         }
-        if (
-            match["score"] >= threshold
-            and match["auto_merge_eligible"]
-            and title >= min_title
-            and gap <= max_gap_hours
-        ):
+        if match["auto_merge_eligible"] and gap <= max_gap_hours:
             return self._decision(membership, cluster_id, "merge", **evidence)
         return self._decision(membership, cluster_id, "no_match", **evidence)
 

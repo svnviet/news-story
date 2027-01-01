@@ -1,12 +1,20 @@
 """Versioned Vietnamese article extraction for matching and explanation."""
 
 import hashlib
+import html
+import logging
 import re
 import unicodedata
 from datetime import datetime, timezone
 
 from bson import ObjectId
-from pipeline.entity import EntityPipeline, context_rules, observer
+from pipeline.entity import EntityPipeline, context_rules, mention_sink, observer
+from pipeline.entity.mention_patterns import get_patterns
+from pipeline.entity.mention_rows import mention_rows
+from pipeline.entity.name_filters import keep_names, strip_degrees
+from pipeline.features.assertions import article_assertions
+from pipeline.entity.words import actions, get_words
+from services.knowledge_bridge import context_verdicts
 from pipeline.entity.vocabulary import TYPES, get_vocabulary
 from pipeline.geocoding.geo_resolver import GeoResolver
 from pipeline.preprocessing import VietnameseKeywordExtractor, VietnameseNormalizer
@@ -14,9 +22,11 @@ from pipeline.preprocessing.evidence_builder import EvidenceUnitBuilder
 from pipeline.preprocessing.title_matcher import normalize_title_for_match
 from underthesea import ner
 
+logger = logging.getLogger(__name__)
+
 # Evidence units and Entity mentions are the primary structured outputs.
 # The versioned legacy key remains temporarily for migration compatibility.
-ARTICLE_EXTRACTION_VERSION = 7
+ARTICLE_EXTRACTION_VERSION = 8
 
 ENTITY_TYPE_MAP = {"PER": "PERSON", "ORG": "ORGANIZATION", "LOC": "LOCATION"}
 PRODUCT_TERMS = {
@@ -57,6 +67,7 @@ ACTION_MAP = {
     "mua": ("buy", "market_activity"),
 }
 ARTICLE_EXTRACTION_TTL_DAYS = 30
+_KIE_MAX_MENTIONS = 2000  # most KIE accepts for one article
 GENERIC_KEYWORDS = {
     "thông tin",
     "sản phẩm",
@@ -65,6 +76,35 @@ GENERIC_KEYWORDS = {
     "mới nhất",
     "cho biết",
 }
+
+
+def _parts(text: str, size: int = 5000):
+    """``text`` in pieces KIE accepts, cut at a line or a space so that no name is split."""
+    while len(text) > size:
+        cut = max(text.rfind("\n", 0, size), text.rfind(" ", 0, size))
+        cut = cut if cut > 0 else size
+        yield text[:cut]
+        text = text[cut:].lstrip()
+    if text:
+        yield text
+
+
+def send_to_kie(document: str, entities, units, events, mentions) -> bool:
+    """The article's mentions and then what it asserts about them; whether the mentions arrived.
+    Never breaks extraction."""
+    version = f"article-v{ARTICLE_EXTRACTION_VERSION}"
+    try:
+        rows = mention_rows(entities, units, get_vocabulary().approved, get_patterns())
+        rows = rows[:_KIE_MAX_MENTIONS]  # a parent comes before its child, so a cut list stays valid
+        if not mention_sink.record(document, version, rows):
+            return False
+        assertions = article_assertions(rows, units, events, mentions, actions(ACTION_MAP), get_words())
+        if assertions:
+            mention_sink.record_assertions(document, version, assertions)
+    except Exception:
+        logger.exception("mentions of %s not sent", document)
+        return False
+    return True
 
 
 class ArticleExtractionService:
@@ -104,8 +144,8 @@ class ArticleExtractionService:
         title = (item.get("title_raw") or "").strip()
         summary = (item.get("summary_raw") or "").strip()[:500]
         content = (snapshot or {}).get("text_content") or ""
-        lead = content.strip()[:1500]
-        extraction_text = "\n".join(value for value in (title, summary, lead) if value)
+        body = content.strip()
+        extraction_text = self._plain("\n".join(value for value in (title, summary, body) if value))
         digest = hashlib.sha256(extraction_text.encode("utf-8")).hexdigest()
         existing = self.collection.find_one(
             {
@@ -116,7 +156,17 @@ class ArticleExtractionService:
         )
         if existing:
             return existing
-        entities = self._entities(extraction_text)
+        now = datetime.now(timezone.utc)
+        extraction_id = ObjectId()
+        evidence_units = self.evidence_builder.build(
+            source_item_id=item["_id"],
+            sections=[("title", title), ("summary", summary), ("body", body)],
+            article_extraction_id=extraction_id,
+            cluster_id=item.get("cluster_id"),
+            max_units=None,
+        )
+        entity_mentions = self._mentions(evidence_units)
+        entities = self._entities(extraction_text, entity_mentions)
         if persist:
             observer.observe(entities, extraction_text, get_vocabulary().approved)
             self.geo_resolver.persist(
@@ -128,26 +178,13 @@ class ArticleExtractionService:
             )
         products = self._products(extraction_text, title)
         keywords = self._keywords(extraction_text, title, entities, products)
-        event = self._event(title, summary, lead, entities, products)
-        now = datetime.now(timezone.utc)
-        extraction_id = ObjectId()
-        evidence_units = self.evidence_builder.build(
-            source_item_id=item["_id"],
-            sections=[("title", title), ("summary", summary), ("body", lead)],
-            article_extraction_id=extraction_id,
-            cluster_id=item.get("cluster_id"),
-        )
-        entity_mentions = [
-            mention.model_dump()
-            for unit in evidence_units
-            for mention in self.entity.extract(unit)
-        ]
+        event = self._event(title, summary, body, entities, products)
         document = {
             "_id": extraction_id,
             "source_item_id": item["_id"],
             "snapshot_id": (snapshot or {}).get("_id"),
             "input": {
-                "source": "detail" if lead else "rss",
+                "source": "detail" if body else "rss",
                 "input_hash": digest,
                 "title": title,
                 "text_length": len(extraction_text),
@@ -170,7 +207,7 @@ class ArticleExtractionService:
                 "extractor": "underthesea-rules",
                 "extractor_version": ARTICLE_EXTRACTION_VERSION,
                 "status": "completed",
-                "warnings": [] if lead else ["RSS_ONLY"],
+                "warnings": [] if body else ["RSS_ONLY"],
                 "dependency_parser": "unavailable",
             },
             "published_at": item.get("published_at"),
@@ -178,9 +215,23 @@ class ArticleExtractionService:
         }
         if persist:
             self.collection.insert_one(document)
+            send_to_kie(str(item["_id"]), entities, evidence_units, document["events"], entity_mentions)
         return document
 
-    def _entities(self, text: str) -> list[dict]:
+    @staticmethod
+    def _plain(text: str) -> str:
+        """Feeds carry HTML entities ("&nbsp;") that would otherwise split or join names."""
+        return html.unescape(text).replace("\xa0", " ")
+
+    def _mentions(self, evidence_units) -> list[dict]:
+        return [mention.model_dump() for unit in evidence_units for mention in self.entity.extract(unit)]
+
+    def _entities(self, text: str, mentions: list[dict] | None = None) -> list[dict]:
+        text = self._plain(text)
+        if mentions is None:
+            mentions = self._mentions(self.evidence_builder.build(
+                source_item_id=ObjectId(), article_extraction_id=ObjectId(), cluster_id=None,
+                sections=[("body", text)], max_units=None))
         found = {}
         enriched = self.normalizer.normalize(text)
         for entity_type, values in (
@@ -228,12 +279,25 @@ class ArticleExtractionService:
                     if current_type in (None, label_type):
                         current_type = label_type
                         current.append(token)
-        return self._apply_vocabulary(text, found)
+        # The sentence-level extractor finds far more people and organisations than the
+        # rules and the tagger above. Its places are too noisy to take.
+        for mention in mentions:
+            kind = str(getattr(mention["entity_type"], "value", mention["entity_type"]))
+            if (kind in ("PERSON", "ORGANIZATION") and mention.get("semantic_scope") == "standalone"
+                    and mention.get("validation_status") == "valid"):
+                self._add_entity(found, mention["text"], kind, 0.70, "mention_pipeline")
+        for key, entity in list(found.items()):
+            if entity["type"] == "PERSON" and strip_degrees(entity["canonical"]) != entity["canonical"]:
+                del found[key]
+                self._add_entity(found, strip_degrees(entity["canonical"]), "PERSON",
+                                 entity["score"], entity["methods"][0])
+        return keep_names(self._apply_vocabulary(text, found), text, get_vocabulary().approved)
 
     def _apply_vocabulary(self, text: str, found: dict) -> list[dict]:
         names = {kind: [] for kind in TYPES}
         for entity in found.values():
             names.setdefault(entity["type"], []).append(entity["canonical"])
+        names = self._drop_by_context(text, names)
         allowed = get_vocabulary().apply(text, names)
         by_name = {(e["type"], e["canonical"]): e for e in found.values()}
         result = {}
@@ -249,6 +313,24 @@ class ArticleExtractionService:
             if entity["type"] != "LOCATION" or context_rules.mentions_country(
                 entity["canonical"], text, (entity.get("geo") or {}).get("aliases") or ())
         ]
+
+    @staticmethod
+    def _drop_by_context(text: str, names: dict) -> dict:
+        """A name goes only when KIE's rules say FALSE for every place it is written here."""
+        # each name is asked about in every part of the text that writes it
+        items = [{"name": n, "type": kind, "text": part}
+                 for part in _parts(text) for kind, values in names.items() for n in values
+                 if n.casefold() in part.casefold()]
+        if not items:
+            return names
+        verdicts = context_verdicts(items)
+        if not verdicts:
+            return names
+        return {
+            kind: [n for n in values
+                   if not (verdicts.get((kind, n)) and set(verdicts[(kind, n)]) == {"FALSE"})]
+            for kind, values in names.items()
+        }
 
     def _add_entity(self, found, text, entity_type, score, method, geo=None):
         normalized = self._slug(text)
@@ -359,7 +441,7 @@ class ArticleExtractionService:
         for field, value in (("title", title), ("summary", summary)):
             normalized = unicodedata.normalize("NFC", value).casefold()
             for phrase, (action, event_type) in sorted(
-                ACTION_MAP.items(), key=lambda pair: len(pair[0]), reverse=True
+                actions(ACTION_MAP).items(), key=lambda pair: len(pair[0]), reverse=True
             ):
                 needle = unicodedata.normalize("NFC", phrase).casefold()
                 match = re.search(rf"(?<!\w){re.escape(needle)}(?!\w)", normalized)

@@ -19,6 +19,7 @@ from svn_obskit.middleware.fastapi import ObservabilityMiddleware
 from pipeline.entity import context_rules
 from repositories.context_rule_repository import ContextRuleRepository
 from repositories.entity_dictionary_repository import EntityDictionaryRepository
+from repositories.script_outline_case_repository import ScriptOutlineCaseRepository
 from repositories.video_job_repository import VideoJobRepository
 from services import knowledge_bridge, otel_logs
 from services.export_service import ExportService
@@ -68,6 +69,7 @@ knowledge_bridge.connect(EntityDictionaryRepository(get_db("core")))
 context_rules.configure(ContextRuleRepository(get_db("core")).load,
                         ContextRuleRepository(get_db("core")).observe)
 story_services.clustering_feedback.ensure_indexes()
+ScriptOutlineCaseRepository(get_db("ml")).ensure_indexes()
 
 
 @asynccontextmanager

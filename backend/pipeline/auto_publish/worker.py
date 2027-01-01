@@ -47,15 +47,18 @@ from pipeline.video.youtube_metadata import (
     thumbnail_url_for,
     video_title_for,
 )
+from repositories.script_outline_case_repository import ScriptOutlineCaseRepository
 from repositories import (
     AutoPublishScheduleRepository,
     AutoPublishSlotRepository,
     ClusterPublicationRepository,
 )
 from services.facebook_publish_service import FacebookPublishService
+from services.outline_feedback_service import OutlineFeedbackService
 from services.observability import telemetry
 from services.video_workflow_tracer import run_context
 from settings import Config
+from settings.db import get_db
 
 from .selector import find_eligible_cluster
 
@@ -99,6 +102,9 @@ class AutoPublishWorker:
         self.vimo_client = pipeline.vimo_client
         self.youtube_client = pipeline.youtube_client
         self.facebook = FacebookPublishService(pipeline, self.publications)
+        self.outline_feedback = OutlineFeedbackService(
+            self.vimo_client, ScriptOutlineCaseRepository(get_db("ml"))
+        )
         self.max_concurrency = max_concurrency or Config.AUTO_PUBLISH_CONCURRENCY
 
     def run(self, *, now_vn=None) -> dict:
@@ -384,6 +390,8 @@ class AutoPublishWorker:
             if script:
                 self.jobs.record_script(cluster_id, script, video_generation_id)
             self.jobs.mark_script_ready(cluster_id, video_generation_id)
+            preview = job.get("story_plan_preview") or {}
+            self.outline_feedback.collect(cluster_id, project_id, preview.get("story_plan"))
             # Fully automatic: no human review pause -- approve immediately.
             # Idempotency-Key is deterministic (not per-call random) since
             # this may be called more than once for the same project across

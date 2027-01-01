@@ -272,3 +272,23 @@ CREATE TABLE IF NOT EXISTS fact_annotations (
     created_at    timestamptz NOT NULL DEFAULT clock_timestamp(),
     PRIMARY KEY (cluster_id, fact_id)
 );
+
+-- Context rules for names: a verdict for a name when its neighbours match. The most specific
+-- rule that matches decides; a conflicting rule at the same specificity is not applied.
+-- Rules are never deleted: a wrong rule is disabled and a more specific exception is added.
+CREATE TABLE IF NOT EXISTS entity_rules (
+    id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name          text NOT NULL,
+    type          text NOT NULL,
+    left_word     text NOT NULL DEFAULT '',
+    right_word    text NOT NULL DEFAULT '',
+    judgment      text NOT NULL CHECK (judgment IN ('TRUE', 'FALSE')),
+    canonical     text NOT NULL DEFAULT '',
+    reviewer_type text NOT NULL CHECK (reviewer_type IN ('HUMAN', 'MODEL')),
+    reviewer      text NOT NULL,
+    reason        text NOT NULL DEFAULT '',
+    status        text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'disabled')),
+    hits          integer NOT NULL DEFAULT 0,
+    created_at    timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX IF NOT EXISTS entity_rules_name ON entity_rules (name, type) WHERE status = 'active';

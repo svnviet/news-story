@@ -50,6 +50,24 @@ class ImageSource(StrictDto):
         return self
 
 
+NarrativeRole = Literal[
+    "hook", "background", "main_event", "reaction", "impact", "analysis", "outlook", "closing"
+]
+
+
+class NarrativeSection(StrictDto):
+    section_id: str
+    role: NarrativeRole
+    fact_ids: list[str] = Field(min_length=1)
+
+
+class NarrativeTemplate(StrictDto):
+    """A suggested outline: the script service may move, merge or drop sections."""
+
+    template_id: str
+    sections: list[NarrativeSection] = Field(min_length=1)
+
+
 class StoryPlan(StrictDto):
     story_plan_id: str
     story_plan_version: int
@@ -60,6 +78,7 @@ class StoryPlan(StrictDto):
     # Ordered by priority, highest first; the order is the priority.
     facts: list[StoryFact] = Field(min_length=1)
     image_sources: list[ImageSource] = Field(default_factory=list)
+    narrative_template: NarrativeTemplate | None = None
 
     @field_serializer("target_duration_seconds")
     def _duration_as_int(self, value: float) -> int:
@@ -98,6 +117,12 @@ class StoryPlan(StrictDto):
         fact_ids = [fact.fact_id for fact in self.facts]
         if len(fact_ids) != len(set(fact_ids)):
             raise ValueError("facts[].fact_id must be unique")
+        if self.narrative_template:
+            sections = self.narrative_template.sections
+            if len({s.section_id for s in sections}) != len(sections):
+                raise ValueError("narrative_template.sections[].section_id must be unique")
+            if {i for s in sections for i in s.fact_ids} - set(fact_ids):
+                raise ValueError("narrative_template cites a fact that is not in facts[]")
         return self
 
 
@@ -234,6 +259,10 @@ class VideoProjectOutput(StrictDto):
     # Optional: older/in-flight outputs (or a vimo-ai build before this was
     # added) may still omit it -- see OutputScene.
     scenes: list[OutputScene] | None = None
+    # vimo-ai started returning this on GET /output (e.g. {"interval_ms": 1200,
+    # "count": 57, ...}) without a version bump; with extra="forbid" every
+    # output read failed and auto-publish slots stuck in "generating".
+    overview: dict[str, Any] | None = None
 
 
 class VisualIntent(StrictDto):
@@ -250,7 +279,8 @@ class ScriptScene(StrictDto):
     narration: str = Field(min_length=1)
     headline: str = Field(min_length=1, max_length=60)
     subtitle: str = Field(min_length=1, max_length=100)
-    fact_ids: list[str] = Field(min_length=1)
+    # May be empty: news-story does not check a scene's grounding (owner's decision).
+    fact_ids: list[str] = Field(default_factory=list)
     # No upper bound: mirrors vimo-ai's contracts/src/video.contracts.ts,
     # which dropped max(20) -- a per-scene cap crashed dense clusters
     # outright (schema-parse failures skip vimo-ai's repair-retry path).

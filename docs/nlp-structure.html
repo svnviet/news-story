@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cấu trúc NLP hiện tại (2026-12-30)</title>
+<style>
+:root{--bg:#fff;--fg:#1b1f24;--mute:#5b6470;--line:#d5dae1;--box:#f6f8fa;--ok:#137a3f;--warn:#9a6200;--bad:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#14171b;--fg:#e8eaed;--mute:#9aa3ae;--line:#333a44;--box:#1c2127;--ok:#5fd08a;--warn:#e3b34c;--bad:#ff8a80}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:24px}h2{font-size:19px;margin-top:36px;border-bottom:1px solid var(--line);padding-bottom:4px}
+table{border-collapse:collapse;width:100%;margin:8px 0}th,td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
+th{background:var(--box)}code,pre{font-family:ui-monospace,monospace;font-size:13px}
+pre{background:var(--box);border:1px solid var(--line);border-radius:6px;padding:12px;overflow-x:auto}
+.scroll{overflow-x:auto}.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;margin:12px 0}
+.node{flex:1 1 180px;background:var(--box);border:1px solid var(--line);border-radius:8px;padding:10px}
+.node b{display:block}.node small{color:var(--mute)}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.mute{color:var(--mute)}
+</style>
+</head>
+<body><main>
+<h1>Cấu trúc NLP hiện tại</h1>
+<p class="mute">Trạng thái ngày 2026-12-30, sau khi khởi động lại story-api. Số liệu là tại thời điểm đo.</p>
+
+<h2>1. Luồng xử lý một bài</h2>
+<div class="flow">
+<div class="node"><b>① Bài báo</b>MongoDB <code>source_items</code><small><br>từ news-collection</small></div>
+<div class="node"><b>② Trích xuất v8</b>story-api<small><br>câu → tên (underthesea + luật + từ điển) → lọc nhiễu, gán vai</small></div>
+<div class="node"><b>③ Lưu</b>MongoDB <code>article_extractions</code><br>+ Postgres <code>nlp.mention</code></div>
+<div class="node"><b>④ Dùng</b>gom cluster, fact sheet, kịch bản</div>
+</div>
+<p>Có <b>ba đường trích tên riêng biệt</b>: gom cluster (tiêu đề + nội dung đầu bài), fact (từng câu fact), và bản trích bài (đường ② ở trên). Sửa một đường không tự sửa hai đường kia.</p>
+
+<h2>2. Ba dịch vụ</h2>
+<div class="scroll"><table>
+<tr><th>Dịch vụ</th><th>Làm gì</th><th>Lưu ở</th></tr>
+<tr><td>story-api :8003</td><td>trích xuất, gom cluster, fact, video</td><td>MongoDB</td></tr>
+<tr><td>KIE Engine :8010</td><td>tri thức tên, mention, câu trả lời duyệt, mẫu, sự kiện</td><td>Postgres</td></tr>
+<tr><td>Learning Engine :8020</td><td>trang duyệt: tên chưa chắc, mẫu ngữ cảnh, nhóm lỗi</td><td>qua API của KIE</td></tr>
+</table></div>
+
+<h2>3. Một mention: tên trong tên</h2>
+<pre>Cơ quan Cảnh sát điều tra Công an thành phố Đồng Nai   ORGANIZATION
+└─ Công an thành phố Đồng Nai                           ORGANIZATION  parent_id → dòng trên
+   └─ Đồng Nai                                          LOCATION      vai PART_OF_NAME</pre>
+<div class="scroll"><table>
+<tr><th>Cột</th><th>Ý nghĩa</th></tr>
+<tr><td><code>type</code></td><td>nó là gì: PERSON, ORGANIZATION, LOCATION, PROGRAM, NONE</td></tr>
+<tr><td><code>role</code></td><td>nó làm gì ở đây: SUBJECT, PART_OF_NAME, PHOTO_CREDIT</td></tr>
+<tr><td><code>parent_id</code></td><td>tên bao ngoài gần nhất; duyệt lên/xuống bằng truy vấn đệ quy</td></tr>
+<tr><td><code>uncertain</code></td><td>lý do chưa chắc; có giá trị thì vào hàng chờ duyệt</td></tr>
+<tr><td><code>left_text</code>, <code>right_text</code></td><td>từ bên cạnh, dùng để học mẫu</td></tr>
+</table></div>
+
+<h2>4. Bảng trong Postgres (schema <code>nlp</code>)</h2>
+<pre>type (loại và vai là dữ liệu)
+run (bài + phiên bản) ──1-n── mention ──parent_id──▶ mention
+answer (câu trả lời duyệt, khớp theo vị trí trong bài, không mất khi trích lại)
+pattern (mẫu học được: candidate → active → disabled)
+assertion_set ─ assertion ─ argument (sự kiện, quan hệ, fact)
+view entity_link, mention_entity ──▶ public.entities (tên đã duyệt)</pre>
+
+<h2>5. Vòng học</h2>
+<div class="flow">
+<div class="node"><b>Chưa chắc / bị sai</b></div>
+<div class="node"><b>Người hoặc LLM trả lời</b><small><br>người luôn đè model</small></div>
+<div class="node"><b>Mẫu đề xuất</b><small><br>từ bên cạnh đã quyết định</small></div>
+<div class="node"><b>Bật mẫu</b><small><br>cần ≥3 bài, ≥2 tên, không câu trả lời ngược; bật bằng tay</small></div>
+<div class="node"><b>Lần trích sau dùng mẫu</b></div>
+</div>
+<p class="warn">Câu trả lời đơn lẻ không tự làm bộ trích khá hơn; chỉ mẫu đã bật mới được áp dụng, và chỉ vào dòng mention.</p>
+
+<h2>6. Gom cluster (luật mới)</h2>
+<p>Hai bài nối nhau khi: ≥2 câu fact trùng, hoặc ≥2 tên không phổ biến, hoặc cùng một tiêu đề đăng lại. Không nối nếu khác trận, số tiền hay hành động. Vào cluster khi nối ≥30% số bài được so. Ứng viên tìm theo chuyên mục gần đây, từ trong tiêu đề, và <code>candidate_keys</code> (tên hiếm, mã băm câu).</p>
+
+<h2>7. Chất lượng đo được</h2>
+<div class="scroll"><table>
+<tr><th>Phép đo</th><th>Người</th><th>Tổ chức</th><th>Địa danh</th></tr>
+<tr><td>Bộ chuẩn 100 bài test (precision / recall)</td><td>60 / 75</td><td>63 / 46</td><td>92 / 63</td></tr>
+<tr><td>1.229 tên: tỉ lệ loại đúng (model gán, trước khi sửa bộ ngành)</td><td>76%</td><td>85%</td><td>95%</td></tr>
+</table></div>
+<p class="mute">Nhãn đều do model gán, chưa có người kiểm. Sự kiện, quan hệ, fact chưa có cách đo.</p>
+
+<h2>8. Điểm yếu cần review</h2>
+<div class="scroll"><table>
+<tr><th>Mức</th><th>Vấn đề</th></tr>
+<tr><td class="bad">Cao</td><td>Tên bị cắt cụt (“Sở Văn hóa”, “Bộ Giáo dục”), khoảng 9% số tên khác nhau</td></tr>
+<tr><td class="bad">Cao</td><td>Recall tổ chức thấp</td></tr>
+<tr><td class="bad">Cao</td><td>Gộp cluster nhầm chưa có nút hoàn tác</td></tr>
+<tr><td class="warn">Vừa</td><td>Liên kết thực thể chỉ theo (tên, loại): hai người trùng tên bị gộp</td></tr>
+<tr><td class="warn">Vừa</td><td>Mention nằm ở cả MongoDB và Postgres; đang nạp dần sang Postgres</td></tr>
+<tr><td class="warn">Vừa</td><td>Mảnh cắt cụt lồng bên trong vẫn được tính như một tên</td></tr>
+<tr><td class="warn">Vừa</td><td>Chưa có lịch gộp cluster với cluster</td></tr>
+</table></div>
+</main></body>
+</html>

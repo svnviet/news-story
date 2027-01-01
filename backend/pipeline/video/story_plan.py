@@ -6,11 +6,14 @@ It must never truncate, re-rank, or invent editorial content; the only
 rewriting is fact_condenser.py merging facts that already exist.
 """
 
+from pipeline.scripting.script_template import ScriptTemplateLoader
 from repositories.source_item_repository import mongo_id
-from settings.config import STORY_PLAN_IMAGE_CAPTIONS
+from settings.config import STORY_PLAN_IMAGE_CAPTIONS, STORY_PLAN_NARRATIVE_TEMPLATE
+from settings.exceptions import TemplateNotFound
 
 from .fact_condenser import condense_facts
 from .image_captions import build_image_entries
+from .narrative_outline import build_outline, drop_repeats
 
 # Editorial Plan section -> StoryPlan fact_type. qa_question holds a template's
 # canonical question; every other section (including a question's own answer
@@ -124,6 +127,18 @@ def _fit_headline(headline: str) -> str:
     return cut.rstrip(" ,;:-") + "…"
 
 
+def _outline_config(plan, category):
+    """The template's narrative_outline, when one should be sent for this category."""
+    if not (STORY_PLAN_NARRATIVE_TEMPLATE and plan.get("template_id")):
+        return None
+    try:
+        template = ScriptTemplateLoader().load(plan["template_id"], category)
+    except TemplateNotFound:
+        return None
+    outline = template.get("narrative_outline")
+    return outline if outline and category in outline["categories"] else None
+
+
 def build_story_plan(
     db, cluster, plan, manual_image_urls=None, metric_grouper=None
 ):
@@ -174,6 +189,10 @@ def build_story_plan(
         raise ValueError("Editorial Plan contains no selected facts")
 
     facts, _ = condense_facts(facts, metric_grouper)
+    category = cluster.get("category_id") or plan.get("category_id") or "general"
+    outline = _outline_config(plan, category)
+    if outline:
+        facts = drop_repeats(facts)
     image_sources = _build_image_sources(
         db,
         list(dict.fromkeys(s for fact in facts for s in fact["source_ids"])),
@@ -186,6 +205,10 @@ def build_story_plan(
         target_duration = duration.get("preferred_seconds")
     if target_duration is None:
         raise ValueError("Editorial Plan target duration is required")
+    if duration.get("open"):
+        # vimo-ai requires a target of at least 10s; with no template length it is only an estimate
+        # (half of the planner's figure: the compression legal-long was calibrated to).
+        target_duration = max(10, round(target_duration / 2))
     if duration.get("enforce"):
         # Fixed-length template: the word-count estimate may not leave the window.
         target_duration = min(
@@ -208,7 +231,7 @@ def build_story_plan(
         # which this Editorial Plan was generated.
         "story_plan_version": int(plan.get("fact_sheet_revision") or 1),
         "language": "vi-VN",
-        "category": cluster.get("category_id") or plan.get("category_id") or "general",
+        "category": category,
         "headline": headline,
         "target_duration_seconds": target_duration,
         "facts": [
@@ -217,6 +240,11 @@ def build_story_plan(
         ],
         "image_sources": image_sources,
     }
+
+    if outline:
+        narrative = build_outline(plan["template_id"], outline, story_plan["facts"], plan)
+        if narrative:
+            story_plan["narrative_template"] = narrative
 
     request = {"story_plan": story_plan}
     # CreateVideoProjectRequest.resolution is a sibling of story_plan, not

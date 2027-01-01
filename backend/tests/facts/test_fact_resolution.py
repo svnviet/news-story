@@ -98,7 +98,7 @@ def test_crawled_weather_cluster_filters_question_resolves_time_and_ranks_change
     )
     assert facts[0]["priority"]["score"] >= facts[-1]["priority"]["score"]
     assert sheet["timeline"]
-    assert sheet["resolution_version"] == "fact-resolution-v3"
+    assert sheet["resolution_version"] == "fact-resolution-v4"
 
 
 def test_photo_caption_is_not_a_fact_or_timeline_milestone():

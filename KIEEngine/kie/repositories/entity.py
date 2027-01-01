@@ -25,8 +25,19 @@ class EntityRepository:
         return self.db.all("SELECT name, type, canonical, status FROM entities "
                            "WHERE status IN ('approved', 'rejected')")
 
+    def common(self, seen: int) -> list[str]:
+        """Names of people and organisations seen more often than ``seen``."""
+        return [row["name"] for row in self.db.all(
+            "SELECT DISTINCT name FROM entities WHERE type IN ('PERSON', 'ORGANIZATION') AND count > %s", (seen,))]
+
     def observe(self, name: str, kind: str, seen: int, examples: list[str], source: str) -> None:
-        """Count sightings; keep the three latest contexts."""
+        """Count sightings; keep the three latest contexts. A spelling that differs only in case or
+        spacing counts toward the object already held, so the most seen names rise to the top."""
+        held = self.db.one(
+            "SELECT name FROM entities WHERE type = %s AND lower(regexp_replace(trim(name), '\\s+', ' ', 'g')) = "
+            "lower(regexp_replace(trim(%s), '\\s+', ' ', 'g')) ORDER BY count DESC LIMIT 1", (kind, name))
+        if held:
+            name = held["name"]
         self.db.execute(
             """
             INSERT INTO entities AS e (name, type, source, count, found_by, examples)

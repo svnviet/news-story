@@ -1,0 +1,55 @@
+template_id: legal-explainer-10m
+name: Pháp luật - giải mã vụ án
+format: youtube_long
+article_type: in_depth_feature
+unbounded_facts: true
+# Suggested layout sent to the script writer (long instructions below do not reach it).
+# A part with no fact is left out. `words` pick the facts that are a named party's response.
+narrative_outline:
+  categories: [phap-luat, chinh-sach]
+  sections:
+    - {role: hook, first_of: [main_event]}
+    - {role: main_event, fact_types: [main_event, key_detail]}
+    - {role: reaction, words: [phủ nhận, khẳng định, lên tiếng, bác bỏ, giải thích]}
+    - {role: background, fact_types: [timeline]}
+    - {role: analysis, fact_types: [explanation, conflict]}
+    - {role: outlook, fact_types: [unknown]}
+    - {role: closing, plan_section: closing}
+sections:
+  hook:
+    required: true
+    instruction: 'Mở thẳng bằng con số lớn nhất, không chào kênh. Chưa giải thích gì ở câu này. Theo thứ tự: Dồn
+      con số lớn ("{số lượng vật chứng} với tổng giá trị {số tiền}, kéo theo {hệ quả bằng tiền}.") → Gắn nguồn chính
+      thức ("Đó là những con số cốt lõi trong hồ sơ {cơ quan} công bố ngày {ngày}.") → Bẻ sang tên quen thuộc ("Vụ
+      việc còn gây chú ý bởi {tổ chức} liên quan từng {mối liên hệ với người nổi tiếng}.") → Đối trọng và câu hỏi
+      ngỏ ("{Người nổi tiếng} khẳng định {phủ nhận}, đặt ra vấn đề {câu hỏi trách nhiệm}."), chỉ dùng khi có
+      fact phản hồi của chính người đó.'
+  main_event:
+    required: true
+    instruction: Nêu cơ quan, ngày công bố, quyết định tố tụng và số người liên quan.
+  key_details:
+    required: true
+    instruction: Biện pháp tố tụng với từng người, kêu gọi trình báo, sau đó phản hồi của bên bị nhắc tên, giữ nguyên
+      cách nói 'khẳng định'.
+  explanation:
+    required: false
+    instruction: 'Phân tích pháp lý có tên người phân tích: suy đoán vô tội, điều luật và khung phạt, phân biệt
+      các con số dễ bị hiểu nhầm, trách nhiệm hình sự và dân sự. Không có fact phân tích thì bỏ trống,
+      không tự thêm tên người, điều luật hay khung phạt.'
+  timeline:
+    required: false
+    instruction: 'Mở bằng câu chuyển ''Để hiểu rõ bản chất vụ việc, cần nhìn từ điểm khởi phát'', rồi kể theo thời
+      gian: phát hiện, động cơ, người điều hành, cách thực hiện, đường đi dòng tiền.'
+  conflicting_information:
+    required: false
+    instruction: Đặt lời giải thích cạnh các mốc và thông tin khác; nêu rõ điểm nào cần giấy tờ để đối chiếu, không
+      suy đoán.
+  unknown:
+    required: false
+    instruction: Liệt kê những gì điều tra còn phải làm rõ.
+  closing:
+    required: false
+    instruction: 'Rút ra hai bài học song song: một cho quản lý, một cho cá nhân. Không xin đăng ký kênh.'
+resolution:
+  width: 1920
+  height: 1080

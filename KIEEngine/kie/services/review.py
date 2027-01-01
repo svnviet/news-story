@@ -63,6 +63,34 @@ class ReviewService:
         self.evaluation.judge(claim, judgment, reviewer_type, reviewer)
         return {"kind": kind, "text": row["text"], "status": status}
 
+    def entities(self, status: str = "", entity_type: str = "", query: str = "", limit: int = 50,
+                 offset: int = 0) -> list[dict]:
+        """Read entities for a reviewer, most seen first. Empty filters match everything."""
+        if status and status not in STATUS.values() or entity_type and entity_type not in TYPES:
+            raise ValueError("unknown status or entity type")
+        return self.db.all(
+            "SELECT name, type, status, canonical, source, count, examples FROM entities "
+            "WHERE (%s = '' OR status = %s) AND (%s = '' OR type = %s) "
+            "AND position(lower(%s) in lower(name)) > 0 "
+            "ORDER BY count DESC, name, type LIMIT %s OFFSET %s",
+            (status, status, entity_type, entity_type, query, max(1, min(limit, 200)), max(0, offset)))
+
+    def entity(self, name: str, entity_type: str) -> dict | None:
+        """One entity with every judgment made on it, oldest first. ``None`` when it is unknown."""
+        if entity_type not in TYPES:
+            raise ValueError("unknown entity type")
+        row = self.db.one(
+            "SELECT name, type, status, canonical, source, count, examples FROM entities "
+            "WHERE name = %s AND type = %s", (name, entity_type))
+        if row is None:
+            return None
+        row["judgments"] = self.db.all(
+            "SELECT j.judgment, j.reviewer_type, j.reviewer_id, j.reason, j.created_at "
+            "FROM knowledge_judgments j JOIN knowledge_claims k ON k.id = j.claim_id "
+            "WHERE k.subject_type = 'entity' AND k.subject_id = %s AND k.predicate = 'IS_VALID' "
+            "ORDER BY j.created_at", (f"{entity_type}:{name}",))
+        return row
+
     def _settled(self, kind, key, entity_type, claim_id) -> bool:
         if kind == "entity" and self.db.one(
                 "SELECT 1 AS x FROM entities WHERE name = %s AND type = %s AND source IN ('human', 'reference_list')",

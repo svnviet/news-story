@@ -1,5 +1,7 @@
 """Label, compare, and hand the result back to NLP processing."""
 
+from .patterns import candidates
+
 
 class LearningService:
     def __init__(self, kie, store):
@@ -23,6 +25,41 @@ class LearningService:
                               "canonical": canonical, "judgment": judgment, "reviewer": reviewer,
                               "reviewer_type": reviewer_type})
         return result
+
+    def mention_queue(self, reviewer_type="HUMAN", limit=50):
+        return self.kie.mention_queue(reviewer_type, limit)
+
+    def answer_mention(self, mention_id, text, entity_type, role, reviewer, reviewer_type):
+        """``entity_type`` None: cannot tell. NONE: not a name by itself. KIE takes the answer first;
+        only an applied one is kept in the history."""
+        result = self.kie.answer_mention(mention_id, {"type": entity_type, "role": role, "reviewer": reviewer,
+                                                      "reviewer_type": reviewer_type})
+        if result["applied"]:
+            self.store.add_label({"kind": "mention", "item_key": str(mention_id), "text": text,
+                                  "type": entity_type or "", "canonical": "",
+                                  "judgment": (role or "") if entity_type else "UNCERTAIN",
+                                  "reviewer": reviewer, "reviewer_type": reviewer_type})
+        return result
+
+    def learn_patterns(self) -> list[dict]:
+        """Propose what all the answers so far have in common; every one starts as a candidate."""
+        found = candidates(self.kie.mention_answers())
+        return self.kie.propose_patterns(found) if found else []
+
+    def error_cases(self, limit=100):
+        """Answers that differ from what was predicted, grouped; KIE says which are still wrong."""
+        return self.kie.error_cases(limit, 3)
+
+    def regression_set(self):
+        """Every judged answer with what the latest run predicts for it."""
+        return self.kie.mention_regression()
+
+    def patterns(self, status=""):
+        return self.kie.patterns(status)
+
+    def set_pattern_status(self, pattern_id, status, reviewer, reviewer_type="HUMAN"):
+        return self.kie.set_pattern_status(pattern_id, {"status": status, "reviewer": reviewer,
+                                                        "reviewer_type": reviewer_type})
 
     @staticmethod
     def summary(report: dict) -> dict:

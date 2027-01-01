@@ -4,19 +4,27 @@
 """
 
 import secrets
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from psycopg import DataError, IntegrityError
 from psycopg.errors import RaiseException
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from ..config import Settings, load_settings
 from ..database import Database
 from ..engine import Engine, build_engine
 from ..pipeline.build import grade
+from ..services.entity_rules import EntityRules
 from ..telemetry import instrument
 from ..services.semantic import SemanticUnavailable
+from ..repositories.assertion import AssertionRepository
+from ..repositories.link import LinkRepository
+from ..repositories.mention import MentionRepository
+from ..repositories.word import WordRepository
+from ..services.error_cases import ErrorCases
+from ..services.mention_patterns import MentionPatterns, Unproven
 
 
 class TermIn(BaseModel):
@@ -54,6 +62,15 @@ class MoveIn(BaseModel):
     parent_id: str | None = None
 
 
+class EntityLabelIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    type: str
+    judgment: str
+    reviewer: str = Field(min_length=1, max_length=100)
+    canonical: str = Field("", max_length=200)
+    reviewer_type: str = "HUMAN"
+
+
 class LabelIn(BaseModel):
     kind: str
     key: str = Field(max_length=200)
@@ -75,6 +92,134 @@ class FactIn(BaseModel):
 class ObservationsIn(BaseModel):
     source: str = Field(max_length=60)
     records: list[dict] = Field(max_length=2000)
+
+
+Code = Annotated[str, Field(pattern=r"^[A-Z][A-Z_]{0,39}$")]
+Reviewer = Literal["HUMAN", "MODEL"]
+
+
+class MentionIn(BaseModel):
+    field: str = Field(max_length=20)
+    sentence: int
+    start: int
+    end: int
+    text: str = Field(min_length=1, max_length=300)
+    type: Code | None = None
+    role: Code | None = None
+    parent: int | None = Field(None, ge=0)
+    uncertain: str | None = Field(None, max_length=40)
+    left: str = Field("", max_length=80)
+    right: str = Field("", max_length=80)
+
+
+class MentionsIn(BaseModel):
+    document: str = Field(min_length=1, max_length=100)
+    pipeline_version: str = Field(min_length=1, max_length=60)
+    mentions: list[MentionIn] = Field(max_length=2000)
+
+    @model_validator(mode="after")
+    def children_are_inside_their_parents(self):
+        for index, child in enumerate(self.mentions):
+            if child.parent is None:
+                continue
+            if child.parent >= index:
+                raise ValueError("a parent must come before its child")
+            parent = self.mentions[child.parent]
+            if (parent.field, parent.sentence) != (child.field, child.sentence) \
+                    or not (parent.start <= child.start and child.end <= parent.end) \
+                    or parent.end - parent.start <= child.end - child.start:
+                raise ValueError("a child must be written inside its parent")
+        return self
+
+
+class PointerIn(BaseModel):
+    field: str = Field(max_length=20)
+    sentence: int
+    start: int
+    end: int
+    text: str = Field(min_length=1, max_length=300)
+
+
+class EntityRefIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    type: Code
+
+
+class ArgumentIn(BaseModel):
+    role: Code
+    mention: PointerIn | None = None
+    entity: EntityRefIn | None = None
+    value: str | None = Field(None, min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def points_to_one_thing(self):
+        if sum(x is not None for x in (self.mention, self.entity, self.value)) != 1:
+            raise ValueError("an argument is exactly one of mention, entity or value")
+        return self
+
+
+class AssertionIn(BaseModel):
+    kind: Literal["EVENT", "RELATION", "FACT"]
+    type: Code
+    arguments: list[ArgumentIn] = Field(min_length=1, max_length=20)
+
+
+class AssertionsIn(BaseModel):
+    document: str = Field(min_length=1, max_length=100)
+    pipeline_version: str = Field(min_length=1, max_length=60)
+    assertions: list[AssertionIn] = Field(max_length=500)
+
+
+class MentionReviewIn(BaseModel):
+    type: Code | None = None
+    role: Code | None = None
+    reviewer_type: Reviewer
+    reviewer: str = Field(min_length=1, max_length=100)
+
+
+class PatternIn(BaseModel):
+    left: str | None = Field(None, max_length=80)
+    right: str | None = Field(None, max_length=80)
+    parent_head: str | None = Field(None, max_length=80)
+    inner_type: Code | Literal[""] | None = None
+    type: Code
+    role: Code | None = None
+    proposed_by: str = Field(min_length=1, max_length=100)
+
+
+class PatternStatusIn(BaseModel):
+    status: Literal["candidate", "active", "disabled"]
+    reviewer_type: Reviewer
+    reviewer: str = Field(min_length=1, max_length=100)
+
+
+class WordIn(BaseModel):
+    kind: Literal["ACTION", "NOT_ACTION", "NEGATION", "PASSIVE", "PASSIVE_AGENT", "HONORIFIC"]
+    word: str = Field(min_length=1, max_length=60)
+    value: str = Field("", max_length=100)
+    added_by: str = Field(min_length=1, max_length=100)
+
+
+class RuleIn(BaseModel):
+    name: str = Field(max_length=120)
+    type: str
+    judgment: str
+    reviewer: str = Field(min_length=1, max_length=100)
+    reviewer_type: str = "HUMAN"
+    left: str = Field("", max_length=40)
+    right: str = Field("", max_length=40)
+    canonical: str = Field("", max_length=200)
+    reason: str = Field("", max_length=300)
+
+
+class DecideIn(BaseModel):
+    name: str = Field(max_length=120)
+    type: str
+    text: str = Field(max_length=5000)
+
+
+class BatchIn(BaseModel):
+    items: list[DecideIn] = Field(max_length=200)
 
 
 class JudgmentIn(BaseModel):
@@ -114,8 +259,10 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
         db.migrate()
         engine = build_engine(db, settings.embedding_model)
 
-    def authorised(x_kie_key: str = Header("")):
-        if not secrets.compare_digest(x_kie_key.encode(), settings.api_key.encode()):
+    def authorised(x_api_key: str = Header(""), x_kie_key: str = Header("")):
+        # X-KIE-Key is still accepted so clients not yet redeployed keep working.
+        supplied = x_api_key or x_kie_key
+        if not secrets.compare_digest(supplied.encode(), settings.api_key.encode()):
             raise HTTPException(401, "invalid key")
 
     app = FastAPI(title="Knowledge Intelligence Engine")
@@ -203,6 +350,10 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     def reviewed():
         return engine.entity.reviewed()
 
+    @app.get("/v1/entities/common", dependencies=guard)
+    def common_names(seen: int = 100):
+        return engine.entity.common_names(seen)
+
     @app.post("/v1/entities/observations", dependencies=guard)
     def observations(body: ObservationsIn):
         return {"stored": engine.entity.observe(body.records, body.source)}
@@ -242,6 +393,24 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
         return engine.review.label(body.kind, body.key, body.judgment, body.reviewer, body.type, body.canonical,
                                    body.reviewer_type)
 
+    @app.get("/v1/entities", dependencies=guard)
+    def list_entities(status: str = "", type: str = "", q: str = "", limit: int = 50, offset: int = 0):
+        """Read entities, filtered by status (candidate, approved, rejected), type and a part of the name."""
+        return engine.review.entities(status, type, q, limit, offset)
+
+    @app.get("/v1/entities/lookup", dependencies=guard)
+    def read_entity(name: str, type: str):
+        """One entity with every judgment made on it."""
+        return found(engine.review.entity(name, type))
+
+    @app.post("/v1/entities/label", dependencies=guard)
+    def label_entity(body: EntityLabelIn):
+        """Gives an entity a verdict (TRUE, FALSE or UNCERTAIN) and returns it with its judgments.
+        Same rules as /v1/review/label: a model cannot overrule a person or the reference list."""
+        engine.review.label("entity", body.name, body.judgment, body.reviewer, body.type, body.canonical,
+                            body.reviewer_type)
+        return found(engine.review.entity(body.name, body.type))
+
     @app.get("/v1/review/facts", dependencies=guard)
     def facts(limit: int = 20, unnamed: bool = True):
         return engine.review.facts(limit, unnamed)
@@ -254,6 +423,107 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     @app.post("/v1/evaluation/story-api", dependencies=guard)
     def grade_story_api():
         return grade(engine.db)
+
+    @app.post("/v1/entity-rules", dependencies=guard)
+    def add_rule(body: RuleIn):
+        """A more specific rule is added as an exception; an earlier rule is never removed."""
+        rule_id = EntityRules(engine.db).add(body.name, body.type, body.judgment, body.reviewer, body.reviewer_type,
+                                             body.left, body.right, body.canonical, body.reason)
+        return {"id": rule_id}
+
+    @app.post("/v1/entity-rules/decide", dependencies=guard)
+    def decide_rule(body: DecideIn):
+        return EntityRules(engine.db).decide(body.name, body.type, body.text)
+
+    @app.post("/v1/entity-rules/batch", dependencies=guard)
+    def decide_batch(body: BatchIn):
+        """One call per article. Names without rules get no verdict and nothing is counted against them."""
+        rules = EntityRules(engine.db)
+        return [{"name": i.name, "type": i.type, "verdicts": rules.decide(i.name, i.type, i.text)}
+                for i in body.items]
+
+    @app.get("/v1/entity-rules", dependencies=guard)
+    def list_rules(name: str, type: str):
+        return engine.db.all("SELECT id, left_word, right_word, judgment, canonical, reviewer_type, reviewer, "
+                             "status, hits FROM entity_rules WHERE name = %s AND type = %s ORDER BY id",
+                             (name, type))
+
+    @app.post("/v1/mentions", dependencies=guard)
+    def save_mentions(body: MentionsIn):
+        rows = [m.model_dump() for m in body.mentions]
+        return {"stored": MentionRepository(engine.db).save(body.document, body.pipeline_version, rows)}
+
+    @app.get("/v1/mentions", dependencies=guard)
+    def find_mentions(text: str | None = None, role: str | None = None, document: str | None = None,
+                      start: int | None = None, inside: str | None = None, limit: int = 100):
+        return MentionRepository(engine.db).find(text=text, role=role, document=document, start=start,
+                                                 inside=inside, limit=max(1, min(limit, 500)))
+
+    @app.get("/v1/mentions/queue", dependencies=guard)
+    def mention_queue(reviewer_type: Reviewer = "MODEL", limit: int = 50):
+        return MentionRepository(engine.db).queue(reviewer_type, max(1, min(limit, 200)))
+
+    @app.post("/v1/mentions/{mention_id}/review", dependencies=guard)
+    def review_mention(mention_id: int, body: MentionReviewIn):
+        applied = found(MentionRepository(engine.db).answer(
+            mention_id, body.type, body.role, body.reviewer_type, body.reviewer))
+        return {"id": mention_id, "applied": applied}
+
+    @app.get("/v1/mentions/answers", dependencies=guard)
+    def mention_answers(limit: int = 1000, offset: int = 0):
+        return MentionRepository(engine.db).answers(max(1, min(limit, 5000)), max(0, offset))
+
+    @app.get("/v1/words", dependencies=guard)
+    def list_words():
+        return WordRepository(engine.db).active()
+
+    @app.post("/v1/words", dependencies=guard)
+    def add_words(body: Annotated[list[WordIn], Field(max_length=1000)]):
+        return {"added": WordRepository(engine.db).add([w.model_dump() for w in body])}
+
+    @app.get("/v1/mention-patterns", dependencies=guard)
+    def list_patterns(status: str | None = None):
+        return MentionPatterns(engine.db).find(status)
+
+    @app.post("/v1/mention-patterns", dependencies=guard)
+    def propose_patterns(body: Annotated[list[PatternIn], Field(max_length=500)]):
+        return MentionPatterns(engine.db).propose([p.model_dump() for p in body])
+
+    @app.post("/v1/mention-patterns/{pattern_id}/status", dependencies=guard)
+    def set_pattern_status(pattern_id: int, body: PatternStatusIn):
+        try:
+            changed = found(MentionPatterns(engine.db).set_status(
+                pattern_id, body.status, body.reviewer_type, body.reviewer))
+        except Unproven as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return {"id": pattern_id, "changed": changed}
+
+    @app.get("/v1/entity-documents", dependencies=guard)
+    def entity_documents(name: str, type: str, role: str | None = None, limit: int = 100, offset: int = 0):
+        return LinkRepository(engine.db).documents(name, type, role, max(1, min(limit, 1000)), max(0, offset))
+
+    @app.get("/v1/error-cases", dependencies=guard)
+    def error_cases(limit: int = 100, examples: int = 3):
+        return ErrorCases(engine.db).groups(max(1, min(limit, 500)), max(0, min(examples, 20)))
+
+    @app.get("/v1/mentions/regression", dependencies=guard)
+    def regression_set(limit: int = 1000, offset: int = 0):
+        return ErrorCases(engine.db).regression(max(1, min(limit, 5000)), max(0, offset))
+
+    @app.post("/v1/assertions", dependencies=guard)
+    def save_assertions(body: AssertionsIn):
+        rows = [a.model_dump() for a in body.assertions]
+        return {"stored": AssertionRepository(engine.db).save(body.document, body.pipeline_version, rows)}
+
+    @app.get("/v1/assertions", dependencies=guard)
+    def find_assertions(name: str | None = None, type: str | None = None, kind: str | None = None,
+                        assertion_type: str | None = None, document: str | None = None,
+                        limit: int = 100, offset: int = 0):
+        if (name is None) != (type is None):
+            raise ValueError("name and type go together")
+        return AssertionRepository(engine.db).find(
+            entity=None if name is None else (name, type), kind=kind, assertion_type=assertion_type,
+            document=document, limit=max(1, min(limit, 500)), offset=max(0, offset))
 
     @app.post("/v1/retrieve", dependencies=guard)
     def retrieve(body: TextIn):

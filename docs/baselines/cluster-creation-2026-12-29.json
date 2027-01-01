@@ -1,0 +1,90 @@
+{
+ "start": "2026-12-17T00:00:00",
+ "end": "2026-12-18T12:00:00",
+ "articles": 7423,
+ "case_articles": 20,
+ "variants": {
+  "before": {
+   "clusters": 5521,
+   "singletons": 4415,
+   "largest": [
+    22,
+    17,
+    15,
+    14,
+    13
+   ],
+   "case_clusters": 5,
+   "case_largest_fragment": 11,
+   "case_sizes": [
+    11,
+    4,
+    2,
+    2,
+    1
+   ],
+   "outsiders_in_case_clusters": 1
+  },
+  "accent_fix": {
+   "clusters": 5503,
+   "singletons": 4388,
+   "largest": [
+    22,
+    17,
+    15,
+    14,
+    13
+   ],
+   "case_clusters": 5,
+   "case_largest_fragment": 11,
+   "case_sizes": [
+    11,
+    4,
+    2,
+    2,
+    1
+   ],
+   "outsiders_in_case_clusters": 1
+  },
+  "accent_fix+cross_category_by_content": {
+   "clusters": 5317,
+   "singletons": 4182,
+   "largest": [
+    25,
+    19,
+    17,
+    14,
+    13
+   ],
+   "case_clusters": 4,
+   "case_largest_fragment": 11,
+   "case_sizes": [
+    11,
+    4,
+    4,
+    1
+   ],
+   "outsiders_in_case_clusters": 1
+  },
+  "accent_fix+cross_category+no_size_ramp_by_content": {
+   "clusters": 5306,
+   "singletons": 4176,
+   "largest": [
+    30,
+    20,
+    19,
+    17,
+    17
+   ],
+   "case_clusters": 4,
+   "case_largest_fragment": 11,
+   "case_sizes": [
+    11,
+    4,
+    4,
+    1
+   ],
+   "outsiders_in_case_clusters": 1
+  }
+ }
+}

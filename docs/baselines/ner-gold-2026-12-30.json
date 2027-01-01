@@ -1,0 +1,2373 @@
+{
+"version": 1,
+"labelled_by": "MODEL (claude), not human-checked",
+"date": "2026-12-30",
+"articles": {
+"6b13ea6c5ae50c052a722ae2": {
+"LOCATION": [
+"Bản Thương",
+"Giang Tô",
+"Hoàng Hà",
+"Nam Kinh",
+"Quắc",
+"Tam Môn Hiệp",
+"Thái Bình Môn",
+"Trung Quốc"
+]
+},
+"6b154dfb5ae50c052afa8344": {
+"LOCATION": [
+"Hà Nội"
+],
+"ORGANIZATION": [
+"Bộ Khoa học và Công nghệ",
+"Khoa học và Công nghệ",
+"NAFOSTED",
+"Quỹ Phát triển khoa học và công nghệ Quốc gia"
+],
+"PERSON": [
+"Lê Xuân Định"
+]
+},
+"6b23a31c24c40f59c3306ec6": {
+"ORGANIZATION": [
+"HOSE",
+"Ngân hàng TMCP Đông Nam Á",
+"SeABank",
+"Tạp chí Kinh tế Việt Nam",
+"VnEconomy"
+]
+},
+"6b2b4cd724c40f59c38b2340": {
+"ORGANIZATION": [
+"Bộ GDĐT"
+]
+},
+"6b1b34a95ae50c052ab0f470": {
+"LOCATION": [
+"Trung Quốc"
+],
+"ORGANIZATION": [
+"Bộ Công nghiệp và Công nghệ Thông tin Trung Quốc",
+"MIIT"
+]
+},
+"6b2b700424c40f59c39b2102": {
+"ORGANIZATION": [
+"Dân trí",
+"Trường Mầm non Cổ Lũng",
+"UBND xã Cổ Lũng"
+],
+"LOCATION": [
+"Cao Sơn",
+"Son - Bá - Mười",
+"Thanh Hóa"
+],
+"CREDIT": [
+"Hồng Quân"
+]
+},
+"6b2dd4116255a1b0b8d63725": {
+"ORGANIZATION": [
+"UBND xã Quang Đồng"
+]
+},
+"6b23cd5824c40f59c3449a81": {
+"PERSON": [
+"Nguyễn Phương Thảo"
+],
+"ORGANIZATION": [
+"Pensilia"
+],
+"LOCATION": [
+"TP.HCM"
+]
+},
+"6b150e675ae50c052ae94c41": {
+"ORGANIZATION": [
+"Bệnh viện 09"
+],
+"LOCATION": [
+"Hà Nội"
+],
+"PERSON": [
+"Lê Thị Hoa"
+]
+},
+"6b10cb125ae50c052a37449d": {
+"PERSON": [
+"Benjamin Netanyahu",
+"Bennett",
+"Eisenkot",
+"Gadi Eisenkot",
+"Naftali Bennett"
+],
+"LOCATION": [
+"Israel",
+"Ả Rập"
+],
+"ORGANIZATION": [
+"B'Yachad",
+"Reuters"
+]
+},
+"6b2e448d6255a1b0b805209c": {
+"PERSON": [
+"Djokovic",
+"Draper",
+"Elena Rybakina",
+"Jack Draper",
+"Jannik Sinner"
+],
+"LOCATION": [
+"Anh",
+"Australia",
+"Melbourne",
+"Việt Nam"
+],
+"ORGANIZATION": [
+"ATP"
+]
+},
+"6b28cd0524c40f59c3cc51c7": {
+"LOCATION": [
+"Quảng Ngãi",
+"Trà Giang",
+"Việt Nam"
+],
+"ORGANIZATION": [
+"Ban Chấp hành Tổng Liên đoàn Lao động Việt Nam",
+"Công ty TNHH MH Textile (Việt Nam)",
+"Khu công nghiệp VSIP Quảng Ngãi",
+"Tổng Liên đoàn Lao động Việt Nam"
+],
+"PERSON": [
+"Hận",
+"Nguyễn Duy Hận",
+"Thái Thu Xương"
+]
+},
+"6b2502a724c40f59c3cc7ac7": {
+"LOCATION": [
+"Cổ Lũng",
+"Hang Nước",
+"Kịt",
+"Phú Thọ",
+"Pù Luông",
+"Thanh Hóa"
+],
+"CREDIT": [
+"CÔNG AN XÃ CỔ LŨNG"
+],
+"ORGANIZATION": [
+"Ban Quản lý Khu Bảo tồn thiên nhiên Pù Luông",
+"Công an xã Cổ Lũng"
+]
+},
+"6b1134ca5ae50c052a91f876": {
+"PERSON": [
+"Jorginho",
+"Mudryk"
+],
+"ORGANIZATION": [
+"CONMEBOL",
+"Flamengo",
+"Liên đoàn Bóng đá Nam Mỹ",
+"Reuters"
+],
+"LOCATION": [
+"Brazil",
+"Mexico",
+"Paraguay"
+]
+},
+"6b0ec2c95ae50c052ac4171e": {
+"CREDIT": [
+"YOU VS."
+],
+"ORGANIZATION": [
+"IFLScience",
+"YouTube"
+]
+},
+"6b0fea1e5ae50c052a9d4ecb": {
+"ORGANIZATION": [
+"Bộ Y tế",
+"Cục Phòng bệnh"
+],
+"LOCATION": [
+"Hà Nội",
+"Việt Nam"
+]
+},
+"6b2289ea24c40f59c3dbd020": {
+"ORGANIZATION": [
+"Bộ GD-ĐT"
+]
+},
+"6b211c8c24c40f59c360124d": {
+"ORGANIZATION": [
+"Honda"
+]
+},
+"6b0e04f15ae50c052a24c807": {
+"LOCATION": [
+"miền Trung"
+]
+},
+"6b1964f15ae50c052a37ae04": {
+"LOCATION": [
+"Hà Tĩnh",
+"Lộc Hà",
+"Lộc Nguyên",
+"Nam Thượng",
+"Thạch Hà"
+],
+"ORGANIZATION": [
+"VOV.VN"
+],
+"PERSON": [
+"Đặng Văn Hùng"
+],
+"CREDIT": [
+"Công an Hà Tĩnh"
+]
+},
+"6b27277924c40f59c358a8dc": {
+"LOCATION": [
+"Nhật Bản"
+]
+},
+"6b0fa3d45ae50c052a60cc76": {
+"PERSON": [
+"Bruce Horovitz"
+],
+"LOCATION": [
+"California",
+"Cleveland",
+"Colorado",
+"Mỹ",
+"Ohio",
+"Washington, D.C"
+]
+},
+"6b176a3b5ae50c052a84bd4b": {
+"PERSON": [
+"Donald Trump",
+"Jacky",
+"Jiming Wu",
+"Liang Jie Cai",
+"Lương Kiệt Tài",
+"Trump",
+"Zohran Mamdani"
+],
+"LOCATION": [
+"Mỹ",
+"New York",
+"Trung Quốc"
+],
+"ORGANIZATION": [
+"The Hill"
+]
+},
+"6b1eb1db24c40f59c3b06f31": {
+"PERSON": [
+"Hoàng Hên",
+"Kewell",
+"Đỗ Hoàng Hên"
+],
+"ORGANIZATION": [
+"Hà Nội FC",
+"Thể Công Viettel"
+]
+},
+"6b22913f24c40f59c3df6610": {
+"LOCATION": [
+"Bắc Ninh",
+"Hải Phòng",
+"Khu du lịch Đại Nam",
+"Phú An",
+"TP HCM",
+"Tuyên Quang"
+]
+},
+"6b0e8a955ae50c052a92643d": {
+"LOCATION": [
+"Kim Phúc - Kim Chi",
+"Nghệ An",
+"Vinh Phú",
+"Đà Lạt",
+"Đà Nẵng"
+]
+},
+"6b2c58646255a1b0b85c1f37": {
+"LOCATION": [
+"Bắc Bộ",
+"Cao nguyên Trung Bộ",
+"Miền Bắc",
+"Nam Bộ",
+"Trung Bộ",
+"miền Bắc",
+"miền Nam",
+"miền Trung"
+]
+},
+"6b287fb124c40f59c3abd3e6": {
+"LOCATION": [
+"Hà Nội"
+]
+},
+"6b116d1c5ae50c052ac26c7f": {
+"PERSON": [
+"Bảo Quốc"
+]
+},
+"6b2da9836255a1b0b8c905b3": {
+"ORGANIZATION": [
+"Bộ GD-ĐT"
+]
+},
+"6b23f0d724c40f59c3553aad": {
+"CREDIT": [
+"VHO"
+],
+"LOCATION": [
+"Thủ đô"
+]
+},
+"6b28719924c40f59c3a7bb68": {
+"PERSON": [
+"Chris Evans",
+"Robert Downey Jr."
+],
+"ORGANIZATION": [
+"E!",
+"Marvel",
+"Variety"
+]
+},
+"6b1fbcbc24c40f59c3f7b225": {
+"ORGANIZATION": [
+"Công an xã Vân Sơn"
+],
+"LOCATION": [
+"Bắc Ninh"
+]
+},
+"6b125c205ae50c052a668feb": {
+"LOCATION": [
+"Thiên Tân"
+]
+},
+"6b239c7624c40f59c32dce65": {},
+"6b137c2a5ae50c052a32aa04": {
+"LOCATION": [
+"Hà Nội",
+"Hồng Hà",
+"sông Hồng"
+],
+"ORGANIZATION": [
+"HĐND phường Hồng Hà",
+"UBND TP Hà Nội",
+"UBND phường Hồng Hà"
+],
+"PERSON": [
+"Lê Hồng Thắng"
+]
+},
+"6b25734824c40f59c3efde96": {
+"PERSON": [
+"Erling Haaland",
+"Haaland"
+],
+"ORGANIZATION": [
+"Man City",
+"Man Utd",
+"YouTube"
+],
+"LOCATION": [
+"Manchester",
+"Na Uy",
+"Trafford Centre"
+]
+},
+"6b224a9a24c40f59c3bd58f9": {
+"PERSON": [
+"Phạm Thị Thanh Trà"
+],
+"ORGANIZATION": [
+"Bộ Nội vụ",
+"Đảng"
+]
+},
+"6b2502a724c40f59c3cc7ae3": {
+"ORGANIZATION": [
+"Bộ Quốc phòng"
+],
+"CREDIT": [
+"NAM TRẦN"
+]
+},
+"6b2b1bf924c40f59c376e1bf": {},
+"6b166d1f5ae50c052a419b86": {
+"PERSON": [
+"Jens Ducrée"
+],
+"ORGANIZATION": [
+"Đại học Dublin"
+],
+"LOCATION": [
+"Ireland"
+]
+},
+"6b25c78824c40f59c3f7d4a4": {
+"PERSON": [
+"Việt Hương",
+"Ưng Hoàng Phúc"
+],
+"ORGANIZATION": [
+"Dân trí",
+"YouTube"
+],
+"LOCATION": [
+"Việt"
+]
+},
+"6b220b5324c40f59c3a08d14": {
+"ORGANIZATION": [
+"Bộ GD&ĐT",
+"Bộ Giáo dục và Đào tạo",
+"Dân trí",
+"GD&ĐT"
+],
+"PERSON": [
+"Lê Quân"
+]
+},
+"6b17cd155ae50c052aaf3400": {
+"ORGANIZATION": [
+"Honda",
+"Tập đoàn Honda",
+"VOV.VN"
+],
+"PERSON": [
+"Mahito Shikama"
+]
+},
+"6b2967b824c40f59c304ff18": {
+"LOCATION": [
+"Hà Nội",
+"Hạnh Phúc",
+"Lào Cai",
+"Trạm Tấu",
+"Tà Chì Nhù",
+"Yên Bái"
+],
+"PERSON": [
+"Lâm",
+"Nguyễn Thị Thủy",
+"Quyền Đình Lâm",
+"Thủy"
+],
+"ORGANIZATION": [
+"Đại học Sư phạm Thể dục Thể thao Hà Nội"
+]
+},
+"6b20ba2724c40f59c3350121": {
+"ORGANIZATION": [
+"Công an tỉnh Cà Mau"
+],
+"LOCATION": [
+"Cà Mau",
+"Tỉnh Cà Mau"
+],
+"PERSON": [
+"Hồ Việt Triều"
+]
+},
+"6b1523c15ae50c052aef5346": {
+"ORGANIZATION": [
+"CCTV Life",
+"Cơ quan Nghiên cứu Ung thư Quốc tế",
+"IARC",
+"Tổ chức Y tế Thế giới",
+"WHO"
+]
+},
+"6b31d642f292007584526210": {
+"ORGANIZATION": [
+"Hòa Phát",
+"VnExpress"
+],
+"LOCATION": [
+"TP.HCM",
+"Việt",
+"Việt Nam"
+]
+},
+"6b17633a5ae50c052a824235": {
+"LOCATION": [
+"Anh",
+"London",
+"Mátxcơva",
+"Mỹ",
+"Nga",
+"Ukraina"
+],
+"PERSON": [
+"Volodymyr Zelensky",
+"William",
+"Zelensky"
+],
+"ORGANIZATION": [
+"AFP",
+"Nền tảng Crimea"
+]
+},
+"6b10f5485ae50c052a5b5a47": {
+"LOCATION": [
+"Hội An",
+"Đà Nẵng"
+]
+},
+"6b33d111f292007584be1fad": {
+"ORGANIZATION": [
+"Báo Nhân Dân",
+"Công ty Cổ phần Xây dựng Coteccons",
+"VTV.vn"
+],
+"LOCATION": [
+"Hà Nội"
+]
+},
+"6b0fff335ae50c052aafc8bc": {
+"LOCATION": [
+"Khánh Hòa",
+"Nha Trang"
+],
+"ORGANIZATION": [
+"Grab",
+"UBND tỉnh Khánh Hòa"
+],
+"CREDIT": [
+"PHAN SÔNG NGÂN"
+]
+},
+"6b2e9fe06255a1b0b821c6d8": {
+"LOCATION": [
+"Thái Lan",
+"Việt Nam"
+],
+"PERSON": [
+"Thananan Boonwanna"
+],
+"ORGANIZATION": [
+"Đại học Khon Kaen"
+]
+},
+"6b1bc18e5ae50c052ae6182e": {
+"ORGANIZATION": [
+"Airbus",
+"Airbus Helicopters",
+"Tập đoàn Công nghiệp-Viễn thông Quân đội-Viettel",
+"Tổng công ty Sản xuất thiết bị Viettel",
+"VMC",
+"Viettel"
+],
+"LOCATION": [
+"Việt Nam"
+]
+},
+"6b13913c5ae50c052a433479": {
+"LOCATION": [
+"Trung Quốc"
+],
+"CREDIT": [
+"Mirror Media"
+],
+"ORGANIZATION": [
+"Mirror Media",
+"Tổng cục Phát thanh và Truyền hình quốc gia Trung Quốc"
+]
+},
+"6b3134dbf29200758430fd56": {
+"CREDIT": [
+"VHO"
+],
+"ORGANIZATION": [
+"ĐHQGHN",
+"Đại học Quốc gia Hà Nội"
+]
+},
+"6b2f95fdf292007584d766da": {
+"LOCATION": [
+"Cần Thơ"
+],
+"PERSON": [
+"Quách Thị Thanh Bình"
+],
+"ORGANIZATION": [
+"Cục Thủy sản và Kiểm ngư",
+"Sở Nông nghiệp và Môi trường thành phố Cần Thơ"
+]
+},
+"6b17efdd5ae50c052abf1443": {
+"LOCATION": [
+"Thái Nguyên"
+],
+"ORGANIZATION": [
+"LĐLĐ tỉnh Thái Nguyên"
+]
+},
+"6b17784d5ae50c052a8ac7f5": {
+"ORGANIZATION": [
+"Công an phường Hòa Bình",
+"Công an tỉnh Phú Thọ",
+"Công ty cổ phần quốc tế Nam Kỳ Sơn",
+"Dân trí",
+"Phòng khám đa khoa HB Medica",
+"Phòng khám đa khoa HB Medical",
+"Sở Y tế tỉnh Phú Thọ"
+],
+"PERSON": [
+"Nguyễn Bá Lợi"
+],
+"LOCATION": [
+"Hà Nội",
+"Hòa Bình",
+"Phú Thọ"
+],
+"CREDIT": [
+"Công an Phú Thọ"
+]
+},
+"6b2c580d6255a1b0b85c161f": {
+"ORGANIZATION": [
+"Bộ GD&ĐT",
+"Quốc hội"
+],
+"PERSON": [
+"Nguyễn Minh Hiển"
+]
+},
+"6b28befb24c40f59c3c5b80c": {
+"ORGANIZATION": [
+"Kormedi.com"
+],
+"LOCATION": [
+"Hàn Quốc"
+]
+},
+"6b136e7b5ae50c052a280caf": {
+"LOCATION": [
+"Anh",
+"London",
+"Nga",
+"Nizhny Novgorod",
+"Paris",
+"Pháp",
+"Sarov"
+],
+"ORGANIZATION": [
+"Bộ ngoại giao Nga",
+"RFNC-VNIIEF",
+"Trung tâm Hạt nhân Liên bang Nga - Viện Nghiên cứu Vật lý Thực nghiệm Toàn Nga",
+"VOV.VN"
+]
+},
+"6b11f9cf5ae50c052a162d82": {
+"LOCATION": [
+"Colombia",
+"Nhật Bản",
+"Pháp",
+"Qatar",
+"Serbia",
+"Uganda",
+"Việt Nam"
+],
+"CREDIT": [
+"THANH ĐỊNH"
+],
+"ORGANIZATION": [
+"U17 Pháp"
+]
+},
+"6b1e8ead24c40f59c3a8ae22": {
+"ORGANIZATION": [
+"Bộ Xây dựng",
+"Cục Đường bộ Việt Nam"
+],
+"LOCATION": [
+"Hà Nội"
+]
+},
+"6b13ea295ae50c052a720356": {
+"LOCATION": [
+"Hà Nội",
+"Việt Nam"
+],
+"ORGANIZATION": [
+"Bệnh viện Phổi Trung ương",
+"Bộ Y tế",
+"Chương trình Chống lao Quốc gia",
+"Cục Quản lý Khám, chữa bệnh",
+"KN Holdings",
+"SVI",
+"Tổ chức Y tế Thế giới",
+"Viện Đại học Sydney Việt Nam",
+"Văn phòng Chính phủ",
+"WHO"
+],
+"PERSON": [
+"Hà Anh Đức",
+"Lê Nữ Thuỳ Dương"
+]
+},
+"6b1278475ae50c052a7d80d2": {
+"LOCATION": [
+"Nga",
+"Trung Quốc",
+"Việt Nam",
+"Điền Loan"
+],
+"ORGANIZATION": [
+"Tập đoàn Rosatom"
+]
+},
+"6b1240055ae50c052a4e9a36": {
+"ORGANIZATION": [
+"Cơ quan Vũ trụ châu Âu",
+"ESA"
+],
+"LOCATION": [
+"Hắc Long Giang",
+"Trung Quốc"
+]
+},
+"6b20ac1a24c40f59c32f76e0": {
+"ORGANIZATION": [
+"Forbes",
+"Nhạc viện",
+"trường THPT Marie Curie"
+],
+"PERSON": [
+"Mai Hồng Ngọc",
+"Đông Nhi"
+],
+"LOCATION": [
+"Hà Nội",
+"TP.HCM"
+]
+},
+"6b2ff82cf292007584eef459": {
+"LOCATION": [
+"Mỹ"
+],
+"PERSON": [
+"McTague",
+"Tricia McTague"
+],
+"ORGANIZATION": [
+"EMU",
+"Đại học Eastern Michigan"
+]
+},
+"6b1375235ae50c052a2cda54": {
+"LOCATION": [
+"Hoằng Giang",
+"Thanh Hóa",
+"Đông Khê"
+]
+},
+"6b2ff825f292007584eef205": {
+"LOCATION": [
+"Bình Dương"
+],
+"PERSON": [
+"Hường",
+"Phạm Thị Hường",
+"Trần Văn Nam"
+],
+"ORGANIZATION": [
+"Công ty CP Bất động sản Phú Hồng Thịnh",
+"Công ty CP Quản lý đầu tư phát triển Đô thị Việt Nam",
+"Công ty Phú Hồng Thịnh",
+"Cơ quan Cảnh sát điều tra Bộ Công an",
+"Tỉnh ủy Bình Dương"
+]
+},
+"6b16acd05ae50c052a5e9e5b": {
+"ORGANIZATION": [
+"Bộ Công an",
+"Bộ công an",
+"Công an TP Hà Nội",
+"Cơ quan Cảnh sát điều tra Bộ Công an",
+"Cơ quan Cảnh sát điều tra Công an TP Hà Nội"
+],
+"PERSON": [
+"Nguyễn Đức Long"
+]
+},
+"6b1611d95ae50c052a1c32fb": {
+"ORGANIZATION": [
+"Bệnh viện Đa khoa Quốc tế Nam Sài Gòn",
+"Dân trí"
+],
+"PERSON": [
+"Lê Nhật Vinh"
+],
+"LOCATION": [
+"TPHCM"
+]
+},
+"6b1022985ae50c052aca5e6e": {
+"PERSON": [
+"Susan Thompson Buffett",
+"Warren Buffett"
+],
+"ORGANIZATION": [
+"Berkshire Hathaway"
+],
+"LOCATION": [
+"Việt Nam"
+]
+},
+"6b24bc6024c40f59c385c9e1": {
+"LOCATION": [
+"Hàn Quốc"
+],
+"ORGANIZATION": [
+"Bộ Giáo dục Hàn Quốc"
+]
+},
+"6b1b81e95ae50c052acaabb4": {
+"ORGANIZATION": [
+"Arsenal",
+"Barcelona",
+"Bayern Munich",
+"Liverpool",
+"Paris Saint-Germain",
+"Porto",
+"Real Madrid",
+"Slavia Prague"
+]
+},
+"6b292fd724c40f59c3f65646": {
+"ORGANIZATION": [
+"Trung tâm hội nghị xã Yên Trường",
+"UBND xã Yên Trường"
+],
+"LOCATION": [
+"Lào Cai",
+"QL279",
+"QL32",
+"Quốc lộ 20",
+"Tam Đảo",
+"Thanh Hóa",
+"Yên Trường",
+"Yên Định"
+]
+},
+"6b1a4c895ae50c052a70e605": {
+"LOCATION": [
+"Quảng Ngãi"
+],
+"ORGANIZATION": [
+"HĐND tỉnh Quảng Ngãi",
+"UBND tỉnh",
+"UBND tỉnh Quảng Ngãi"
+],
+"PERSON": [
+"Nguyễn Đức Tâm",
+"Tâm"
+],
+"CREDIT": [
+"TRẦN MAI"
+]
+},
+"6b223cfa24c40f59c3b72847": {},
+"6b28c64624c40f59c3c935fb": {
+"ORGANIZATION": [
+"Bizfly Cloud"
+]
+},
+"6b28951e24c40f59c3b3ad29": {
+"PERSON": [
+"Bora",
+"Khả Ngân",
+"Nhan Phúc Vinh"
+],
+"ORGANIZATION": [
+"VOV.VN"
+]
+},
+"6b0dae325ae50c052ae19ece": {
+"LOCATION": [
+"TPHCM"
+],
+"ORGANIZATION": [
+"GDĐT",
+"Sở Giáo dục và Đào tạo",
+"UBND TPHCM"
+]
+},
+"6b24a05024c40f59c379094f": {
+"ORGANIZATION": [
+"Hiệp hội các nhà sản xuất ôtô Việt Nam",
+"VAMA",
+"VinFast"
+],
+"LOCATION": [
+"Việt",
+"Việt Nam"
+]
+},
+"6b2eb51c6255a1b0b824c96f": {
+"ORGANIZATION": [
+"Chinhphu.vn",
+"Hội đồng nhân dân",
+"Quốc hội",
+"Đoàn đại biểu Quốc hội",
+"Ủy ban Thường vụ Quốc hội"
+],
+"PERSON": [
+"Trần Thanh Mẫn"
+]
+},
+"6b16b3d85ae50c052a61a4a6": {
+"PERSON": [
+"Cao Thị Thảo",
+"Hiền",
+"Nguyễn Thị Hiền"
+],
+"LOCATION": [
+"Sông Trầu 1",
+"Trảng Bom",
+"Đồng Nai"
+],
+"ORGANIZATION": [
+"Công an phường Trảng Bom"
+]
+},
+"6b0f6b8a5ae50c052a31cad9": {
+"LOCATION": [
+"Việt Nam"
+],
+"ORGANIZATION": [
+"Bộ Y tế",
+"Trường đại học Y Hà Nội",
+"Vụ Hợp tác quốc tế",
+"Vụ Kế hoạch - Tài chính",
+"Đá Núi Nhỏ"
+],
+"PERSON": [
+"Phan Thị Thu Hương",
+"Đào Hồng Lan"
+],
+"CREDIT": [
+"BYT"
+]
+},
+"6b12470e5ae50c052a548e69": {
+"LOCATION": [
+"Hội An",
+"Việt",
+"Việt Nam"
+],
+"PERSON": [
+"Aly Meghani"
+],
+"ORGANIZATION": [
+"TikTok"
+]
+},
+"6b0fe3435ae50c052a976468": {
+"LOCATION": [
+"Bình Nhưỡng",
+"Bắc Kinh",
+"CHDCND Triều Tiên",
+"Mỹ",
+"Nga",
+"Thâm Quyến",
+"Triều Tiên",
+"Trung Quốc",
+"Washington"
+],
+"PERSON": [
+"Choe Son Hui",
+"Jo Yong Won",
+"Kim Jong Un",
+"Ri Sol Ju",
+"Tập Cận Bình"
+],
+"ORGANIZATION": [
+"G20",
+"Đảng Lao động Triều Tiên"
+]
+},
+"6b0efb0e5ae50c052aefc3ac": {
+"LOCATION": [
+"Hàn Quốc",
+"Kanchanaburi",
+"Muang Kanchanaburi",
+"Thái Lan"
+],
+"PERSON": [
+"Park Hang-seo"
+]
+},
+"6b0fbfef5ae50c052a79610d": {
+"PERSON": [
+"Aleksandr Lukashenko",
+"Lê Hoài Trung",
+"Lê Khánh Hải",
+"Lê Mạnh Hùng",
+"Lương Tam Quang",
+"Nguyễn Hải Ninh",
+"Phan Văn Giang",
+"Tô Lâm"
+],
+"LOCATION": [
+"Belarus",
+"Hà Nội",
+"Việt Nam"
+],
+"ORGANIZATION": [
+"Bộ Chính trị",
+"Bộ Công Thương",
+"Bộ Công an",
+"Bộ Ngoại giao",
+"Bộ Quốc phòng",
+"Quốc hội",
+"Văn phòng Chủ tịch nước",
+"Văn phòng Trung ương Đảng"
+]
+},
+"6b0e59515ae50c052a6a0949": {
+"LOCATION": [
+"Vĩnh Long",
+"Đông Thành"
+],
+"CREDIT": [
+"HOÀI THƯƠNG"
+],
+"ORGANIZATION": [
+"Công an phường Đông Thành"
+],
+"PERSON": [
+"N.H.T"
+]
+},
+"6b1778525ae50c052a8aca3d": {},
+"6b1b43025ae50c052ab5899a": {
+"LOCATION": [
+"Hàn Quốc",
+"Mỹ",
+"châu Âu",
+"Đan Mạch"
+],
+"ORGANIZATION": [
+"DHL",
+"House of Läderach",
+"Không quân Mỹ",
+"Läderach",
+"Läderach Professional",
+"Nestlé"
+],
+"PERSON": [
+"Matthias Goldbeck"
+]
+},
+"6b18ecff5ae50c052a02c844": {
+"LOCATION": [
+"Việt Nam"
+],
+"ORGANIZATION": [
+"Cục Thống kê"
+]
+},
+"6b22206824c40f59c3a9fca1": {
+"LOCATION": [
+"TP.HCM"
+],
+"ORGANIZATION": [
+"Trường đại học Công Thương TP.HCM"
+],
+"CREDIT": [
+"SƠN THÁI"
+],
+"PERSON": [
+"Nguyễn Xuân Hoàn"
+]
+},
+"6b220baf24c40f59c3a0ba1d": {
+"LOCATION": [
+"Hoa Kỳ",
+"Miami",
+"Việt Nam"
+],
+"ORGANIZATION": [
+"Bộ Tài chính"
+],
+"PERSON": [
+"Ngô Văn Tuấn"
+]
+},
+"6b1c6a3e5ae50c052a0c31a5": {
+"ORGANIZATION": [
+"OECD",
+"Tập đoàn Công nghiệp Cao su Việt Nam",
+"VRG"
+],
+"LOCATION": [
+"Campuchia",
+"Lào",
+"Việt Nam"
+]
+},
+"6b1e723b24c40f59c3a19611": {
+"LOCATION": [
+"Khánh Hòa",
+"Nha Trang",
+"Trần Nhật Duật",
+"Tây Nha Trang"
+],
+"PERSON": [
+"Bảo",
+"Nguyễn Đình Bảo"
+],
+"ORGANIZATION": [
+"Công an tỉnh Khánh Hòa",
+"J24 Mart"
+]
+},
+"6b2894cc24c40f59c3b388b2": {
+"LOCATION": [
+"TP HCM"
+],
+"ORGANIZATION": [
+"Bệnh viện Đa khoa Tâm Anh TP HCM"
+]
+},
+"6b0dae6d5ae50c052ae1c773": {
+"LOCATION": [
+"Trung Quốc"
+]
+},
+"6b13ea2f5ae50c052a7206cd": {
+"LOCATION": [
+"Hormuz",
+"Iran",
+"Mỹ",
+"Trung Đông",
+"Washington"
+],
+"ORGANIZATION": [
+"Bộ tư lệnh Trung tâm",
+"Bộ tư lệnh Trung tâm Khatam al-Anbiya",
+"CENTCOM",
+"IRGC",
+"Vệ binh Cách mạng Hồi giáo Iran"
+]
+},
+"6b1fd92f24c40f59c303bf66": {
+"ORGANIZATION": [
+"Trung tâm Đào tạo bóng đá trẻ Việt Nam",
+"U23",
+"U23 nữ Việt Nam",
+"Đội tuyển nữ Việt Nam"
+],
+"LOCATION": [
+"Trung Quốc",
+"Việt Nam",
+"Đông Nam Á"
+]
+},
+"6b2dd3b66255a1b0b8d63051": {
+"ORGANIZATION": [
+"Hệ thống Tiêm chủng VNVC",
+"VNVC"
+],
+"LOCATION": [
+"Việt Nam"
+]
+},
+"6b12fd975ae50c052ae3a6a0": {
+"ORGANIZATION": [
+"Dân trí"
+],
+"PERSON": [
+"Lịch",
+"Thanh"
+],
+"LOCATION": [
+"TPHCM"
+]
+},
+"6b2405f624c40f59c35b6dc2": {
+"LOCATION": [
+"Việt Nam"
+]
+},
+"6b1d20b8920899bfef717878": {
+"LOCATION": [
+"Bến Thành",
+"Lê Thánh Tôn",
+"TPHCM",
+"Thủ Khoa Huân"
+],
+"ORGANIZATION": [
+"Công an phường Bến Thành"
+],
+"PERSON": [
+"Ngô Văn V."
+]
+},
+"6b14dd2e5ae50c052adaa5fb": {
+"PERSON": [
+"Michael Jackson",
+"Paris",
+"Paris Jackson"
+],
+"ORGANIZATION": [
+"People"
+],
+"LOCATION": [
+"Los Angeles",
+"Mỹ"
+]
+},
+"6b17bea25ae50c052aa8b23f": {
+"ORGANIZATION": [
+"Mạng lưới đại học đổi mới sáng tạo về sản xuất thông minh và chuỗi cung ứng Việt Nam",
+"Trường ĐH Giao thông vận tải",
+"Trường ĐH Ngoại thương",
+"Trường ĐH Việt Nhật - ĐH Quốc gia Hà Nội",
+"Trường ĐH Xây dựng Hà Nội",
+"V-SMASCI",
+"ĐH Ngoại thương",
+"ĐH Phenikaa"
+],
+"LOCATION": [
+"Việt Nam"
+]
+},
+"6b1bcf865ae50c052aec3dd1": {
+"LOCATION": [
+"Hải Phòng"
+],
+"ORGANIZATION": [
+"Bộ Nông nghiệp và Môi trường",
+"Ủy ban nhân dân thành phố Hải Phòng"
+]
+},
+"6b21b05a24c40f59c3849291": {},
+"6b1cef98920899bfef6031d4": {
+"PERSON": [
+"Bá Vũ",
+"Nguyễn Bá Anh Vũ",
+"Trần Bảo Sơn"
+],
+"ORGANIZATION": [
+"Công ty TBS",
+"Công ty TNHH Giải trí TBS",
+"TAND Khu vực 2",
+"TBS"
+]
+},
+"6b1fc3be24c40f59c3fae59d": {
+"LOCATION": [
+"Quảng Ngãi",
+"Tư Nghĩa",
+"Đà Nẵng"
+],
+"ORGANIZATION": [
+"Bệnh viện phía Nam Tư Nghĩa",
+"UBND tỉnh Quảng Ngãi"
+]
+},
+"6b338c7ff2920075849c4a9f": {},
+"6b10af385ae50c052a223688": {
+"LOCATION": [
+"Brussels",
+"Bỉ",
+"Florida",
+"Miami",
+"Mỹ",
+"Nga",
+"Washington",
+"châu Âu"
+],
+"ORGANIZATION": [
+"G20",
+"VOV.VN"
+],
+"PERSON": [
+"Marco Rubio",
+"Putin",
+"Rubio",
+"Sergey Lavrov",
+"Vladimir Putin"
+]
+},
+"6b1263255ae50c052a6c2370": {
+"LOCATION": [
+"Lãnh Binh Thăng",
+"TP.HCM"
+],
+"CREDIT": [
+"VHO"
+]
+},
+"6b11fa7e5ae50c052a1682e4": {
+"LOCATION": [
+"Lạng Sơn"
+],
+"ORGANIZATION": [
+"Công an tỉnh Lạng Sơn",
+"VTV.vn"
+]
+},
+"6b0d07d05ae50c052a8ff877": {
+"LOCATION": [
+"TP Đồng Nai",
+"Trà Vinh",
+"Vĩnh Long"
+],
+"PERSON": [
+"Duy",
+"Lưu Quốc Duy"
+],
+"CREDIT": [
+"HOÀI THƯƠNG"
+],
+"ORGANIZATION": [
+"Công ty Xổ số kiến thiết Bình Dương",
+"Tuổi Trẻ"
+]
+},
+"6b20820224c40f59c32137da": {
+"ORGANIZATION": [
+"Nhà Quốc hội",
+"Quốc hội",
+"Văn phòng Quốc hội",
+"Ủy ban Thường vụ Quốc hội"
+],
+"PERSON": [
+"Trần Thanh Mẫn"
+]
+},
+"6b1948c25ae50c052a2b6cc0": {
+"ORGANIZATION": [
+"Mạng lưới đại học Đổi mới sáng tạo về sản xuất thông minh và chuỗi cung ứng Việt Nam",
+"Trường đại học Khoa học và Công nghệ Hà Nội",
+"USTH",
+"Viện Hàn lâm Khoa học và Công nghệ Việt Nam",
+"Đại học Khoa học và Công nghệ Hà Nội"
+],
+"PERSON": [
+"Thierry Verdel",
+"Trần Hồng Thái"
+]
+},
+"6b1a4cdd5ae50c052a70ea2a": {
+"ORGANIZATION": [
+"BHXH Việt Nam",
+"Quốc hội"
+]
+},
+"6b2aff8124c40f59c36e6ac1": {
+"ORGANIZATION": [
+"Bộ GD-ĐT",
+"Trường tiểu học Nha Trang"
+],
+"LOCATION": [
+"Khánh Hòa",
+"Đà Nẵng",
+"Đồng Tháp"
+]
+},
+"6b14eb425ae50c052adf56a6": {
+"LOCATION": [
+"Hà Nội"
+],
+"ORGANIZATION": [
+"Trung tâm triển lãm Việt Nam"
+],
+"CREDIT": [
+"Ngọc Mạnh",
+"Phú Lộc"
+]
+},
+"6b1ecd9d24c40f59c3b5d60c": {
+"ORGANIZATION": [
+"Dân trí",
+"U17 Italy",
+"U17 Tây Ban Nha"
+],
+"LOCATION": [
+"Ahmad bin Ali",
+"Qatar"
+]
+},
+"6b1e6b9f24c40f59c39f8869": {
+"PERSON": [
+"Nguyễn Văn Dương"
+],
+"ORGANIZATION": [
+"Công ty TNHH Đại Hoàng Dương",
+"Văn phòng Cơ quan Cảnh sát điều tra - Công an thành phố Bắc Ninh"
+],
+"LOCATION": [
+"Bắc Ninh",
+"Mỹ Thái",
+"Nguộn",
+"Tân Mỹ"
+],
+"CREDIT": [
+"CA Bắc Ninh"
+]
+},
+"6b0e2f2a5ae50c052a44e982": {
+"PERSON": [
+"Duy Hưng"
+],
+"LOCATION": [
+"Hà Nội"
+]
+},
+"6b25dca124c40f59c3fda462": {
+"ORGANIZATION": [
+"Dân trí"
+],
+"LOCATION": [
+"Gia Lai",
+"Tây Nguyên"
+]
+},
+"6b31eb5ef292007584566eef": {
+"ORGANIZATION": [
+"Bộ tư lệnh Tác chiến Không quân Mỹ",
+"Không quân Mỹ",
+"RAND"
+],
+"LOCATION": [
+"Iran",
+"Mỹ"
+]
+},
+"6b0fff335ae50c052aafc8b8": {
+"LOCATION": [
+"Chiba",
+"LaLa Arena Tokyo-Bay",
+"Nhật Bản"
+],
+"PERSON": [
+"Sekihara",
+"Sho Sekihara",
+"Takumi Hamada"
+],
+"CREDIT": [
+"RIZIN"
+],
+"ORGANIZATION": [
+"Rizin Fighting Federation"
+]
+},
+"6b22a67124c40f59c3e70e50": {
+"ORGANIZATION": [
+"Quốc hội",
+"VTV.vn",
+"Văn phòng Quốc hội",
+"Đảng ủy Văn phòng Quốc hội"
+],
+"PERSON": [
+"Trần Thanh Mẫn"
+],
+"LOCATION": [
+"Việt Nam"
+]
+},
+"6b2509bf24c40f59c3cffb43": {
+"LOCATION": [
+"Bình Dương",
+"Trà Vinh",
+"Vĩnh Long"
+],
+"ORGANIZATION": [
+"Báo Lao Động"
+]
+},
+"6b267ecd24c40f59c33a2723": {
+"LOCATION": [
+"Thanh Hóa"
+],
+"CREDIT": [
+"VHO"
+]
+},
+"6b23876524c40f59c3243c9f": {
+"LOCATION": [
+"Việt",
+"Việt Nam"
+],
+"ORGANIZATION": [
+"Bizfly Cloud",
+"VCCorp"
+]
+},
+"6b1f998c24c40f59c3e9060c": {
+"LOCATION": [
+"Ba Đình",
+"Huế",
+"Hà Nội",
+"Pháp",
+"vườn hoa Vạn Xuân"
+],
+"PERSON": [
+"Tư Cang"
+],
+"ORGANIZATION": [
+"VTV",
+"Đài Truyền hình Việt Nam"
+]
+},
+"6b1ab6045ae50c052a9d3dca": {
+"ORGANIZATION": [
+"BGDĐT",
+"Bộ Giáo dục và Đào tạo",
+"GDĐT",
+"Sở Giáo dục và Đào tạo"
+]
+},
+"6b21386824c40f59c36c49fd": {
+"ORGANIZATION": [
+"Bệnh viện Đa khoa Quốc tế Vinmec Hòn Tre",
+"Vinmec",
+"Vinmec Hòn Tre"
+],
+"LOCATION": [
+"Hòn Tre"
+]
+},
+"6b28163c24c40f59c39c172d": {
+"LOCATION": [
+"Crimea",
+"Ukraine"
+],
+"ORGANIZATION": [
+"Bộ tổng tham mưu quân đội Ukraine"
+]
+},
+"6b2ce4a66255a1b0b893c44a": {
+"LOCATION": [
+"Tây Ninh",
+"Đức Hòa",
+"Đức Hòa Hạ"
+]
+},
+"6b1aa13d5ae50c052a9575d5": {
+"PERSON": [
+"Kim Yoo Jung"
+],
+"LOCATION": [
+"Hàn Quốc"
+]
+},
+"6b31c88ef2920075844fbade": {
+"LOCATION": [
+"Điện Biên",
+"Đông Hồ"
+]
+},
+"6b2defd66255a1b0b8e18a50": {
+"LOCATION": [
+"Kiev",
+"Ukraine"
+],
+"ORGANIZATION": [
+"Cơ quan Chống tham nhũng Quốc gia Ukraine",
+"Dân trí",
+"NABU"
+],
+"CREDIT": [
+"AFP"
+]
+},
+"6b1e3a0524c40f59c3901c7b": {
+"PERSON": [
+"Anthony Joshua",
+"Fury",
+"Howard Foster",
+"Joshua",
+"Tyson Fury"
+],
+"LOCATION": [
+"Anh",
+"Cardiff",
+"Principality",
+"Vương quốc Anh"
+]
+},
+"6b2e2f7d6255a1b0b8fbea5e": {
+"LOCATION": [
+"Hà Nội"
+],
+"ORGANIZATION": [
+"Ban Duy tu các công trình hạ tầng giao thông",
+"Sở Xây dựng Hà Nội"
+]
+},
+"6b115ebf5ae50c052ab75ccf": {
+"ORGANIZATION": [
+"Công ty May Hoàng Tâm"
+],
+"LOCATION": [
+"Cà Mau"
+]
+},
+"6b1a53e35ae50c052a739423": {
+"LOCATION": [
+"Bình Thung 2",
+"Hà Nội",
+"TPHCM",
+"Võ Thị Sáu",
+"Đông Hoà"
+],
+"ORGANIZATION": [
+"UBND phường Đông Hoà",
+"UBND phường Đông Hòa"
+]
+},
+"6b1f61af24c40f59c3d17dc5": {
+"LOCATION": [
+"Hải Phòng"
+],
+"ORGANIZATION": [
+"IOC",
+"Trung tâm Giám sát, điều hành thông minh",
+"VTV.vn"
+]
+},
+"6b20c7ef24c40f59c33b4a6a": {
+"LOCATION": [
+"Mumbai",
+"Ấn Độ"
+],
+"PERSON": [
+"Mukesh Ambani",
+"Radhika Merchant",
+"Tamara Ralph"
+]
+},
+"6b2bb64fd81b43824f6a1b8c": {
+"LOCATION": [
+"TPHCM"
+],
+"ORGANIZATION": [
+"Dân trí",
+"Sở Giáo dục và Đào tạo TPHCM"
+]
+},
+"6b292f7124c40f59c3f64f2b": {
+"ORGANIZATION": [
+"Toyota"
+],
+"LOCATION": [
+"Việt Nam"
+]
+},
+"6b2db0826255a1b0b8cb9872": {
+"LOCATION": [
+"Bà Chiểu",
+"Gia Định",
+"TPHCM"
+],
+"ORGANIZATION": [
+"Dân trí"
+],
+"PERSON": [
+"Hồng"
+]
+},
+"6b22bb7e24c40f59c3ec737a": {
+"LOCATION": [
+"Nghệ An",
+"Thành Vinh",
+"Trường Vinh",
+"Tân Kỳ"
+],
+"ORGANIZATION": [
+"Công an tỉnh Nghệ An",
+"Phòng Cảnh sát hình sự",
+"VOV.VN"
+],
+"PERSON": [
+"Nguyễn Đình Hưng"
+],
+"CREDIT": [
+"Công an Nghệ An"
+]
+},
+"6b158d355ae50c052a089203": {
+"PERSON": [
+"Trương"
+],
+"LOCATION": [
+"Trung Quốc"
+]
+},
+"6b2467fe24c40f59c366170f": {
+"LOCATION": [
+"Tuyên Quang",
+"Việt Nam",
+"Đà Nẵng"
+],
+"ORGANIZATION": [
+"Công ty TNHH Không vì lợi nhuận Choice",
+"Quỹ Bảo tồn động thực vật hoang dã Việt Nam",
+"Sở Nông nghiệp và Môi trường tỉnh Tuyên Quang",
+"WildAid",
+"Wildlife Conservation Fund"
+],
+"PERSON": [
+"Nguyễn Xuân Hùng"
+]
+},
+"6b0fbff45ae50c052a79642b": {
+"ORGANIZATION": [
+"Hezbollah",
+"LHQ",
+"Liên Hợp Quốc",
+"OHCHR",
+"Văn phòng Cao ủy Nhân quyền Liên Hợp Quốc"
+],
+"LOCATION": [
+"Israel",
+"Lebanon"
+]
+},
+"6b0fdc355ae50c052a90eb4a": {
+"ORGANIZATION": [
+"Everton",
+"Liverpool",
+"Sunderland"
+],
+"CREDIT": [
+"VHO"
+],
+"LOCATION": [
+"Anfield",
+"Merseyside"
+],
+"PERSON": [
+"Andoni Iraola"
+]
+},
+"6b162dd15ae50c052a26bcde": {
+"PERSON": [
+"Lương Tam Quang",
+"Tô Lâm"
+],
+"ORGANIZATION": [
+"Bộ Công an"
+]
+},
+"6b13ea295ae50c052a720336": {
+"PERSON": [
+"Trúc Mai"
+],
+"ORGANIZATION": [
+"Nhà hát Kịch Công an nhân dân",
+"Tiền Phong"
+]
+},
+"6b307722f292007584065237": {
+"LOCATION": [
+"Hollywood",
+"Việt",
+"Việt Nam"
+],
+"PERSON": [
+"Lan Phương",
+"Quang Tuấn",
+"Quách Ngọc Ngoan",
+"Đinh Đức Thiện"
+],
+"ORGANIZATION": [
+"Box Office Vietnam"
+]
+},
+"6b2ccf816255a1b0b88ac59f": {
+"ORGANIZATION": [
+"Tổ chức Y tế Thế giới",
+"WHO"
+]
+},
+"6b23a31724c40f59c3306bf6": {
+"PERSON": [
+"Angelina Jolie",
+"Brad Pitt",
+"Shiloh",
+"Shiloh Jolie"
+],
+"ORGANIZATION": [
+"Dân trí",
+"Instagram"
+]
+},
+"6b0e75755ae50c052a817286": {
+"ORGANIZATION": [
+"Bộ GDĐT",
+"Bộ Giáo dục và Đào tạo",
+"Đại học Kinh tế quốc dân"
+],
+"PERSON": [
+"Nguyễn Hồng Quân",
+"Quân"
+],
+"LOCATION": [
+"Hà Nội"
+]
+},
+"6b22045e24c40f59c39d98ff": {
+"LOCATION": [
+"Mỹ",
+"Trung Quốc",
+"Việt",
+"Việt Nam",
+"châu Âu"
+]
+},
+"6b286a9024c40f59c3a5f790": {
+"LOCATION": [
+"Nam Bộ",
+"TPHCM",
+"miền Đông"
+],
+"ORGANIZATION": [
+"Dân trí",
+"Đài Khí tượng Thủy văn Nam Bộ"
+]
+},
+"6b14eb385ae50c052adf54f9": {
+"ORGANIZATION": [
+"Cục Cảnh sát giao thông"
+],
+"CREDIT": [
+"HỒNG QUANG"
+]
+},
+"6b12b0475ae50c052aadb581": {
+"LOCATION": [
+"Quảng Ngãi",
+"Đà Nẵng"
+],
+"ORGANIZATION": [
+"Bệnh viện Đà Nẵng"
+]
+},
+"6b17bea95ae50c052aa8b672": {},
+"6b25dc9f24c40f59c3fda3f8": {
+"PERSON": [
+"Dmitry Medvedev",
+"Medvedev"
+],
+"ORGANIZATION": [
+"Hội đồng An ninh Nga",
+"Tass"
+],
+"CREDIT": [
+"TASS"
+]
+},
+"6b2a880424c40f59c35d8f9f": {
+"LOCATION": [
+"Indonesia",
+"Nhật Bản",
+"Sri Lanka",
+"Việt Nam",
+"châu Á"
+],
+"ORGANIZATION": [
+"FIFA"
+]
+},
+"6b2bc4bcd81b43824f70921f": {
+"ORGANIZATION": [
+"Bộ Khoa học và Công nghệ",
+"Câu lạc bộ Nhà báo Khoa học và Công nghệ Việt Nam",
+"Tập đoàn Vingroup",
+"Vingroup"
+],
+"PERSON": [
+"Phạm Nhật Vượng"
+],
+"LOCATION": [
+"Việt Nam"
+]
+},
+"6b1d1305920899bfef6c311b": {
+"ORGANIZATION": [
+"Báo Nhân Dân"
+],
+"PERSON": [
+"Bùi Huy Hùng",
+"Bùi Thị Thanh Huyền",
+"Cao Thị Thu",
+"Chu Đắc Tính",
+"Du Thị Dung",
+"Dương Thị Nhung",
+"Hà Viết Úc",
+"Lê Chính Nghĩa",
+"Lê Huỳnh Như",
+"Lê Ngọc Quỳnh Như",
+"Lê Quang Hiệp",
+"Lê Quốc Chinh",
+"Lê Thị Nhàn",
+"Lê Thị Trang",
+"Lê Văn Chới",
+"Lê Xuân Cảnh",
+"Mai Trọng Tuấn",
+"Mạnh La",
+"Nguyễn Duy Thín",
+"Nguyễn Quang Thông",
+"Nguyễn Thanh Bình",
+"Nguyễn Thị Hòa",
+"Nguyễn Thị Ngọc Hưng",
+"Nguyễn Thị Thùy Dương",
+"Nguyễn Thị Thảo",
+"Nguyễn Thị Thỏa",
+"Nguyễn Văn Chác",
+"Nguyễn Văn Dư",
+"Nguyễn Văn Phiên",
+"Nguyễn Văn Thơm",
+"Nguyễn Đăng Hưng",
+"Nguyễn Đức Hưng",
+"Ngô Xuân Thu",
+"Phạm Quang Vinh",
+"Phạm Thị Hương",
+"Phạm Thị Quý",
+"Phạm Văn Biên",
+"Phạm Văn Đạc",
+"Thích Chánh Ngọc",
+"Triệu Thị Tư",
+"Trần Phương Nam",
+"Trần Thị Chiến",
+"Vũ Hữu Tròn",
+"Vũ Thị Sơn",
+"Vũ Văn Thư",
+"Đào Mạnh Tiến",
+"Đào Thị Nga",
+"Đào Thị Tu",
+"Đào Đức Phi",
+"Đỗ Hữu Hải",
+"Đỗ Ngọc Huệ",
+"Đỗ Văn Hải"
+],
+"LOCATION": [
+"An Giang",
+"Bắc Ninh",
+"Gia Lai",
+"Hà Nội",
+"Hà Tĩnh",
+"Hưng Yên",
+"Hải Phòng",
+"Lâm Đồng",
+"Nghệ An",
+"Ninh Bình",
+"Phú Thọ",
+"Quảng Ninh",
+"Quảng Trị",
+"Thanh Hóa",
+"Thành phố Hồ Chí Minh",
+"Thái Nguyên",
+"Tây Ninh",
+"Vĩnh Long"
+]
+},
+"6b31ddabf29200758453c64e": {},
+"6b25eb0824c40f59c303a740": {
+"LOCATION": [
+"Anh",
+"Bắc Đại Tây Dương",
+"Thổ Nhĩ Kỳ",
+"Vương quốc Anh"
+],
+"ORGANIZATION": [
+"Hải quân Hoàng gia",
+"Hải quân Hoàng gia Anh",
+"UK Defence Journal"
+]
+},
+"6b1d4af5920899bfef7e7f0f": {
+"LOCATION": [
+"Hà Nội",
+"Đông Anh"
+],
+"ORGANIZATION": [
+"SpaceSpeakers",
+"Trung tâm Triển lãm Việt Nam",
+"VEC"
+],
+"PERSON": [
+"Phương Mỹ Chi",
+"Trần Bảo Sơn",
+"Vanga"
+]
+},
+"6b2b3ecd24c40f59c384aa0f": {
+"LOCATION": [
+"Hòa Hiệp",
+"Phú Hòa",
+"Đắk Lắk"
+],
+"ORGANIZATION": [
+"Báo Tiền Phong"
+],
+"PERSON": [
+"Trương Thị P.",
+"Trần Văn B."
+]
+},
+"6b1f533724c40f59c3cc0434": {
+"ORGANIZATION": [
+"Chứng khoán Dầu khí",
+"Chứng khoán UP",
+"DIG",
+"FTS",
+"HSG",
+"UPS"
+],
+"CREDIT": [
+"UPS"
+]
+},
+"6b27f30924c40f59c3966d30": {
+"PERSON": [
+"Vương Bình"
+],
+"LOCATION": [
+"Nguyễn Huệ",
+"TP.HCM"
+]
+},
+"6b2f56c9b3af7c252219932d": {
+"ORGANIZATION": [
+"Bộ Công an",
+"Cục An ninh điều tra",
+"Trường Mầm non Pà Vầy Sủ"
+],
+"PERSON": [
+"Hoàng Văn Hà",
+"Hồ Chí Minh"
+],
+"LOCATION": [
+"Quảng trường Ba Đình"
+]
+},
+"6b1e24e224c40f59c38a38d0": {
+"ORGANIZATION": [
+"Abbott"
+],
+"CREDIT": [
+"DNCC"
+],
+"LOCATION": [
+"Việt Nam"
+]
+},
+"6b214ddc24c40f59c375ced4": {
+"LOCATION": [
+"Brooklyn",
+"New York"
+],
+"PERSON": [
+"Jacky Liang",
+"Liang"
+]
+},
+"6b1a068d5ae50c052a53b519": {
+"LOCATION": [
+"Agunbelewo",
+"Cameroon",
+"Kogi",
+"Mexico",
+"Nigeria",
+"Tây Phi",
+"Yaoundé"
+],
+"ORGANIZATION": [
+"TTXVN"
+]
+},
+"6b1b57c85ae50c052abbab1b": {
+"LOCATION": [
+"Hà Nội",
+"Quảng Trị"
+],
+"ORGANIZATION": [
+"Hà Nội",
+"Quân đội"
+],
+"PERSON": [
+"Hoàng Thị Kiều Trinh",
+"Kiều Trinh"
+]
+},
+"6b26a89024c40f59c34607e3": {
+"LOCATION": [
+"Bà Nài",
+"Bình Thuận",
+"Hàn Quốc",
+"Lâm Đồng",
+"Lầu Ông Hoàng",
+"Phan Thiết",
+"Phú Hài",
+"Phú Thủy"
+]
+},
+"6b1d04aa920899bfef6716b7": {
+"PERSON": [
+"Hồ Ngọc Hà",
+"Phan Phương Oanh",
+"Phương Mỹ Chi",
+"Đen"
+],
+"LOCATION": [
+"TPHCM",
+"Việt Nam"
+]
+},
+"6b0dae6c5ae50c052ae1c5fa": {
+"ORGANIZATION": [
+"Phan Đình Phùng",
+"TC Candler"
+],
+"PERSON": [
+"Quân A.P"
+]
+},
+"6b21fd4624c40f59c39ae242": {
+"ORGANIZATION": [
+"Microsoft"
+]
+},
+"6b0ee6255ae50c052ae208cd": {
+"LOCATION": [
+"Ninh Bình",
+"Việt Nam"
+],
+"ORGANIZATION": [
+"Bộ Chính trị",
+"Bộ Văn hóa, Thể thao và Du lịch",
+"Tỉnh ủy Ninh Bình",
+"UNESCO",
+"VOV.VN",
+"Văn phòng UNESCO"
+],
+"PERSON": [
+"Khaled El-Enany",
+"Lâm Thị Phương Thanh",
+"Lê Hoài Trung",
+"Ngô Phương Ly",
+"Phạm Thị Thanh Trà",
+"Trần Huy Tuấn",
+"Tô Lâm"
+]
+},
+"6b32158bf2920075845fe2ca": {
+"LOCATION": [
+"Singapore",
+"Việt",
+"Việt Nam"
+],
+"ORGANIZATION": [
+"Bộ Nhân lực Singapore"
+]
+},
+"6b2c89396255a1b0b86d2dad": {
+"LOCATION": [
+"Cao Bằng"
+],
+"ORGANIZATION": [
+"HĐND tỉnh Cao Bằng",
+"Quỹ Nhà ở tỉnh",
+"Quỹ Phát triển đất tỉnh",
+"Quỹ Phát triển đất tỉnh Cao Bằng",
+"UBND tỉnh Cao Bằng"
+],
+"PERSON": [
+"Lương Tuấn Hùng"
+]
+},
+"6b2ea6a46255a1b0b822d3d3": {
+"LOCATION": [
+"Bình Dương"
+],
+"ORGANIZATION": [
+"Công ty Phú Hồng Thịnh",
+"Cơ quan CSĐT Bộ Công an",
+"Sở Xây dựng",
+"Tỉnh ủy Bình Dương",
+"Viện KSND"
+],
+"PERSON": [
+"Hai Liêm",
+"Hường",
+"Mai Hùng Dũng",
+"Nguyễn Thành Tài",
+"Phạm Thị Hường",
+"Sáu Liêm",
+"Thị Hường",
+"Trần Thanh Liêm",
+"Trần Văn Nam"
+]
+},
+"6b2e12fe6255a1b0b8f06690": {
+"PERSON": [
+"Kristiyan Georgiev"
+]
+},
+"6b0dfe115ae50c052a20acde": {
+"ORGANIZATION": [
+"Netmeds",
+"VOV.VN"
+],
+"LOCATION": [
+"Việt"
+]
+},
+"6b2386fa24c40f59c32435e1": {
+"ORGANIZATION": [
+"Dân trí",
+"UBND xã Phú Quới"
+],
+"PERSON": [
+"Lê Thị Bình Cư",
+"Nga",
+"Trần Thị Ngọc Nga"
+],
+"LOCATION": [
+"Phú Quới",
+"Phước Yên A",
+"Vĩnh Long",
+"Đồng bằng sông Cửu Long"
+],
+"CREDIT": [
+"Nguyễn Minh"
+]
+},
+"6b17fe385ae50c052ac5d694": {
+"LOCATION": [
+"Nga"
+],
+"PERSON": [
+"Mikhail Murashko",
+"Murashko"
+],
+"ORGANIZATION": [
+"Cơ quan Y sinh Liên bang",
+"FMBA",
+"Trung tâm Gamaleya",
+"Trung tâm Nghiên cứu ung bướu quốc gia mang tên N.N.Petrov",
+"Trung tâm Nghiên cứu y học quốc gia về Xạ trị",
+"Viện Hàn lâm Khoa học Nga"
+]
+},
+"6b343a3cf292007584defa83": {
+"PERSON": [
+"CR7",
+"Cristiano Ronaldo",
+"Lionel Messi",
+"Mbappe",
+"Messi",
+"Ronaldo"
+],
+"ORGANIZATION": [
+"Al Nassr",
+"MU"
+],
+"LOCATION": [
+"Bồ Đào Nha"
+]
+},
+"6b17f7415ae50c052ac296f0": {
+"CREDIT": [
+"VHO"
+],
+"ORGANIZATION": [
+"Bệnh viện Việt - Hàn Đà Nẵng"
+],
+"PERSON": [
+"Nguyễn Đình Định",
+"Thân Nhơn",
+"Định"
+],
+"LOCATION": [
+"TP Đà Nẵng",
+"Tam Anh"
+]
+},
+"6b1f685224c40f59c3d3ec2e": {
+"ORGANIZATION": [
+"Bộ Nội vụ",
+"UBND tỉnh Kiên Giang"
+],
+"PERSON": [
+"Lê Văn Công"
+],
+"LOCATION": [
+"An Giang"
+]
+},
+"6b1b743f5ae50c052ac43877": {
+"LOCATION": [
+"Canada"
+],
+"ORGANIZATION": [
+"CarbiCrete",
+"Chính phủ Québec"
+]
+},
+"6b2dd3b56255a1b0b8d63021": {
+"ORGANIZATION": [
+"Nature Synthesis"
+]
+},
+"6b17c5a65ae50c052aabcd0d": {
+"PERSON": [
+"Liam",
+"Liam Neeson",
+"Pamela Anderson"
+],
+"ORGANIZATION": [
+"Dân trí",
+"Variety"
+]
+},
+"6b288db924c40f59c3b05972": {
+"LOCATION": [
+"TP.HCM"
+],
+"ORGANIZATION": [
+"Sở Giáo dục và Đào tạo",
+"UBND TP.HCM"
+],
+"CREDIT": [
+"AI"
+]
+},
+"6b277bda24c40f59c373f974": {
+"LOCATION": [
+"Mexico",
+"Pháp",
+"Trung Quốc"
+],
+"ORGANIZATION": [
+"ATTRAPI",
+"Cơ quan Đường sắt và Giao thông công cộng tích hợp"
+]
+}
+}
+}

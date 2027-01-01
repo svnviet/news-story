@@ -109,6 +109,12 @@ class VimoClient:
         )
         return StoryPlanEstimateResponse.model_validate(body).model_dump(mode="json")
 
+    def get_outline_feedback(self, project_id: str) -> dict | None:
+        """What the script service did with our narrative_template. None when it has nothing."""
+        return self.http.request_optional_json(
+            "GET", f"/v1/video-projects/{project_id}/outline-feedback"
+        )
+
     def create_video_project(self, request: dict, *, idempotency_key: str) -> dict:
         if not idempotency_key.strip():
             raise ValueError("idempotency_key is required")

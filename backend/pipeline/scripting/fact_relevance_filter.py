@@ -38,7 +38,7 @@ class FactRelevanceFilter:
         self.normalizer = normalizer or VietnameseNormalizer()
 
     def filter(
-        self, confirmed: list[dict], single: list[dict]
+        self, confirmed: list[dict], single: list[dict], cap_supporting: bool = True
     ) -> tuple[list[dict], list[dict]]:
         """Filters confirmed_facts/single_source_facts together (a fact can
         be duplicated across both pools) but returns them still split, since
@@ -49,7 +49,8 @@ class FactRelevanceFilter:
         ]
         tagged = self._drop_headline_echo(tagged)
         tagged = self._dedupe_near_duplicates(tagged)
-        tagged = self._select_by_priority(tagged)
+        if cap_supporting:
+            tagged = self._select_by_priority(tagged)
         return (
             [fact for fact, is_confirmed in tagged if is_confirmed],
             [fact for fact, is_confirmed in tagged if not is_confirmed],

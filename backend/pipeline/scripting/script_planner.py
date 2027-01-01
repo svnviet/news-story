@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from pipeline.facts.place_guard import places_conflict
 from settings import Config
 
+from .content_choice import AUTO_TEMPLATE_ID, TemplateChooser, content_rules, must_tell_first
 from .duration_validator import ScriptDurationValidator
 from .script_context_builder import ScriptContextBuilder
 from .script_template import ScriptTemplateLoader
@@ -778,9 +779,14 @@ class ScriptPlanner:
 
     def build(self, fact_sheet: dict, template_id: str = "short-news") -> dict:
         category_id = (fact_sheet.get("event") or {}).get("category_id")
+        if template_id == AUTO_TEMPLATE_ID:
+            facts = self.context_builder.build(fact_sheet)
+            template_id = TemplateChooser().choose(category_id, len(facts["confirmed"]) + len(facts["single"]))
         template = self.loader.load(template_id, category_id)
         sections_config = template["sections"]
         duration_cfg = template.get("duration") or {}
+        # A template without a duration block sets no length: every fact goes on and vimo-ai decides.
+        open_length = "duration" not in template
         validator = ScriptDurationValidator(
             target_seconds=duration_cfg.get("preferred_seconds"),
             min_seconds=duration_cfg.get("min_seconds"),
@@ -803,7 +809,13 @@ class ScriptPlanner:
             fact_sheet,
             words_per_second=validator.WORDS_PER_SECOND,
             require_main_event_overlap=not unbounded,
+            keep_all_facts=open_length,
         )
+        max_seconds = duration_cfg.get("max_seconds")
+        if not unbounded and max_seconds and max_seconds <= content_rules()["short_max_seconds"]:
+            pool = [f for f in ctx["confirmed"] + ctx["single"] if f is not ctx["main_event"]]
+            ctx["key_details"] = must_tell_first(ctx["key_details"], pool, self.context_builder._normalize)
+            ctx["explanation"] = [f for f in ctx["explanation"] if f not in ctx["key_details"]]
         # Candidates the content-value gate rejected before they could ever
         # reach a section (see ScriptContextBuilder._has_content_value) --
         # merged in here so `excluded` stays the one place to look up why
@@ -1100,9 +1112,10 @@ class ScriptPlanner:
             # proxy for final narration length.
             "duration": {
                 "mode": duration_cfg.get("mode", "content_adaptive"),
-                "preferred_seconds": validator.target_seconds,
-                "min_seconds": validator.min_seconds,
-                "max_seconds": validator.max_seconds,
+                "preferred_seconds": None if open_length else validator.target_seconds,
+                "min_seconds": None if open_length else validator.min_seconds,
+                "max_seconds": None if open_length else validator.max_seconds,
+                **({"open": True} if open_length else {}),
                 "recommended_seconds": recommended_seconds,
                 # Opt-in (template duration.enforce): min/max become a
                 # contract -- see the auto-publish worker's floor and

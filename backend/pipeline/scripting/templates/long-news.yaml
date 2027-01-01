@@ -79,3 +79,8 @@ sections:
       Một câu ngắn, tối đa khoảng 15 từ. Chỉ kết thúc bằng uncertainty hoặc
       next development cụ thể -- không dùng câu chung chung kiểu "sẽ tiếp
       tục cập nhật".
+
+# template_id "auto" picks this file for news matching use_for (content_choice.py).
+# 30 facts is about the richest sixth of 150 production fact sheets (median 19, 2026-12-28).
+use_for:
+  min_facts: 30

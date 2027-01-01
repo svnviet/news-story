@@ -1,8 +1,11 @@
 import hashlib
 import json
+import logging
 import re
 from datetime import datetime, timezone
 
+from pipeline.entity import mention_sink
+from pipeline.features.assertions import fact_assertions
 from pipeline.preprocessing.evidence_builder import EvidenceUnitBuilder
 
 from .fact_entities import FactEntityAnnotator
@@ -17,6 +20,16 @@ _DATE_TOKEN = re.compile(
     r"^(?:(?P<day>\d{1,2})[/-](?P<month>\d{1,2})(?:[/-](?P<year>\d{2,4}))?"
     r"|(?P<day2>\d{1,2})\s+tháng\s+(?P<month2>\d{1,2}))$"
 )
+
+logger = logging.getLogger(__name__)
+
+
+def send_fact_assertions(cluster_id: str, version: str, sheet: dict) -> None:
+    """Never breaks a fact sheet. An empty list clears what an earlier revision said."""
+    try:
+        mention_sink.record_assertions(f"cluster:{cluster_id}", version, fact_assertions(sheet))
+    except Exception:
+        logger.exception("facts of cluster %s not sent", cluster_id)
 
 
 class FactSheetService:
@@ -68,7 +81,11 @@ class FactSheetService:
             unknowns=unknowns,
             diagnostics=diagnostics,
         )
-        return self.repository.create(sheet) if self.repository else sheet
+        if not self.repository:
+            return sheet
+        created = self.repository.create(sheet)
+        send_fact_assertions(cluster["cluster_id"], FACT_EXTRACTION_VERSION, sheet)
+        return created
 
     @staticmethod
     def _build_content_hash(items: list[dict]) -> str:

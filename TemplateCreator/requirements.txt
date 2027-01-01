@@ -1,0 +1,12 @@
+fastapi
+uvicorn
+python-multipart
+pyyaml
+python-dotenv
+av<19  # faster-whisper 1.2.1 passes an argument av 19 removed
+pillow  # tests only
+faster-whisper
+anthropic
+# tests
+pytest
+httpx

@@ -9,14 +9,18 @@ td.ex{color:#555;font-size:12px}input,select{font:inherit;padding:3px}button{fon
 </style></head><body>
 <h2>Learning Engine</h2>
 <p><input id="key" type="password" placeholder="LEARNING_API_KEY"> <input id="who" placeholder="Tên người gán"></p>
-<nav><button data-tab="entity">Thực thể</button><button data-tab="phrase">Cụm từ</button>
+<nav><button data-tab="mention">Tên chưa chắc</button><button data-tab="pattern">Mẫu ngữ cảnh</button>
+<button data-tab="errors">Nhóm lỗi</button>
+<button data-tab="entity">Thực thể</button><button data-tab="phrase">Cụm từ</button>
 <button data-tab="compare">Đối chiếu story-api</button><button data-tab="history">Lịch sử</button></nav>
 <p id="tools"><select id="status"><option value="candidate">chờ gán</option><option value="approved">đã đúng</option>
 <option value="rejected">đã sai</option></select> <input id="q" placeholder="lọc"> <button id="load">Tải</button></p>
+<datalist id="types"><option value="PERSON"><option value="ORGANIZATION"><option value="LOCATION"><option value="NONE">không phải tên</datalist>
+<datalist id="roles"><option value="SUBJECT"><option value="PART_OF_NAME"><option value="PHOTO_CREDIT"></datalist>
 <div id="msg"></div><div id="out"></div>
 <script>
 const $ = id => document.getElementById(id);
-let tab = "entity";
+let tab = "mention";
 $("key").value = sessionStorage.key || ""; $("who").value = localStorage.who || "";
 async function api(path, body) {
   sessionStorage.key = $("key").value; localStorage.who = $("who").value;
@@ -52,6 +56,66 @@ async function queue() {
   });
   $("out").replaceChildren(table(["Tên / cụm từ", "Loại", "Tần suất", "Câu dẫn chứng", "Gán nhãn"], rows));
 }
+function reviewer() {
+  if (!$("who").value) throw new Error("Điền tên người gán trước");
+  return {reviewer: $("who").value, reviewer_type: "HUMAN"};
+}
+function input(list, value) { const i = el("input"); i.setAttribute("list", list); i.size = 16; i.value = value || ""; return i; }
+async function mentions() {
+  const items = await api("/api/mentions?reviewer_type=HUMAN");
+  const rows = items.map(m => {
+    const around = el("td", null, "ex");
+    around.append((m.left || "") + " ", el("b", m.text), " " + (m.right || ""));
+    const type = input("types", m.answer_type || m.type), role = input("roles", m.answer_role || m.role), act = el("td");
+    const send = (kind, roleValue) => run(async () => {
+      const done = await api(`/api/mentions/${m.id}`, {...reviewer(), text: m.text, type: kind, role: roleValue});
+      act.replaceChildren(el("b", done.applied ? "đã lưu" : "giữ câu trả lời trước"));
+    });
+    const save = el("button", "Lưu"), unsure = el("button", "Chưa rõ");
+    save.onclick = () => {
+      if (!type.value.trim()) return $("msg").textContent = "Điền loại (NONE nếu không phải tên)";
+      send(type.value.trim().toUpperCase(), role.value.trim().toUpperCase() || null);
+    };
+    unsure.onclick = () => send(null, null);
+    act.append(type, " ", role, " ", save, " ", unsure);
+    return [around, m.parent_text ? `${m.parent_text} (${m.parent_type || "?"})` : "",
+      `${m.type || "?"} / ${m.role || "?"}`, m.answered_by ? `${m.answer_type || "chưa rõ"} / ${m.answer_role || ""}` : "",
+      m.uncertain || "", m.seen, act];
+  });
+  $("out").replaceChildren(table(["Đoạn quanh tên", "Nằm trong", "Máy đoán", "Model trả lời", "Lý do", "Số lần", "Trả lời"], rows));
+}
+async function errors() {
+  const items = await api("/api/errors");
+  const states = {open: "còn sai", fixed: "đã sửa", gone: "không còn trích"};
+  const rows = items.map(c => [
+    `${c.type || "?"} → ${c.answer_type || "?"}`, `${c.role || "?"} → ${c.answer_role || "?"}`,
+    c.count, c.documents, c.human, `${c.right} / ${c.wrong} / ${c.gone}`, states[c.status] || c.status,
+    c.words.map(w => `${w.side}: ${w.word} (${w.count})`).join(", "),
+    el("td", c.examples.map(x => `${x.left || ""} [${x.text}] ${x.right || ""}` +
+      (x.parent_text ? ` — trong ${x.parent_text}` : "") + ` (${x.state})`).join("\n— "), "ex")]);
+  $("out").replaceChildren(table(["Loại", "Vai", "Số lỗi", "Số bài", "Người xác nhận", "Đúng / sai / mất",
+    "Trạng thái", "Từ chung quanh", "Ví dụ"], rows));
+}
+async function patterns() {
+  const items = await api("/api/patterns");
+  const learn = el("button", "Rút mẫu từ câu trả lời");
+  learn.onclick = () => run(async () => { await api("/api/patterns/learn", {}); await patterns(); });
+  const rows = items.map(p => {
+    const act = el("td");
+    for (const [label, status] of [["Bật", "active"], ["Tắt", "disabled"]]) {
+      const b = el("button", label);
+      b.onclick = () => run(async () => {
+        await api(`/api/patterns/${p.id}`, {...reviewer(), status});
+        await patterns();
+      });
+      act.append(b, " ");
+    }
+    return [p.parent_head, p.left, p.right, p.inner_type, `${p.type} / ${p.role || "như máy đoán"}`,
+      p.support, p.against, p.names, p.human, p.status + (p.proven ? " (đủ bằng chứng)" : ""), act];
+  });
+  $("out").replaceChildren(learn, table(["Tên dài bắt đầu bằng", "Từ trước", "Từ sau", "Loại máy đoán", "Thành",
+    "Bài đồng ý", "Trái", "Số tên", "Người xác nhận", "Trạng thái", ""], rows));
+}
 function comparison(data) {
   const run_ = el("button", "Chạy đối chiếu mới");
   run_.onclick = () => run(async () => { run_.textContent = "Đang chạy…"; comparison(await api("/api/comparison", {})); });
@@ -62,6 +126,9 @@ function comparison(data) {
 async function show() {
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
   $("tools").hidden = !(tab === "entity" || tab === "phrase");
+  if (tab === "mention") return mentions();
+  if (tab === "pattern") return patterns();
+  if (tab === "errors") return errors();
   if (tab === "compare") return comparison(await api("/api/comparison"));
   if (tab === "history") {
     const rows = await api("/api/labels");

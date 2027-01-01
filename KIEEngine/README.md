@@ -55,6 +55,27 @@ set -a; . ./.env; set +a
 | `GET /v1/context/{word}` | rules and examples of an ambiguous word |
 | `POST /v1/semantic/embed` | vectors |
 | `GET`/`POST /v1/knowledge/...` | relations between concepts |
+| `POST /v1/mentions`, `GET /v1/mentions?inside=` | names in an article, inside one another to any depth |
+| `GET /v1/mentions/queue`, `POST /v1/mentions/{id}/review`, `GET /v1/mentions/answers` | uncertain mentions, their judgments |
+| `GET`/`POST /v1/mention-patterns`, `POST .../{id}/status` | what the surroundings of a name say, learnt from answers |
+| `GET /v1/entity-documents?name=&type=` | the articles an entity is in |
+| `GET /v1/error-cases`, `GET /v1/mentions/regression` | answers that differ from predictions, and re-checking them |
+| `GET`/`POST /v1/assertions` | events, relations and facts over mentions and entities |
+
+## Mentions, answers and patterns
+
+A mention inside a longer name points to it (`parent`); types and roles are rows, `NONE` meaning "not a
+name by itself". A mention sent with an `uncertain` reason waits for a judgment. Judgments are kept by
+occurrence, apart from predictions, so sending the article again keeps them; a person's stands over a model's.
+
+A pattern (words left or right of a name, first words of the longer name) starts as `candidate`. Its
+evidence is counted from judgments only, never from matches: it can be activated once no judgment
+contradicts it and at least 3 articles and 2 different names agree, and a later contrary judgment
+suspends it. story-api is to use only `active` patterns.
+
+A mention is linked to an entity only when its text is exactly an approved name, or an approved alias of one,
+of its type. An entity is a `(name, type)` row, so **two people with one name are the same entity**, and one
+person under an unlisted spelling is not linked.
 
 ## Design
 
@@ -71,7 +92,9 @@ analysis priority (4); change proposals and releases (5).
 - Knowledge versions: publishing and rolling back a release, gated on the Learning Engine's evaluation.
 - Review and approval endpoints (entity review still uses `backend/entity_vocab.py`).
 - Observability through `svn-obskit`, required before this runs as a service.
-- `backend` does not call KIE yet. Candidates KIE records are not reviewed by `/entity-review`.
+- `backend` calls KIE for reviewed names, name context rules and sightings only; vocabulary, concepts and the tree are not used.
+  Candidates KIE records are not reviewed by `/entity-review`.
+- Labels are per name and type, not per occurrence (`docs/error-case-design.md`).
 - Embeddings are not stored; pgvector is enabled for it.
 
 ## Running here

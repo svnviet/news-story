@@ -1,0 +1,15 @@
+# What ScriptPlanner.build() reads from a cluster's content.
+
+# A sentence that points back at an earlier article cannot open a story (accents removed, lower case).
+back_reference_markers:
+  - nhu da thong tin
+  - nhu da dua tin
+  - nhu chung toi da
+  - nhu da phan anh
+
+# A short keeps only a few facts, picked by how many sources repeat them -- which can leave out the outcome itself.
+# Up to this length, one fact of each group below is moved ahead of the cap (accents removed, lower case).
+short_max_seconds: 90
+must_tell_groups:
+  - [khoi to, truy to, tuyen an, co hieu luc, chinh thuc]
+  - [tam giam, bat giu, cam di khoi, tu vong, bi thuong, thiet hai, muc phat]

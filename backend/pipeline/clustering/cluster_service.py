@@ -23,14 +23,14 @@ from settings.config import (
     FACT_BAR_MAX,
     FACT_BAR_START_COUNT,
     FACT_CORE_MIN_MEMBERS,
+    NEAR_DUPLICATE_TITLE,
     CLUSTER_SIZE_RAMP_MAX,
     CLUSTER_SIZE_RAMP_START_COUNT,
     CLUSTER_SIZE_RAMP_STEP,
-    NEAR_DUPLICATE_TITLE,
-    REVIEW_THRESHOLD,
 )
 from settings.exceptions import ClusterNotFound, SourceItemNotFound
 
+from . import link_evidence
 from .candidate_finder import CandidateFinder
 from .similarity_calculator import SimilarityCalculator
 
@@ -59,6 +59,7 @@ class ClusterService:
         )
         self.keyword_extractor = VietnameseKeywordExtractor(top_n=8)
         self.candidates = CandidateFinder(clusters)
+        self._keys_by_item: dict = {}
         db = sources.collection.database
         self.snapshots = SnapshotService(db)
         self.content_types = content_types or ContentTypeDetector()
@@ -89,6 +90,25 @@ class ClusterService:
         item.title_enriched = self.normalizer.normalize(item.title_raw)
         item.summary_enriched = self.normalizer.normalize(item.summary_raw)
         return item
+
+    def _keys(self, item: SourceItem):
+        found = self._keys_by_item.get(item.id)
+        if found is None:
+            if len(self._keys_by_item) >= 5000:
+                self._keys_by_item.clear()
+            found = self._keys_by_item[item.id] = link_evidence.article_keys(item, self.normalizer)
+        return found
+
+    @staticmethod
+    def _link_reasons(left, right, result) -> list[str]:
+        """Shared sentences or rare names; or the headline of the same article published again.
+        Two different matches, amounts or actions are never one story."""
+        if result.contradictions:
+            return []
+        reasons = link_evidence.link(left, right)
+        if result.auto_merge_eligible and result.title_tfidf_similarity >= NEAR_DUPLICATE_TITLE:
+            reasons.append("SAME_HEADLINE")
+        return reasons
 
     def process_source_item(self, source_item_id) -> dict:
         existing = self.memberships.get_active_for_item(source_item_id)
@@ -125,12 +145,7 @@ class ClusterService:
         # review UI (record() below) -- just never decides cluster
         # membership.
         match = self.find_matching_cluster(item)
-        merge_threshold = (
-            self._size_scaled_merge_threshold(match["member_count"] + 1)
-            if match
-            else AUTO_MERGE_THRESHOLD
-        )
-        if match and match["score"] >= merge_threshold and match["auto_merge_eligible"]:
+        if match and match["auto_merge_eligible"]:
             self.add_item_to_cluster(
                 match["cluster_id"], item, match["score"], "automatic", match
             )
@@ -159,89 +174,75 @@ class ClusterService:
         include_later=False,
     ):
         best = None
+        item_keys = self._keys(item)
         candidates = (
             [self.clusters.get(cluster_id)]
             if cluster_id
-            else self.candidates.find(item, exclude_cluster_ids, include_later)
+            else self.candidates.find(item, exclude_cluster_ids, include_later,
+                                      keys=link_evidence.search_keys(item_keys))
         )
         for cluster in (candidate for candidate in candidates if candidate):
             members = self.memberships.list_for_cluster(
                 cluster["cluster_id"], include_items=True
             )
             comparison_members = self._comparison_members(cluster, members)
-            results = []
+            results, linked_reasons = [], []
             for member in comparison_members:
                 if not member.get("title_raw"):
                     continue
-                result = self.similarity.calculate(item, self.enrich(member))
+                other = self.enrich(member)
+                result = self.similarity.calculate(item, other)
+                # two different matches, amounts or actions are never one story
+                reasons = self._link_reasons(item_keys, self._keys(other), result)
+                linked_reasons.append(reasons)
                 results.append(
                     {
                         "source_item_id": member["_id"],
                         "is_representative": member["_id"]
                         == cluster.get("representative_item_id"),
                         **result.model_dump(),
+                        "link_reasons": reasons,
                     }
                 )
             if not results:
-                continue
-            # Other-category clusters come from the keyword index and are only
-            # trusted for a near-identical headline (publishers label the same
-            # article with different categories).
-            if cluster.get("_cross_category") and max(
-                r["title_tfidf_similarity"] for r in results
-            ) < NEAR_DUPLICATE_TITLE:
                 continue
             scores = [result["score"] for result in results]
             representative = next(
                 (result for result in results if result["is_representative"]),
                 results[0],
             )
-            eligible = [result for result in results if result["auto_merge_eligible"]]
-            cluster_score = round(
-                0.45 * max(scores)
-                + 0.30 * representative["score"]
-                + 0.25 * (sum(scores) / len(scores)),
-                4,
-            )
-            # A multi-member cluster requires support from more than one core
-            # member. This prevents A~B~C chains where A and C are unrelated.
-            # Exception: one eligible near-identical headline is direct
-            # evidence on its own (the same article re-published).
-            near_duplicate = any(
-                r["title_tfidf_similarity"] >= NEAR_DUPLICATE_TITLE for r in eligible
-            )
-            cohesion_passed = (
-                bool(eligible)
-                if len(results) == 1
-                else (
-                    len(eligible) >= 2
-                    and sum(scores) / len(scores) >= REVIEW_THRESHOLD
-                )
-                or near_duplicate
-            )
+            linked = sum(bool(reasons) for reasons in linked_reasons)
+            joins = link_evidence.enough(linked, len(results))
+            share = linked / len(results)
             candidate = {
                 "cluster_id": cluster["cluster_id"],
-                "score": cluster_score,
+                # ranks clusters that both qualify; it no longer decides
+                "score": round(
+                    0.45 * max(scores)
+                    + 0.30 * representative["score"]
+                    + 0.25 * (sum(scores) / len(scores)),
+                    4,
+                ),
                 "member_count": len(members),
-                "auto_merge_eligible": cohesion_passed,
+                "linked_share": round(share, 4),
+                "auto_merge_eligible": joins,
                 "cohesion": {
-                    "passed": cohesion_passed,
+                    "passed": joins,
                     "comparison_count": len(results),
-                    "eligible_count": len(eligible),
+                    "eligible_count": linked,
                     "average_similarity": round(sum(scores) / len(scores), 4),
                     "minimum_similarity": round(min(scores), 4),
                     "maximum_similarity": round(max(scores), 4),
                 },
                 "member_comparisons": results,
                 "cross_category": bool(cluster.get("_cross_category")),
-                "reason_codes": sorted(
-                    {code for result in eligible for code in result["reason_codes"]}
-                ),
+                "reason_codes": sorted({code for reasons in linked_reasons for code in reasons}),
                 "contradictions": sorted(
                     {code for result in results for code in result["contradictions"]}
                 ),
             }
-            if not best or candidate["score"] > best["score"]:
+            rank = (candidate["auto_merge_eligible"], candidate["linked_share"], candidate["score"])
+            if not best or rank > (best["auto_merge_eligible"], best["linked_share"], best["score"]):
                 best = candidate
         return best
 
@@ -285,6 +286,7 @@ class ClusterService:
             },
             "keywords": item.title_enriched.important_tokens,
             "candidate_tokens": item.title_enriched.important_tokens,
+            "candidate_keys": link_evidence.search_keys(self._keys(item)),
             "first_published_at": item.published_at,
             "last_activity_at": item.published_at,
             # When the article itself was published vs. when it joined this
@@ -394,6 +396,10 @@ class ClusterService:
                 "entities": entities,
                 "keywords": keywords,
                 "candidate_tokens": sorted(set(candidate_tokens)),
+                "candidate_keys": sorted({
+                    key for member in members if member.get("title_raw")
+                    for key in link_evidence.search_keys(self._keys(self.enrich(member)))
+                }),
                 "first_published_at": min(times),
                 "last_activity_at": max(times),
                 # first_added_at/last_added_at: when the earliest/latest
@@ -471,14 +477,14 @@ class ClusterService:
             return AUTO_MERGE_THRESHOLD
         steps_beyond_start = member_count - CLUSTER_SIZE_RAMP_START_COUNT
         bump = CLUSTER_SIZE_RAMP_INITIAL_STEP + CLUSTER_SIZE_RAMP_STEP * steps_beyond_start
-        return min(AUTO_MERGE_THRESHOLD + bump, CLUSTER_SIZE_RAMP_MAX)
+        return round(min(AUTO_MERGE_THRESHOLD + bump, CLUSTER_SIZE_RAMP_MAX), 4)
 
     @staticmethod
     def _fact_bar(member_count: int, merge_threshold: float) -> float:
         """The score a member's best partner needs for its facts to count."""
         if member_count < FACT_BAR_START_COUNT:
             return merge_threshold
-        return min(merge_threshold + FACT_BAR_MARGIN, max(FACT_BAR_MAX, merge_threshold))
+        return round(min(merge_threshold + FACT_BAR_MARGIN, max(FACT_BAR_MAX, merge_threshold)), 4)
 
     @staticmethod
     def select_fact_members(best: dict, member_count: int, merge_threshold: float) -> tuple[list, float, bool]:
@@ -535,6 +541,12 @@ class ClusterService:
                 )
                 pair_scores.append(result.score)
                 contradictions.update(result.contradictions)
+                # a linked pair supports each other however differently the two are worded
+                if not result.contradictions and link_evidence.link(
+                        self._keys(enriched[left["_id"]]), self._keys(enriched[right["_id"]])):
+                    for member_id in (left["_id"], right["_id"]):
+                        best[member_id] = max(best[member_id], merge_threshold)
+                        support[member_id] += 1
                 if result.auto_merge_eligible:
                     best[left["_id"]] = max(best[left["_id"]], result.score)
                     best[right["_id"]] = max(best[right["_id"]], result.score)

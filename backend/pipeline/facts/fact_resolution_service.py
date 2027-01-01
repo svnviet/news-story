@@ -6,10 +6,11 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
+from .fact_similarity import canonical_names, figures, figures_conflict, same_wording
 from .llm_fact_grounder import GroundedFact
 from .place_guard import places_conflict
 
-FACT_RESOLUTION_VERSION = "fact-resolution-v3"
+FACT_RESOLUTION_VERSION = "fact-resolution-v4"
 
 _DATE = re.compile(r"(?<!\d)(\d{1,2})[./-](\d{1,2})(?:[./-](\d{2,4}))?(?!\d)")
 _QUESTION_PREFIXES = (
@@ -45,9 +46,6 @@ _EVENTS = {
     "nhiet do": "nhiet_do",
     "gio giat": "gio_giat",
 }
-# Same threshold fact_sheet_service.py::_build_timeline already uses for its
-# own near-duplicate skip -- reused here so the two dedup passes agree.
-_PARAPHRASE_JACCARD_THRESHOLD = 0.65
 _MIN_TOKENS_FOR_PARAPHRASE_MERGE = 4
 
 
@@ -136,32 +134,23 @@ class FactResolutionService:
         cls, groups: list[list[ResolvedFact]]
     ) -> list[list[ResolvedFact]]:
         """resolve() groups facts by exact fact_key first, but most cross-
-        publisher paraphrases of the same claim never share one -- the
-        normalized text differs by a word or two ("Bộ GTVT đề xuất..." vs
-        "Bộ Giao thông Vận tải đề xuất...") and _semantic_signature() only
-        catches a narrow set of weather/region patterns. Catch the rest the
-        same way _build_timeline (fact_sheet_service.py) already dedupes its
-        own timeline entries: Jaccard token overlap on _normalize()'d text
-        at the same 0.65 threshold, so paraphrases collapse into one group
-        with a combined source_item_ids -- letting _classify_facts() count
-        it as "confirmed" instead of two separate single_source facts. Never
-        touches sentence text itself: _merge() always keeps one group
-        member's exact wording verbatim, it only widens which members feed
-        into that pick."""
+        publisher paraphrases of the same claim never share one. Catch the rest
+        with fact_similarity, so they collapse into one group with a combined
+        source_item_ids and _classify_facts() can count it as "confirmed".
+        Never touches sentence text: _merge() keeps one member's exact wording."""
         merged: list[dict] = []
         for group in groups:
             representative = max(group, key=lambda fact: len(fact.sentence))
-            tokens = set(cls._normalize(representative.sentence).split())
+            tokens = set(cls._normalize(canonical_names(representative.sentence)).split())
+            numbers = figures(representative.sentence)
             target = None
             if len(tokens) >= _MIN_TOKENS_FOR_PARAPHRASE_MERGE:
                 for bucket in merged:
-                    union = tokens | bucket["tokens"]
                     if (
-                        union
-                        and len(tokens & bucket["tokens"]) / len(union)
-                        >= _PARAPHRASE_JACCARD_THRESHOLD
+                        same_wording(tokens, bucket["tokens"])
                         and not any(
                             places_conflict(representative.sentence, member.sentence)
+                            or figures_conflict(numbers, figures(member.sentence))
                             for member in bucket["members"]
                         )
                     ):

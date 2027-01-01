@@ -1,0 +1,330 @@
+{
+ "cluster": {
+  "dev": {
+   "PERSON": {
+    "gold": 51,
+    "predicted": 30,
+    "precision": 93.3,
+    "recall": 54.9,
+    "f1": 69.1
+   },
+   "ORGANIZATION": {
+    "gold": 67,
+    "predicted": 41,
+    "precision": 70.7,
+    "recall": 43.3,
+    "f1": 53.7
+   },
+   "LOCATION": {
+    "gold": 94,
+    "predicted": 75,
+    "precision": 80.0,
+    "recall": 62.8,
+    "f1": 70.3
+   },
+   "ALL": {
+    "gold": 212,
+    "predicted": 146,
+    "precision": 80.1,
+    "recall": 54.7,
+    "f1": 65.0
+   }
+  },
+  "test": {
+   "PERSON": {
+    "gold": 46,
+    "predicted": 27,
+    "precision": 96.3,
+    "recall": 56.5,
+    "f1": 71.2
+   },
+   "ORGANIZATION": {
+    "gold": 86,
+    "predicted": 47,
+    "precision": 85.1,
+    "recall": 46.5,
+    "f1": 60.2
+   },
+   "LOCATION": {
+    "gold": 103,
+    "predicted": 79,
+    "precision": 82.3,
+    "recall": 63.1,
+    "f1": 71.4
+   },
+   "ALL": {
+    "gold": 235,
+    "predicted": 153,
+    "precision": 85.6,
+    "recall": 55.7,
+    "f1": 67.5
+   }
+  },
+  "dev_errors": {
+   "false_negative:missed:ORGANIZATION": 27,
+   "false_negative:missed:LOCATION": 24,
+   "false_negative:wrong_boundary:PERSON": 13,
+   "false_negative:wrong_boundary:ORGANIZATION": 11,
+   "false_negative:wrong_boundary:LOCATION": 11,
+   "false_positive:wrong_boundary:ORGANIZATION": 9,
+   "false_negative:missed:PERSON": 8,
+   "false_positive:not_a_name:LOCATION": 7,
+   "false_positive:wrong_boundary:LOCATION": 6,
+   "false_positive:not_a_name:ORGANIZATION": 3,
+   "false_positive:wrong_type:LOCATION": 2,
+   "false_negative:wrong_type:PERSON": 2,
+   "false_positive:not_a_name:PERSON": 1,
+   "false_positive:wrong_boundary:PERSON": 1
+  }
+ },
+ "facts": {
+  "dev": {
+   "PERSON": {
+    "gold": 152,
+    "predicted": 144,
+    "precision": 77.1,
+    "recall": 78.9,
+    "f1": 78.0
+   },
+   "ORGANIZATION": {
+    "gold": 178,
+    "predicted": 139,
+    "precision": 74.1,
+    "recall": 57.3,
+    "f1": 64.6
+   },
+   "LOCATION": {
+    "gold": 226,
+    "predicted": 192,
+    "precision": 80.7,
+    "recall": 68.6,
+    "f1": 74.2
+   },
+   "ALL": {
+    "gold": 556,
+    "predicted": 475,
+    "precision": 77.7,
+    "recall": 67.8,
+    "f1": 72.4
+   }
+  },
+  "test": {
+   "PERSON": {
+    "gold": 108,
+    "predicted": 112,
+    "precision": 76.8,
+    "recall": 85.2,
+    "f1": 80.8
+   },
+   "ORGANIZATION": {
+    "gold": 219,
+    "predicted": 165,
+    "precision": 70.3,
+    "recall": 51.1,
+    "f1": 59.2
+   },
+   "LOCATION": {
+    "gold": 177,
+    "predicted": 171,
+    "precision": 76.0,
+    "recall": 73.4,
+    "f1": 74.7
+   },
+   "ALL": {
+    "gold": 504,
+    "predicted": 448,
+    "precision": 74.1,
+    "recall": 66.3,
+    "f1": 70.0
+   }
+  },
+  "dev_errors": {
+   "false_negative:missed:ORGANIZATION": 44,
+   "false_negative:wrong_boundary:LOCATION": 39,
+   "false_negative:missed:LOCATION": 32,
+   "false_negative:wrong_boundary:ORGANIZATION": 30,
+   "false_positive:wrong_boundary:LOCATION": 28,
+   "false_positive:wrong_boundary:ORGANIZATION": 27,
+   "false_positive:wrong_boundary:PERSON": 21,
+   "false_negative:missed:PERSON": 18,
+   "false_negative:wrong_boundary:PERSON": 13,
+   "false_positive:not_a_name:ORGANIZATION": 8,
+   "false_positive:not_a_name:LOCATION": 7,
+   "false_positive:not_a_name:PERSON": 6,
+   "false_positive:photo_credit:PERSON": 4,
+   "false_positive:wrong_type:LOCATION": 2,
+   "false_positive:wrong_type:PERSON": 2,
+   "false_negative:wrong_type:ORGANIZATION": 2,
+   "false_positive:photo_credit:ORGANIZATION": 1,
+   "false_negative:wrong_type:PERSON": 1
+  }
+ },
+ "article": {
+  "dev": {
+   "PERSON": {
+    "gold": 152,
+    "predicted": 162,
+    "precision": 73.5,
+    "recall": 78.3,
+    "f1": 75.8
+   },
+   "ORGANIZATION": {
+    "gold": 178,
+    "predicted": 147,
+    "precision": 72.8,
+    "recall": 60.1,
+    "f1": 65.8
+   },
+   "LOCATION": {
+    "gold": 226,
+    "predicted": 188,
+    "precision": 84.0,
+    "recall": 69.5,
+    "f1": 76.1
+   },
+   "ALL": {
+    "gold": 556,
+    "predicted": 497,
+    "precision": 77.3,
+    "recall": 68.9,
+    "f1": 72.8
+   }
+  },
+  "test": {
+   "PERSON": {
+    "gold": 108,
+    "predicted": 132,
+    "precision": 65.2,
+    "recall": 79.6,
+    "f1": 71.7
+   },
+   "ORGANIZATION": {
+    "gold": 219,
+    "predicted": 164,
+    "precision": 66.5,
+    "recall": 49.8,
+    "f1": 56.9
+   },
+   "LOCATION": {
+    "gold": 177,
+    "predicted": 147,
+    "precision": 81.0,
+    "recall": 67.2,
+    "f1": 73.5
+   },
+   "ALL": {
+    "gold": 504,
+    "predicted": 443,
+    "precision": 70.9,
+    "recall": 62.3,
+    "f1": 66.3
+   }
+  },
+  "dev_errors": {
+   "false_negative:missed:ORGANIZATION": 40,
+   "false_negative:missed:LOCATION": 38,
+   "false_negative:wrong_boundary:LOCATION": 30,
+   "false_positive:wrong_boundary:ORGANIZATION": 28,
+   "false_negative:wrong_boundary:ORGANIZATION": 27,
+   "false_positive:wrong_boundary:PERSON": 24,
+   "false_positive:wrong_boundary:LOCATION": 20,
+   "false_negative:wrong_boundary:PERSON": 17,
+   "false_negative:missed:PERSON": 15,
+   "false_positive:not_a_name:ORGANIZATION": 11,
+   "false_positive:not_a_name:LOCATION": 9,
+   "false_positive:not_a_name:PERSON": 8,
+   "false_positive:photo_credit:PERSON": 6,
+   "false_positive:wrong_type:PERSON": 5,
+   "false_negative:wrong_type:ORGANIZATION": 4,
+   "false_positive:photo_credit:ORGANIZATION": 1,
+   "false_negative:wrong_type:LOCATION": 1,
+   "false_positive:wrong_type:LOCATION": 1,
+   "false_negative:wrong_type:PERSON": 1
+  }
+ },
+ "mention": {
+  "dev": {
+   "PERSON": {
+    "gold": 152,
+    "predicted": 197,
+    "precision": 64.0,
+    "recall": 82.9,
+    "f1": 72.2
+   },
+   "ORGANIZATION": {
+    "gold": 178,
+    "predicted": 155,
+    "precision": 60.6,
+    "recall": 52.8,
+    "f1": 56.5
+   },
+   "LOCATION": {
+    "gold": 226,
+    "predicted": 275,
+    "precision": 58.9,
+    "recall": 71.7,
+    "f1": 64.7
+   },
+   "ALL": {
+    "gold": 556,
+    "predicted": 627,
+    "precision": 60.9,
+    "recall": 68.7,
+    "f1": 64.6
+   }
+  },
+  "test": {
+   "PERSON": {
+    "gold": 108,
+    "predicted": 195,
+    "precision": 45.6,
+    "recall": 82.4,
+    "f1": 58.7
+   },
+   "ORGANIZATION": {
+    "gold": 219,
+    "predicted": 170,
+    "precision": 57.1,
+    "recall": 44.3,
+    "f1": 49.9
+   },
+   "LOCATION": {
+    "gold": 177,
+    "predicted": 307,
+    "precision": 44.3,
+    "recall": 76.8,
+    "f1": 56.2
+   },
+   "ALL": {
+    "gold": 504,
+    "predicted": 672,
+    "precision": 47.9,
+    "recall": 63.9,
+    "f1": 54.8
+   }
+  },
+  "dev_errors": {
+   "false_positive:not_a_name:LOCATION": 53,
+   "false_positive:wrong_boundary:ORGANIZATION": 43,
+   "false_negative:wrong_boundary:LOCATION": 40,
+   "false_negative:wrong_boundary:ORGANIZATION": 39,
+   "false_positive:wrong_boundary:LOCATION": 34,
+   "false_positive:not_a_name:PERSON": 27,
+   "false_positive:wrong_type:LOCATION": 25,
+   "false_negative:wrong_type:ORGANIZATION": 25,
+   "false_positive:wrong_boundary:PERSON": 24,
+   "false_negative:missed:LOCATION": 22,
+   "false_negative:missed:ORGANIZATION": 20,
+   "false_positive:not_a_name:ORGANIZATION": 16,
+   "false_positive:wrong_type:PERSON": 12,
+   "false_negative:missed:PERSON": 12,
+   "false_positive:photo_credit:PERSON": 8,
+   "false_negative:wrong_boundary:PERSON": 7,
+   "false_negative:wrong_type:PERSON": 7,
+   "false_negative:wrong_type:LOCATION": 2,
+   "false_positive:photo_credit:ORGANIZATION": 1,
+   "false_positive:wrong_type:ORGANIZATION": 1,
+   "false_positive:photo_credit:LOCATION": 1
+  }
+ }
+}
